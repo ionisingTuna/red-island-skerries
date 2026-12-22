@@ -1,6 +1,6 @@
 {
   "name": "red-island-skerries",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "Third-person coastal walk across Red Island, Skerries, Ireland.",
   "scripts": {
     "test": "node --test test.mjs",

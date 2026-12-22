@@ -6,7 +6,7 @@ Harbour Road has a mix of pitched and flat rooflines, with a few different rende
 
 The hiker steps around when turning in place with Keyboard steering, and leans into turns while walking or running. Movement and camera controls are unchanged.
 
-Version 0.20.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.21.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -55,6 +55,8 @@ The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, 
 - Touch controls have larger targets, a run toggle, and camera distance buttons; the UI fits short landscape screens and safe areas.
 
 See [SOURCES.md](SOURCES.md) for attribution and the difference between mapped features and approximations. Broad elevation is still Copernicus GLO-30, with roughly 30 m source sampling; the cliff heights and steps are not surveyed.
+
+A school of fish keeps its original paths and tail motion, but each school now submits two shared meshes rather than individual bodies and tails. The game skips schools fully outside the view, without changing the pier or walking collision.
 
 ## Build and test
 
