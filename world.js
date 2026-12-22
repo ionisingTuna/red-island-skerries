@@ -4,8 +4,9 @@ import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
 import {windowGlow} from './light-cycle.js';
+import {fixtureMeshes,towerAccent} from './night-features.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges } from './geography.js';
+import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges, renderedGround } from './geography.js';
 import atlas from './surfaces.webp?url';
 export function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const rgb=(hex)=>new T.Color(hex);
@@ -74,7 +75,7 @@ function terrainTiles(group,grid,material,columns,rows,tile){
   g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();mesh(group,g,material,0,0,0,false);
  }
 }
-function terrain(group,grid,maps,data,quality,wetness){
+function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
  const {x0,x1,z0,z1,width,height}=BOUNDS;
  const stagger=quality?1:2,columns=(width-1)/stagger,rows=(height-1)/stagger;const geo=new T.PlaneGeometry(x1-x0,z1-z0,columns,rows);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
  const p=geo.attributes.position, attr=new Float32Array(p.count);
@@ -119,7 +120,7 @@ function terrain(group,grid,maps,data,quality,wetness){
   roughnessFactor=max(.53,roughnessFactor-uWetness*.32);
   `);
  };
- terrainTiles(group,geo,mat,columns,rows,32/stagger);geo.dispose();
+ nightFeatures.addFloor(mat);terrainTiles(group,geo,mat,columns,rows,32/stagger);geo.dispose();
 }
 function geomPathClipped(pad){return ([x,z])=>x>=BOUNDS.x0-pad&&x<=BOUNDS.x1+pad&&z>=BOUNDS.z0-pad&&z<=BOUNDS.z1+pad;}
 function pathEdges(data){
@@ -198,7 +199,7 @@ function windowMaterial(gain){
  };
  return mat;
 }
-function buildings(group,grid,data,maps,quality,windowGain){
+function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
  const walls=standard(0xc1b9a6,maps[5],{side:T.DoubleSide}), topStone=standard(0xb5af9d,maps[5]);
  const towerTrim=standard(0x757771);
  const headlandWall=standard(0xc5c0b5,maps[5],{side:T.DoubleSide});
@@ -207,7 +208,7 @@ function buildings(group,grid,data,maps,quality,windowGain){
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
  const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
- const blockers=[],unit=new T.BoxGeometry(1,1,1);
+ let accent=null;const blockers=[],unit=new T.BoxGeometry(1,1,1);
  const addBox=(g,w,h,d,mat,x,y,z)=>{const o=mesh(g,unit,mat,x,y,z);o.scale.set(w,h,d);return o;};
  for(const [id,ring,type,levels] of data.buildings){
   const vertices=ring.slice(0,-1);if(vertices.length<3)continue;
@@ -220,7 +221,7 @@ function buildings(group,grid,data,maps,quality,windowGain){
    const r=vertices.reduce((s,p)=>s+Math.hypot(p[0]-x,p[1]-z),0)/vertices.length;
    // Keep footprint/collision mapped. Door placement and all heights remain visual approximations.
    const radius=r*.97,h=7.84,bottom=base-.38,segments=quality?64:44;
-   const stone=standard(0xffffff,martelloMasonry(quality));
+   const stone=standard(0xffffff,martelloMasonry(quality));towerAccent(stone,nightFeatures.lit,x,bottom,z,1.02,radius);
    mesh(group,new T.CylinderGeometry(radius*.865,radius,h,segments,1,true),stone,x,bottom+h/2,z);
    function rim(y,outer,inner,depth){const g=new T.CylinderGeometry(outer,inner,depth,segments,1,true);
     const uv=g.attributes.uv;for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k),.75+uv.getY(k)*.23);mesh(group,g,stone,x,bottom+y,z);}
@@ -233,6 +234,8 @@ function buildings(group,grid,data,maps,quality,windowGain){
     const box=addBox(group,w,tall,d,mat,x+Math.sin(angle)*rr,bottom+dy,z+Math.cos(angle)*rr);box.rotation.y=angle;return box;};
    const slate=standard(0x656865),sealed=standard(0x797970),timber=standard(0x46514c);
    const entry=1.02;
+   const groundX=x+Math.sin(entry)*(radius+2.02),groundZ=z+Math.cos(entry)*(radius+2.02);
+   accent={x:groundX,y:renderedGround(grid.terrain,groundX,groundZ,quality),z:groundZ,a:entry+Math.PI};
    feature(entry-.08,1.17,1.79,1.29,slate,.15,.02);
    feature(entry-.08,.88,1.52,1.26,timber,.104,.125);
    feature(entry-.08,1.24,.17,2.21,towerTrim,.25,.10);
@@ -329,7 +332,7 @@ function buildings(group,grid,data,maps,quality,windowGain){
    if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
- return {blockers,addBox,metal,wood};
+ return {blockers,addBox,metal,wood,accent};
 }
 function positionIndex(entries,size=7){
  const buckets=new Map();for(const [a,b,margin] of entries){const x0=Math.floor((Math.min(a[0],b[0])-margin)/size),x1=Math.floor((Math.max(a[0],b[0])+margin)/size),z0=Math.floor((Math.min(a[1],b[1])-margin)/size),z1=Math.floor((Math.max(a[1],b[1])+margin)/size);
@@ -561,10 +564,11 @@ function bathingPlaces(group,sites,grid,maps){
  const s=sites.spring;for(const i of [1,2,3,4,6,8])edge(s[i],s[i+1],sites.sprY,.87);
  for(let i=0;i<5;i++)block(162.3+.08*i,-24.9+.39*i,.12,3.1,1.1-i*.18,.47,-.24,concrete);
 }
-export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain){
- const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness);offshore(group,data,maps);
- const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain);
+export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,nightFeatures){
+ const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures);offshore(group,data,maps);
+ const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
+ for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
  for(const b of build.blockers)for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
   const key=ix+','+iz;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(b);
@@ -588,7 +592,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain)
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges);
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
- smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);batchScenery(structures,group);
+ smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
  return {blocks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
 }

@@ -60,3 +60,7 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 ## Harbour at night (v0.18)
 
 - [Patrick Comerford’s evening photos and notes from Skerries Harbour](https://www.patrickcomerford.com/2015/11/a-walk-on-skerries-beach-and-around.html) and [Sarah Gallagher’s summer sunset photo](https://www.geograph.ie/photo/1342021) guided the contrast between dark harbour surfaces and scattered warm lights. Window placement, light levels and which rooms are lit are illustrative, not an occupancy report or a reconstruction of that evening. No photo pixels were used in the game.
+
+## Streetlights and lit landmarks (v0.19)
+
+- The same harbour evening photos informed warm light colour and contrast. Mapped Harbour Road ways 103171680, 103171686 and 299379873, the service pier (way 23511978), and the Martello Tower (way 299254958) provided layout anchors. The streetlights, pier markers, light pools and tower accent are game scenery, not surveyed placements or proof the tower is lit this way.

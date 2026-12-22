@@ -56,9 +56,10 @@ function surface(ring,style,material){const xy=ring.map(p=>new T.Vector2(...p)),
  return meshArrays(P,U,material);
 }
 const std=(color,params={})=>new T.MeshStandardMaterial({color,roughness:.88,...params});
-export function harbour(scene,pier,maps,grid,approach){
+export function harbour(scene,pier,maps,grid,approach,nightFeatures){
  const {ring}=pier;if(!ring.length)return {update(){}};
  const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140),rope=std(0x7f7769);
+ nightFeatures?.addFloor(top);
  const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
  // Slice at elevation changes so the drawn deck agrees with its movement height.
  const bounds=[-237,-221];
