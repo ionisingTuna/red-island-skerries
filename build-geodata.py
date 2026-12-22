@@ -14,7 +14,7 @@ from shapely.geometry import LineString, Polygon, box
 from shapely import points, contains_xy, distance
 
 CX, CY = 725628, 760988
-X0, X1, Z0, Z1 = -336, 352, -368, 332
+X0, X1, Z0, Z1 = -336, 352, -368, 516
 STEP = 2.0
 bbox = box(X0, Z0, X1, Z1)
 
@@ -62,6 +62,8 @@ def main(osm_file, dem_file, islands_file):
             try: height = float(t.get('height', '0.9'))
             except ValueError: height = 0.9
             rows['barriers'].append([eid, xy, t['barrier'], height])
+        elif kind in ('primary','secondary') and name=='Strand Street':
+            rows['paths'].append([eid, xy, 'secondary', t.get('surface','asphalt'), name])
         elif kind in ('footway','path','pedestrian','steps','residential','unclassified','service','living_street','tertiary','track'):
             if kind in ('footway','path') and t.get('footway') == 'crossing': continue
             rows['paths'].append([eid, xy, kind, t.get('surface',''), name])

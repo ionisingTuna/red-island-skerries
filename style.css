@@ -93,3 +93,5 @@
 @media(max-width:355px){#location :is(.divider,.hud-version){display:none}}
 
 @media (orientation:portrait){.using-touch #notice{bottom:calc(252px + env(safe-area-inset-bottom));max-width:calc(100% - 24px);white-space:normal}}
+
+.map-modes{margin:0 0 8px}.map-modes button[aria-pressed=true]{background:#ddbf87;color:#152624}.map-modes button{min-height:44px}.map-actions button[data-region]{min-height:44px}#mapDialog[data-map-mode=headland] .map-actions button[data-region=strand],#mapDialog[data-map-mode=strand] .map-actions button[data-region=headland]{display:none}#mapDialog[data-map-mode=strand] #mapCanvas{max-height:47dvh;object-fit:contain;background:#1d3432}

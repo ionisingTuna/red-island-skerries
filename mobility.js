@@ -49,7 +49,7 @@ export function pathGround(kind,tag){
  if(tag==='grass'||tag==='sand')return tag;
  return narrowKinds.has(kind)||kind==='track'?'gravel':'asphalt';
 }
-export function pathWidth(kind){return narrowKinds.has(kind)?kind==='path'?1.02:1.8:kind==='service'?3.8:5.10;}
+export function pathWidth(kind){return narrowKinds.has(kind)?kind==='path'?1.02:1.8:kind==='service'?3.8:kind==='secondary'?6.55:5.10;}
 export function makeSkateSurface(data, cover){
  const tiles=new Map(),size=16,at=(v)=>Math.floor(v/size),key=(x,z)=>x+','+z;
  function insert(values,edges,tilesKey,add=0){

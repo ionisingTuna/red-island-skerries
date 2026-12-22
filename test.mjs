@@ -164,7 +164,7 @@ test('the mapped Harbour crossing has rails either side of an unobstructed route
 
 test('starting place presets validate clearance and fall back to a different random route',async()=>{
  const {startingSpot,spawnChoices}=await import('./spawn-places.js');
- assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall']);
+ assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall','strand']);
  const passable={sample:()=>10,terrain:()=>8},r=[[{},{},{x:10,z:-110,yaw:2},{x:80,z:-110,yaw:1},{},{}]];
  for(const {value} of spawnChoices.slice(1))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
  const previous={x:10,z:-110};
@@ -260,7 +260,7 @@ import { nightLayout,bakeNightField,nightFieldBounds } from './night-layout.js';
 test('night fixtures sit on dry ground or supported pier surfaces; baked illumination stays local',()=>{
  const pier=pierSurface(geo),lights=nightLayout(geo,grid,pier.height);
  assert.equal(lightPreset('night').features,1);assert.equal(lightPreset('noon').features,0);
- assert.equal(lights.filter(f=>f.kind==='street').length,8);assert.equal(lights.filter(f=>f.kind==='marker').length,2);
+ assert.equal(lights.filter(f=>f.kind==='street'&&f.z<300).length,8);assert.ok(lights.filter(f=>f.kind==='street'&&f.z>320).length>=4);assert.equal(lights.filter(f=>f.kind==='marker').length,2);
  for(const f of lights){assert.ok(f.y>WATER);assert.ok(f.kind==='street'?grid.sample(f.x,f.z,1)>3:pier.height(f.x,f.z)!==null);}
  const map=bakeNightField(lights,(x,z)=>pier.height(x,z)!==null||grid.sample(x,z,1)>.6);
  assert.equal(map.length,nightFieldBounds.width*nightFieldBounds.height);
