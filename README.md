@@ -6,7 +6,7 @@ Harbour Road has a mix of pitched and flat rooflines, with a few different rende
 
 The hiker steps around when turning in place with Keyboard steering, and leans into turns while walking or running. Movement and camera controls are unchanged.
 
-Version 0.21.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -69,6 +69,13 @@ npm run offline -- Red-Island-Skerries.html
 ```
 
 `SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests.
+
+## Fast checks and release preparation
+
+- Run `npm run check:focused -- unit` for a quick unit pass, or select `release`, `harbour`, `graphics`, `shoals`, `touch`, `movement`, or `skate` for the changed behavior. Browser checks use the existing `dist`, so run `npm run build` first when gameplay source changed. The broader `npm run test:browser` is still available when the change warrants it.
+- Set a new version with `npm version --no-git-tag-version <version>`. The lockfile must match. Vite and the hosted overlay both use this version; don't hand-edit version text in the page.
+- Run `npm run release:prepare` to stage the web build, standalone HTML and hosted overlay from the same checkout in a new `dist-release/v<version>` directory. You can give a different unused path after `--`. The command checks versions and writes `release-manifest.json` with all artifact hashes. It never overwrites an existing release, uploads files, merges or publishes.
+- Run `npm run check:release -- <stage-directory>` on the staged outputs for version, play and offline checks. Build the private hosted preview separately after copying `hosted-overlay/` into the hosted project's `src/` directory. The hosted shell should import `releaseVersion` from `walkMarkup.ts`. Play the exact preview before publishing the authorized revision. Use `npm run release:verify -- <stage-directory>` if you need to recheck staged hashes before copying/uploading.
 
 ## Repeatable turn benchmark
 
