@@ -27,7 +27,7 @@ The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, 
 While skating, Space or the phone’s Ollie button hops the board. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
 
 ## What's new
-- Choose **Man O'War pub** to explore the thatched pub, Old Coach Road junction and surrounding Courtlough fields. It is a separate playable patch at the mapped location, not a continuous route from Skerries. Map → Start somewhere else returns to Strand Street or the coast.
+- Choose **Man O'War pub** to explore the thatched pub, Old Coach Road junction and surrounding Courtlough fields. Follow Old Coach Road to the right from the pub to reach the North roadside house waypoint. It is a separate playable patch at the mapped location, not a continuous route from Skerries. Map → Start somewhere else returns to Strand Street or the coast.
 - Choose **Strand Street** to start just north of the Hamilton Monument. Walk south past the Methodist church to Gerry's Fresh Foods. The separate Strand Street view in the map can set a waypoint to either end. Pavement, facades and streetlights are game reconstructions, not a surveyed or current street view.
 - Controls → Graphics offers Auto, Fast and High. Auto reduces resolution and selected effects under sustained load. Fast uses fewer details and lower render scale; High prioritizes sharpness and stays fixed. The water's distant ripples fade smoothly instead of sparkling across individual pixels.
 - Choose Tower, Harbour, Green, Strand Street or Random on the play page. In the game, Map → Start somewhere else does the same; the existing waypoint buttons and one-tap random Spawn again still work. A standalone URL can start at `?start=tower`, `?start=harbour` `?start=green` or `?start=strand`.
@@ -72,7 +72,7 @@ npm run test:browser
 npm run offline -- Red-Island-Skerries.html
 ```
 
-`SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests. Run `node strand-browser-test.mjs` after building for a focused town check. `FULL_STRAND=1` adds the continuous Night route with a moving FPS sample. Run `node manowar-browser-test.mjs` after building for the Courtlough route, local waypoint, turn-by-turn region switch and moving FPS sample.
+`SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests. Run `node strand-browser-test.mjs` after building for a focused town check. `FULL_STRAND=1` adds the continuous Night route with a moving FPS sample. Run `node manowar-browser-test.mjs` after building for the Courtlough route, local waypoint, turn-by-turn region switch and moving FPS sample. Run `node north-house-browser-test.mjs` for the north roadside house and its walking route from the pub.
 
 ## Fast checks and release preparation
 

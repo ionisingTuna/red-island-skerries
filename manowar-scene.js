@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { manowarData as data,manowarOffset,manowarHeight as height,manowarBlocked,manowarSurface,roadWidth } from './manowar-layout.js';
+import { manowarData as data,manowarOffset,manowarHeight as height,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const stone=[0x777b6e,0x8b8980,0x999681],grass=[0x4e5d39,0x5c6842,0x606d42,0x68724a];
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
@@ -12,6 +12,9 @@ function makeGroundMap(quality){
   const palette=['#697746','#778456','#74844e','#686e47','#818052','#5f6f47'];
   for(const [id,ps,kind] of data.areas){line(c,ps);c.closePath();c.fillStyle=kind==='farmland'?palette[id%palette.length]:['farmyard','commercial'].includes(kind)?'#8a8270':kind==='residential'?'#7d825b':'#556449';c.fill();c.strokeStyle='#514f38';c.lineWidth=.7;c.stroke();}
   for(const [,ps,kind] of data.paths){const v=roadWidth(kind);line(c,ps);c.lineWidth=v+1.35;c.strokeStyle='#887e61';c.stroke();c.strokeStyle=kind==='track'?'#a8a087':kind==='service'?'#817d74':'#5a5e62';c.lineWidth=v;c.stroke();}
+  // Overhead reference shows a short entrance onto the north house's roadside lawn.
+  line(c,[[1.5,-91.0],[25,-90.0],[36,-109],[29,-120],[4,-113]]);c.closePath();c.fillStyle='#68794c';c.fill();
+  line(c,northHouseApproach);c.lineWidth=3.2;c.strokeStyle='#6e694e';c.stroke();c.lineWidth=2.5;c.strokeStyle='#888475';c.stroke();
   c.fillStyle='#a19e91';c.beginPath();c.moveTo(10.25,-19.15);c.lineTo(12.08,-19.05);c.lineTo(11.83,10);c.lineTo(10.75,20.4);c.lineTo(9.95,20.65);c.closePath();c.fill();
   c.restore();const p=c.getImageData(0,0,w,h),a=p.data;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -70,13 +73,13 @@ export function makeManowar(scene,quality,lit){
   if(!bins.has(m))bins.set(m,[]);const q=g.clone().scale(sx,sy,sz).rotateX(rx).rotateY(ry).rotateZ(rz).translate(x,y,z);bins.get(m).push(q);
  }
  const B=(m,x,y,z,w,h,d,rx=0,ry=0,rz=0)=>piece(box,m,x,y,z,w,h,d,rx,ry,rz);
- function hip(m,left,right,eave,ridge,depth,margin){
-  const a=left-margin,b=right+margin,d=depth+.32,q=Math.min(depth*.48,2.75),H=ridge;
-  const vertices=[[a,eave,.23],[b,eave,.23],[b,eave,-d],[a,eave,-d],[a+q,H,-d*.51],[b-q,H,-d*.51]];
+ function hip(m,left,right,eave,ridge,depth,margin,front=0){
+  const a=left-margin,b=right+margin,d=depth+.32,q=Math.min(depth*.48,2.75),H=ridge,zc=front-d*.51;
+  const vertices=[[a,eave,front+.23],[b,eave,front+.23],[b,eave,front-d],[a,eave,front-d],[a+q,H,zc],[b-q,H,zc]];
   const tris=[[0,1,5],[0,5,4],[1,2,5],[2,3,4],[2,4,5],[3,0,4]],geo=new T.BufferGeometry(),p=[],uv=[];
   for(const tri of tris)for(const j of tri){const v=vertices[j];p.push(...v);uv.push(((v[0]-a)/(b-a))*.99, j<4?0:.97);}
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();m.side=T.DoubleSide;
-  bins.has(m)||bins.set(m,[]);bins.get(m).push(geo);B(m,(a+b)*.5,H,-d*.51,(b-a)-q*1.96,.16,.33);
+  bins.has(m)||bins.set(m,[]);bins.get(m).push(geo);B(m,(a+b)*.5,H,zc,(b-a)-q*1.96,.16,.33);
  }
  // The east-facing thatched section and taller slate extension follow one mapped frontage.
  B(plaster,-8.35,1.14,-3.03,21.36,2.39,6.06);B(mortar,-8.35,.15,.024,21.35,.24,.12);hip(thatch,-19.03,2.33,2.31,4.42,6.06,.21);
@@ -100,9 +103,34 @@ export function makeManowar(scene,quality,lit){
  // Alpha cutout keeps the original hand-drawn oval, not an image from the venue.
  panel(house,1.75,.86,sign,-3.05,1.72,.149);const signMesh=house.children.at(-1);signMesh.scale.x=-1;signMesh.material.transparent=true;
  for(const x of [-9.35,-7.43,4.72,11.63]){piece(trunk,wood,x,.22,.45,.29,.43,.29);piece(sphere,green,x,.61,.44,.29,.49,.26);piece(sphere,red,x,.46,.61,.23,.13,.10);}
- for(const [m,gs] of bins){const o=new T.Mesh(pack(gs),m);o.castShadow=quality;o.receiveShadow=true;house.add(o);}bins.clear();
+ const flush=(group,shadows=false)=>{for(const [m,gs] of bins){const o=new T.Mesh(pack(gs),m);o.castShadow=shadows;o.receiveShadow=true;group.add(o);}bins.clear();};flush(house,quality);
+ // The first detached house north of the pub has its own mapped wall outline, not a generic cone roof.
+ // Pitched roof and recessed roadside detail use source-aligned proportions; the unverified facade is an approximation.
+ const north=new T.Group();north.name='North roadside house';const origin=[14.335,-101.195],angle=-Math.atan2(10.49,2.67),c=Math.cos(angle),s=Math.sin(angle),gy=height(...origin)-.11;
+ north.position.set(origin[0],gy,origin[1]);north.rotation.y=angle;root.add(north);
+ const [,outline]=data.buildings.find(([id])=>id===northHouseId),local=outline.slice(0,-1).map(([x,z])=>{x-=origin[0];z-=origin[1];return [c*x-s*z,s*x+c*z];});
+ const h=2.96,northWall=mat(0xd5d0bb,wash),trim=mat(0xe0daca),paint=mat(0x4e524b),roofTex=canvasTex(512,256,(ctx,w,h)=>{
+  const noise=rand(1691);ctx.fillStyle='#606168';ctx.fillRect(0,0,w,h);
+  for(let row=0;row<15;row++)for(let i=-1;i<19;i++){const l=28+Math.floor(noise()*24),x=(i+(row%2)*.5)*30,y=Math.floor(row*h/15);ctx.fillStyle=`rgb(${l+37},${l+38},${l+44})`;ctx.fillRect(x,y,29,Math.ceil(h/15));ctx.fillStyle='#353638';ctx.fillRect(x,y+15,29,1);}
+ });
+ const northRoof=mat(0x85878a,roofTex),northLit=new T.MeshStandardMaterial({color:0x43463d,emissive:0xd7a063,emissiveIntensity:0,roughness:.5});
+ const silhouette=new T.Shape(local.map(([x,z])=>new T.Vector2(x,-z))),walls=new T.ExtrudeGeometry(silhouette,{depth:h+.4,bevelEnabled:false});walls.rotateX(-Math.PI/2);walls.translate(0,-.4,0);
+ const body=new T.Mesh(walls,northWall);body.castShadow=quality;body.receiveShadow=true;north.add(body);
+ // A lone shallow wing keeps the stepped plan visible from above. Both ridges are kept below 6 m.
+ hip(northRoof,-5.43,5.44,h-.02,4.87,9.23,.23);hip(northRoof,-2.28,7.76,h-.02,4.73,7.83,.23,-7.54);
+ B(paint,.0,2.89,.185,10.88,.14,.15);B(paint,.0,2.83,.19,10.95,.058,.12);
+ for(const x of [-4.96,5.04])B(paint,x,1.46,.062,.068,2.85,.067);
+ for(const [x,y,z] of [[-.96,5.04,-4.76],[3.45,4.83,-11.70]]){B(northWall,x,y,z,.68,1.29,.87);B(paint,x,y+.65,z,.82,.11,.97);piece(trunk,wood,x-.14,y+.79,z,.105,.22,.105);piece(trunk,wood,x+.14,y+.79,z,.105,.22,.105);}
+ const face=(x,y,w,h)=>{B(paint,x,y,.04,w+.21,h+.21,.10);B(northLit,x,y,.104,w,h,.037);for(const dx of [-w*.50,0,w*.50])B(trim,x+dx,y,.137,.045,h+.07,.034);for(const dy of [-h*.49,.04,h*.49])B(trim,x,y+dy,.138,w+.04,.048,.039);B(trim,x,y-h*.57,.182,w+.24,.073,.26);};
+ face(-3.47,1.54,1.27,1.01);face(3.37,1.54,1.30,1.01);B(paint,-.34,1.16,.04,1.19,2.35,.113);B(wood,-.34,1.14,.114,.92,2.18,.101);B(northLit,-.34,1.72,.178,.35,.39,.025);B(black,-.04,1.10,.176,.035,.089,.032);
+ B(mortar,-.35,.07,.47,1.62,.19,.98);B(mortar,-.35,.16,.24,1.53,.12,.50);
+ B(paint,-1.15,2.02,.14,.137,.247,.20);B(lamp,-1.15,2.03,.27,.077,.125,.07);
+ flush(north,quality);
  const neighbour=mat(0xaaa797),farm=mat(0x8b8a7e),roof=mat(0x50535a),wallM=stone.map(col=>mat(col));
- for(const [id,ps,kind] of data.buildings){if(id===65473843)continue;const poly=ps.slice(0,-1),x=poly.reduce((a,v)=>a+v[0],0)/poly.length,z=poly.reduce((a,v)=>a+v[1],0)/poly.length,y=height(x,z)-.72,hh=kind==='shed'||kind==='ruins'?2.5:kind==='house'?4.5:3.8;
+ for(const [id,ps,kind] of data.buildings){if(id===65473843||id===northHouseId)continue;if(kind==='ruins'){
+  const rng=rand(id);for(let k=1;k<ps.length;k++){const [x0,z0]=ps[k-1],[x1,z1]=ps[k],dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz),n=Math.ceil(len/1.45);for(let i=0;i<n;i++){const f=(i+.5)/n,x=x0+dx*f,z=z0+dz*f,hh=.3+rng()*.78;B(wallM[(k+i)%3],x,height(x,z)+hh*.44,z,len/n+.024,hh,.53,0,-Math.atan2(dz,dx));}}
+  continue;
+ }const poly=ps.slice(0,-1),x=poly.reduce((a,v)=>a+v[0],0)/poly.length,z=poly.reduce((a,v)=>a+v[1],0)/poly.length,y=height(x,z)-.72,hh=kind==='shed'||kind==='ruins'?2.5:kind==='house'?4.5:3.8;
   const shape=new T.Shape(poly.map(([x,z])=>new T.Vector2(x,-z)));const g=new T.ExtrudeGeometry(shape,{depth:hh,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,y,0);const o=new T.Mesh(g,[roof,id%3===0?farm:neighbour]);o.receiveShadow=true;o.castShadow=quality;root.add(o);
   if(kind==='house'||kind==='shed'){const bx=poly.map(p=>p[0]),bz=poly.map(p=>p[1]),ww=Math.max(...bx)-Math.min(...bx),dd=Math.max(...bz)-Math.min(...bz),rx=(Math.max(...bx)+Math.min(...bx))*.5,rz=(Math.max(...bz)+Math.min(...bz))*.5;
    if(ww>3&&dd>3){const q=new T.Mesh(new T.ConeGeometry(1,1,4),roof);q.rotation.y=Math.PI/4;q.scale.set(ww*.73,Math.min(2,Math.min(ww,dd)*.26),dd*.73);q.position.set(rx,y+hh+.52,rz);root.add(q);}}
@@ -111,7 +139,10 @@ export function makeManowar(scene,quality,lit){
  const r=rand(714303),leaf=grass.map(c=>mat(c)),bark=mat(0x504637);function tree(x,z,size){const y=height(x,z),a=.67+r()*.36;piece(trunk,bark,x,y+size*.32,z,size*.046,size*.65,size*.046,0,0,.08);piece(canopy,leaf[Math.floor(r()*leaf.length)],x,y+size*.76,z,size*.35*a,size*.51,size*.36,0,r()*6);piece(canopy,leaf[Math.floor(r()*leaf.length)],x+size*.13,y+size*.69,z-.3,size*.29,size*.34,size*.29); if(quality)piece(canopy,leaf[Math.floor(r()*leaf.length)],x-size*.15,y+size*.70,z+.57,size*.27,size*.32,size*.28);}
  // Representative trees and hedges, not a claimed inventory. Keep the real junction open.
  for(const [x,z,s] of [[6,-26,11],[-4,-29,13],[-10,-22,10],[-13,-40,13],[24,-11,9],[25,-22,10],[29,-33,12],[-10,25,6],[-21,33,9],[-35,17,10],[21,20,7],[29,25,8],[36,27,9],[-18,64,11],[1,68,8],[-25,-49,9]])if(!manowarBlocked(x,z)&&manowarSurface(x,z)==='grass')tree(x,z,s);
+ // Lane hedgerows north of the junction: leave the entrance and the roadside view into it open.
+ for(const [x,z,size] of [[4,-120,9],[6,-125,9],[9,-131,10],[3,-31,9],[16,-38,8],[-1,-49,10],[13,-56,9],[-5,-64,11],[8,-69,8],[-6,-80,10],[10,-86,7.3],[-11,-99,7],[8,-114,11],[24,-91,8],[34,-94,10],[32,-116,11],[19,-118,10]])if(!manowarBlocked(x,z)&&manowarSurface(x,z)==='grass')tree(x,z,size);
+ for(const [a,b] of [[[8,-91],[12,-96]],[[6,-107],[9,-114]],[[16,-94],[28,-92]],[[6,-74],[12,-66]],[[-6,-83],[-8,-72]]]){const len=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let t=.55;t<len;t+=1.72){const x=a[0]+(b[0]-a[0])*t/len,z=a[1]+(b[1]-a[1])*t/len;if(manowarSurface(x,z)==='grass')piece(canopy,leaf[Math.floor(r()*leaf.length)],x,height(x,z)+.66,z,.88+r()*.33,.64+r()*.37,.98+r()*.28,0,r()*6);}}
  for(const [id,ps,kind] of data.areas){if(kind!=='farmland'&&kind!=='wood')continue;for(let i=1;i<ps.length;i++){const a=ps[i-1],b=ps[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<7)continue;for(let t=3;t<l;t+=5.3+r()*3){const x=a[0]+dx*t/l,z=a[1]+dz*t/l;if(Math.abs(x)>241||Math.abs(z)>263||Math.hypot(x-15,z)<22||x>=18&&x<52&&z>=-8&&z<8||manowarBlocked(x,z)||manowarSurface(x,z)!=='grass')continue;const y=height(x,z);piece(canopy,leaf[(i+id)%leaf.length],x,y+.72,z,2.8+r(),.65+r()*.7,1.5+r()*.85,0,-Math.atan2(dz,dx));if(r()<.09)tree(x,z,5+r()*5.3);}}}
  for(const [m,gs] of bins){const o=new T.Mesh(pack(gs),m);o.receiveShadow=true;root.add(o);}
- return {root,update(){glass.emissiveIntensity=lit.value*.47;lamp.emissiveIntensity=lit.value*1.1;}};
+ return {root,update(){glass.emissiveIntensity=lit.value*.47;lamp.emissiveIntensity=lit.value*1.1;northLit.emissiveIntensity=lit.value*.23;}};
 }

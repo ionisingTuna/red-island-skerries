@@ -19,7 +19,7 @@ import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
 import {makeManowar} from './manowar-scene.js';
-import {manowarBounds,manowarMap,manowarMarker,manowarJunction,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
+import {manowarBounds,manowarMap,manowarMarker,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
 
 export function mountWalk(root, {isActive=()=>true,audio:externalAudio,spawn:initialSpawn,quality:initialGraphics,onQualityChange=()=>{}}={}) {
@@ -50,7 +50,7 @@ function compass(yaw){
  $('rose').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8];$('heading').textContent=String(deg).padStart(3,'0')+'°';
 }
 const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:{x0:-312,x1:-197,z0:301,z1:501},manowar:manowarMap};
-const landmarks=[...places.slice(1),manowarMarker,manowarJunction],isRuralMap=()=>mapMode==='manowar';
+const landmarks=[...places.slice(1),manowarMarker,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
 let mapMode='headland',mapArea=mapAreas.headland,height=0;
 function setMapMode(mode){
  mapMode=mode;mapArea=mapAreas[mode];height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
@@ -79,7 +79,7 @@ function makeFieldMap(grid){
   const local=ps=>ps.map(([x,z])=>[x+manowarOffset.x,z+manowarOffset.z]);
   for(const [id,ps,kind] of manowarData.areas){line(local(ps));bc.closePath();bc.fillStyle=kind==='farmland'?['#697e5989','#7d8e6389','#68886689'][id%3]:'#8a8670a0';bc.fill();bc.lineWidth=1.3;bc.strokeStyle='#3b594cab';bc.stroke();}
   for(const [,ps,kind] of manowarData.paths){line(local(ps));bc.lineWidth=kind==='unclassified'?10:6;bc.strokeStyle='#574b3e';bc.stroke();bc.lineWidth=kind==='unclassified'?6:3;bc.strokeStyle=kind==='track'?'#c8b488':'#e1cda0';bc.stroke();}
-  for(const [id,ps] of manowarData.buildings){line(local(ps));bc.closePath();bc.fillStyle=id===65473843?'#bc825a':'#414f42';bc.fill();}
+  for(const [id,ps] of manowarData.buildings){line(local(ps));bc.closePath();bc.fillStyle=id===65473843||id===northHouseId?'#bc825a':'#414f42';bc.fill();}
  }else{
  const coverColours={rock:'#c7baa1cf',sand:'#e1c59ad7',hard:'#968f76b5',grass:'#7ebf7140',wetGrass:'#437c7080'};
  for(const [,kind,rings] of cover){bc.beginPath();for(const ring of rings){trace(ring);bc.closePath();}bc.fillStyle=coverColours[kind];bc.fill('evenodd');}
