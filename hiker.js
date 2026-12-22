@@ -51,10 +51,11 @@ export function hiker(scene){
   sph(elbow,M.darkCoat,0,-.207,.011,.047,.032,.054);sph(elbow,M.skin,s*.004,-.241,.015,.042,.058,.038);
   axes.push({hip,knee,boot,shoulder,elbow});
  }
+ const packSocket=joint(pack,.015,-.045,-.202);packSocket.rotation.set(Math.PI/2,0,-.14,'YXZ');
  let phase=0, lastHalf=0, blend=0;
  // Two-link foot targets give the stance phase a firm heel-to-toe contact.
  const upper=.365, lower=.35, neutralHip=.94, saturate=T.MathUtils.clamp;
- return {root,update(dt,speed,yaw){
+ return {root,packSocket,update(dt,speed,yaw){
   root.rotation.y += angleDifference(root.rotation.y,yaw)*(1-Math.exp(-13*dt));
   blend=T.MathUtils.damp(blend,saturate(speed/.92,0,1),13,dt);
   const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.22+speed*.46;

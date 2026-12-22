@@ -24,6 +24,8 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
+Choose Skate or press B to take the board off the backpack. Choose Walk or press B again to strap it back on. If you switch back while airborne, the rider waits to land before stepping off.
+
 The board builds speed faster on pavement (up to 13.25 m/s), rolls slower on gravel and grass, and brakes harder on pavement. Running speeds are unchanged.
 
 While skating, Space or the phone’s Ollie button pops the board up to 1.45 m above a level surface and carries your rolling speed through a clear jump and landing. Walls and unsafe ground still stop you. Ordinary jumps on foot are unchanged. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
