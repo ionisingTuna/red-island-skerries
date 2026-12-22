@@ -29,11 +29,11 @@ async function verifyFocusAndGait(p){
  const wall=await p.evaluate(()=>window.__findVaultFixture());assert.ok(wall);
  await p.evaluate(f=>window.__setWalkFixture(...f),wall);await frame(p);
  await sound.click();assert.equal(await active(),'CANVAS:');const muted=await sound.getAttribute('aria-pressed');
- await press('Space');await frame(p,3);assert.equal((await state(p)).parkour,false);assert.equal(await sound.getAttribute('aria-pressed'),muted);
+ await press('Space');await frame(p,3);assert.equal((await state(p)).lastVault,'jump');assert.equal(await sound.getAttribute('aria-pressed'),muted);await p.waitForFunction(()=>!window.__walk.parkour);
  await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.parkour);await p.keyboard.up('w');
  await p.waitForFunction(()=>!window.__walk.parkour);label('mouse click returns focus to game; walking input auto-vaults without retoggling audio');
  await steer.click();assert.equal(await active(),'CANVAS:');assert.equal(await steer.getAttribute('aria-pressed'),'true');
- await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'true');
+ await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'true');await p.waitForFunction(()=>!window.__walk.parkour);
  await steer.focus();await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'false');assert.equal(await active(),'BUTTON:steerButton');
  await press('Enter');assert.equal(await steer.getAttribute('aria-pressed'),'true');assert.equal(await active(),'BUTTON:steerButton');
  label('mouse steering toggle releases focus; keyboard Space and Enter still activate it and keep focus');

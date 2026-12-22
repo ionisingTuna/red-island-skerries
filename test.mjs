@@ -163,7 +163,7 @@ test('the mapped Harbour crossing has rails either side of an unobstructed route
 
 test('starting place presets validate clearance and fall back to a different random route',async()=>{
  const {startingSpot,spawnChoices}=await import('./spawn-places.js');
- assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green']);
+ assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall']);
  const passable={sample:()=>10,terrain:()=>8},r=[[{},{},{x:10,z:-110,yaw:2},{x:80,z:-110,yaw:1},{},{}]];
  for(const {value} of spawnChoices.slice(1))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
  const previous={x:10,z:-110};
@@ -199,4 +199,27 @@ test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>
  for(let i=0;i<7;i++)assert.equal(a.sample(170),false);
  a.reset(0);for(let i=0;i<3;i++)assert.equal(a.sample(440),false);
  assert.equal(a.sample(480),false);assert.equal(a.sample(200),true);
+});
+
+import {pickMantle,mantlePose,pickHop} from './mobility.js';
+test('explicit mantle needs a reachable top and a whole safe landing, not only an empty center',()=>{
+ const grid={terrain:()=>2,sample:()=>12},wall=(x,z)=>x>.78&&x<1.79;
+ const target={blocks:wall,mantleContact:(x,z,dx)=>dx>.79?{id:1,top:3.68}:null};
+ const choose=(land=grid,world=target,heading=Math.PI/2)=>pickMantle(0,0,heading,land,world);
+ const plan=choose();assert.ok(plan&&plan.x>1.79);assert.ok(plan.gripX<.78);
+ assert.equal(choose(grid,target,.65),null);
+ assert.equal(choose(grid,{...target,mantleContact:()=>null}),null);
+ assert.equal(choose(grid,{...target,mantleContact:()=>({id:2,top:4.2})}),null);
+ assert.equal(choose({...grid,terrain:x=>x>=1.79?1.1:2}),null);
+ assert.equal(choose({...grid,sample:(x,z)=>x>1.8&&z>.24?0:12}),null);
+ assert.equal(choose(grid,{...target,blocks:(x,z)=>wall(x,z)||x>1.8&&z>.24,mantleContact:(x,z)=>z>.24&&x>1.8?null:{id:1,top:3.68}}),null);
+ const shape={...plan,fromX:0,fromY:2,fromZ:0};
+ assert.equal(mantlePose(shape,.30).stage,'pull');assert.ok(mantlePose(shape,.45).x<=plan.gripX+1e-5);
+ for(let n=1;n<=100;n++){const at=mantlePose(shape,n/100);if(wall(at.x,at.z))assert.ok(at.y>=plan.top,`cleared wall at ${n/100}`);}
+ assert.equal(mantlePose(shape,1).x,plan.x);assert.equal(mantlePose(shape,1).y,plan.y);
+});
+test('free jump stops short of ordinary collision and leaves stationary input stationary',()=>{
+ const grid={terrain:()=>2,sample:()=>12},world={blocks:x=>x>.78&&x<1.79};
+ assert.equal(pickHop(0,0,Math.PI/2,0,grid,world).x,0);
+ const forward=pickHop(0,0,Math.PI/2,8,grid,world);assert.ok(forward.x>0&&forward.x<.78);assert.equal(forward.y,2);
 });
