@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 // Script real inputs on three known playable paths and report time-weighted FPS.
 // The three independently started legs are not a continuous cross-island walk.
 const refs=process.argv.slice(2);assert.ok(refs.length,'Pass one or two absolute dist paths');
-const desktop=process.env.ROUTE_DESKTOP==='1',repeat=Number(process.env.ROUTE_REPEAT??2);
+const desktop=process.env.ROUTE_DESKTOP==='1',skate=process.env.ROUTE_SKATE==='1',repeat=Number(process.env.ROUTE_REPEAT??2);
 const dims=desktop?{width:920,height:600}:{width:390,height:740};
 const sites=[['playground',[32.5,-219.7,-3.01,.21]],['coast',[45,-125,-1.96,.23]],['harbour',[-200,-180.41,-1.835,.30]]];
 const flags=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage'];
@@ -28,6 +28,7 @@ try{
   const rows=[];
   for(const [site,fixture] of sites){
    await p.evaluate(f=>window.__setWalkFixture(...f),fixture);
+   if(skate){if(desktop)await p.keyboard.press('b');else await p.locator('#skateButton').tap();await p.waitForFunction(()=>window.__walk.skating);}
    const n=await p.evaluate(()=>window.__walk.frames);await p.waitForFunction(v=>window.__walk.frames>=v+5,n);
    const left=desktop?null:await p.locator('#movePad').boundingBox(),right=desktop?null:await p.locator('#viewPad').boundingBox();
    const move=desktop?null:{x:left.x+left.width*.5,y:left.y+left.height*.16,id:1};
@@ -44,6 +45,6 @@ try{
    rows.push({site,ms,frames,fps:round(frames*1000/ms),metres:round(metres)});
   }
   const ms=rows.reduce((sum,r)=>sum+r.ms,0),frames=rows.reduce((sum,r)=>sum+r.frames,0);
-  console.log(JSON.stringify({build,pass:pass+1,mode:desktop?'desktop mouse/keyboard':'emulated phone touch',viewport:dims,renderer:'Chromium SwiftShader; 0.7 pixel ratio',ms:round(ms),frames,avgFps:round(frames*1000/ms),sites:rows}));await c.close();
+  console.log(JSON.stringify({build,pass:pass+1,mode:desktop?'desktop mouse/keyboard':'emulated phone touch',viewport:dims,activity:skate?'skating':'walking',renderer:'Chromium SwiftShader; 0.7 pixel ratio',ms:round(ms),frames,avgFps:round(frames*1000/ms),sites:rows}));await c.close();
  }
 }finally{await browser.close();for(const s of servers)s.kill('SIGTERM');}

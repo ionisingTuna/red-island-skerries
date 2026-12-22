@@ -1,4 +1,4 @@
-import {BOUNDS, WATER, clamp, gamePassable} from './geography.js';
+import {BOUNDS, WATER, clamp, gamePassable, pointInPolygon, segmentDistance} from './geography.js';
 export const WALK_PACE=3.45, SPRINT_PACE=8.25, BOARD_TOP=10.25;
 
 // Advance the visual gait by distance that survived collision, not time or input.
@@ -35,12 +35,57 @@ export function chooseSpawn(routes,previous=null,random=Math.random){
  const pool=candidates.length?candidates:all;
  return pool.length?pool[Math.min(pool.length-1,Math.floor(random()*pool.length))]:{x:45,z:-125,yaw:-1.96};
 }
-export function rideStep(speed, thrust, hard, dt) {
- if(thrust<-.12) return Math.max(0,speed-dt*(3.5+6*Math.abs(thrust)));
- const target=thrust>.10?(hard?BOARD_TOP:4.2)*thrust:0;
- const rate=thrust>.10?4.05:(hard?.82:2.9);
- if(target>speed)return Math.min(target,speed+dt*rate);
- return Math.max(target,speed-dt*rate);
+const narrowKinds=new Set(['footway','path','steps','pedestrian']);
+export function pathGround(kind,tag){
+ if(['concrete','paving_stones','sett','cobblestone'].includes(tag))return 'concrete';
+ if(['asphalt','paved','chipseal'].includes(tag))return 'asphalt';
+ if(['gravel','fine_gravel','compacted','dirt','ground','unpaved'].includes(tag))return 'gravel';
+ if(tag==='grass'||tag==='sand')return tag;
+ return narrowKinds.has(kind)||kind==='track'?'gravel':'asphalt';
+}
+export function pathWidth(kind){return narrowKinds.has(kind)?kind==='path'?1.02:1.8:kind==='service'?3.8:5.10;}
+export function makeSkateSurface(data, cover){
+ const tiles=new Map(),size=16,at=(v)=>Math.floor(v/size),key=(x,z)=>x+','+z;
+ function insert(values,edges,tilesKey,add=0){
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(const [x,z] of edges){x0=Math.min(x0,x);x1=Math.max(x1,x);z0=Math.min(z0,z);z1=Math.max(z1,z);}
+  for(let x=at(x0-add);x<=at(x1+add);x++)for(let z=at(z0-add);z<=at(z1+add);z++){
+   const k=key(x,z);if(!tiles.has(k))tiles.set(k,{way:[],area:[],cover:[]});tiles.get(k)[tilesKey].push(values);
+  }
+ }
+ for(const [,line,kind,tag] of data.paths){
+  const label=pathGround(kind,tag),radius=pathWidth(kind)*.5;
+  for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i];insert({a,b,label,radius},[a,b],'way',radius);}
+ }
+ for(const [,poly,kind,,tag] of data.areas)if(['parking','playground','pedestrian','breakwater'].includes(kind)){
+  const explicit=tag?pathGround(kind,tag):null;
+  insert({poly,label:explicit||(kind==='playground'?'gravel':kind==='parking'?'asphalt':'concrete')},poly,'area');
+ }
+ for(const [,kind,rings] of cover){
+  const label=({hard:'asphalt',rock:'rock',sand:'sand',grass:'grass',wetGrass:'grass'})[kind];
+  if(label&&rings[0]?.length)insert({rings,label},rings[0],'cover');
+ }
+ return (x,z)=>{
+  const t=tiles.get(key(at(x),at(z)));if(!t)return 'grass';
+  // Match the way/area drawing order at intersections; later mapped ways overlay earlier ones.
+  for(let i=t.way.length-1;i>=0;i--){const p=t.way[i];if(segmentDistance(x,z,p.a,p.b)<p.radius)return p.label;}
+  for(let i=t.area.length-1;i>=0;i--){const a=t.area[i];if(pointInPolygon(x,z,a.poly))return a.label;}
+  for(let i=t.cover.length-1;i>=0;i--){const a=t.cover[i];let inside=false;for(const ring of a.rings)if(pointInPolygon(x,z,ring))inside=!inside;if(inside)return a.label;}
+  return 'grass';
+ };
+}
+const asphalt={top:BOARD_TOP,push:4.6,roll:.80,brake:9,turn:1};
+const concrete={top:BOARD_TOP,push:4.7,roll:.72,brake:9,turn:1};
+const gravel={top:6.4,push:3.65,roll:1.75,brake:8.4,turn:.84};
+const grass={top:4.05,push:2.95,roll:3.10,brake:7.7,turn:.70};
+const sand={top:2.5,push:2.15,roll:4.05,brake:7.3,turn:.58};
+const rock={top:3.05,push:2.4,roll:3.6,brake:7.6,turn:.64};
+export const boardSurfaces={asphalt,concrete,gravel,grass,sand,rock};
+export function rideStep(speed, thrust, ground, dt) {
+ if(thrust<-.12)return Math.max(0,speed-dt*(ground.brake*.45+ground.brake*.55*-thrust));
+ const target=thrust>.10?ground.top*thrust:0;
+ if(target>speed)return Math.min(target,speed+dt*ground.push);
+ return Math.max(target,speed-dt*ground.roll);
 }
 export function pickVault(x,z,yaw,grid,world){
  const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z);

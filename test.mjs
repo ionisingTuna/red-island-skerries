@@ -23,13 +23,22 @@ test('walk geometry handles horizontal and degenerate segments',()=>{
  assert.equal(segmentDistance(2,2,[0,0],[3,0]),2);assert.equal(segmentDistance(2,0,[0,0],[0,0]),2);assert.ok(Math.abs(angleDifference(Math.PI-.1,-Math.PI+.1)-.2)<1e-9);
 });
 
-import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault, advanceGait } from './mobility.js';
+import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault, advanceGait, pathGround, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { pierApproach, pierSurface } from './harbour.js';
 test('walk speed is preserved, sprint is faster and skating accelerates, coasts, and brakes',()=>{
  assert.equal(WALK_PACE,3.45);assert.equal(SPRINT_PACE,8.25);
- const roll=rideStep(0,1,true,.5);assert.ok(roll>0&&roll<BOARD_TOP);
- const coast=rideStep(roll,0,true,.2),grass=rideStep(roll,0,false,.2),brake=rideStep(roll,-1,true,.2);
- assert.ok(roll>coast&&coast>grass&&grass>brake);assert.equal(rideStep(roll,-1,true,2),0);
+ const {concrete,gravel,grass}=boardSurfaces;
+ const roll=rideStep(0,1,concrete,.5);assert.ok(roll>0&&roll<BOARD_TOP);
+ const coast=rideStep(roll,0,concrete,.2),loose=rideStep(roll,0,gravel,.2),soft=rideStep(roll,0,grass,.2),brake=rideStep(roll,-1,concrete,.2);
+ assert.ok(roll>coast&&coast>loose&&loose>soft&&soft>brake);assert.equal(rideStep(roll,-1,concrete,2),0);
+ assert.ok(rideStep(8,1,grass,.03)>grass.top,'surface changes scrub speed gradually, not by snapping to cap');
+ assert.ok(concrete.top>gravel.top&&gravel.top>grass.top&&concrete.turn>gravel.turn&&gravel.turn>grass.turn);
+});
+test('skate material follows the mapped way, paved area and land cover without painting over polygon holes',()=>{
+ const p=[[0,0],[20,0],[20,20],[0,20]],hole=[[4,4],[6,4],[6,6],[4,6]];
+ const classify=makeSkateSurface({paths:[[1,[[0,12],[32,12]],'footway','gravel'],[2,[[0,15],[32,15]],'footway','concrete']],areas:[[1,[[0,7],[3,7],[3,11],[0,11]],'parking','', 'asphalt']]},[[0,'rock',[p,hole]]]);
+ assert.deepEqual([[5,5],[20,17],[3,14.3],[27,12],[1,8],[12,8]].map(([x,z])=>classify(x,z)),['grass','grass','concrete','gravel','asphalt','rock']);
+ assert.equal(pathGround('footway','paved'),'asphalt');assert.equal(pathGround('footway',''),'gravel');
 });
 test('gait tracks actual travel, shares phase across walk and sprint, and reverses for backing up',()=>{
  const still=advanceGait(.28,0,0);assert.ok(Math.abs(still.phase-.28)<1e-9);assert.ok(!still.contact);

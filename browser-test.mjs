@@ -22,7 +22,7 @@ const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-i
  const scenery=p=>p.evaluate(()=>window.__grassState());
  function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
  const grassFixture=async p=>{await p.evaluate(()=>{const candidates=[[72,-131,Math.PI/2],[97,-128,Math.PI/2],[101,-144,Math.PI/2],[97,-103,Math.PI/2]];for(const f of candidates)try{window.__setWalkFixture(...f);return;}catch{}throw new Error('No scenery fixture is on playable ground');});await frame(p);};
-const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus';
+const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus',skateOnly=process.env.TEST_GROUP==='skate';
 async function verifyFocusAndGait(p){
  const press=key=>p.keyboard.press(key),sound=p.locator('#soundButton'),steer=p.locator('#steerButton');
  const active=()=>p.evaluate(()=>document.activeElement?.tagName+':'+document.activeElement?.id);
@@ -48,6 +48,29 @@ async function verifyFocusAndGait(p){
  assert.ok((idle.gait-back.gait+1)%1>.1&&(idle.gait-back.gait+1)%1<.4,'turntable reverse gait while backpedalling');
  label('real forward and backward movement drives the visual cycle; phase stops at rest');await take(p,'focus-and-gait');
 }
+async function verifySkateSurfaces(p){
+ const grounds=[['concrete',[-203.5,-179.30,-1.835,.28]],['gravel',[32.4,-218.5,-3.01,.32]],['grass',[65,-140,0,.30]]],speeds=[];
+ for(const [name,f] of grounds){
+  await p.evaluate(v=>window.__setWalkFixture(...v),f);await p.keyboard.press('b');
+  await p.waitForFunction(n=>window.__walk.skating&&window.__walk.boardGround===n,name);
+  const start=(await state(p)).simulationSeconds;
+  await p.keyboard.down('w');await p.waitForFunction(t=>window.__walk.simulationSeconds-t>.66&&window.__walk.boardPush>.4,start);
+  const moved=await state(p);assert.equal(moved.boardGround,name);speeds.push(moved.boardSpeed);
+  if(name==='concrete'){assert.ok(await p.locator('#skateHint').isVisible()&&!await p.locator('#regularHint').isVisible());if(shotDir)await p.waitForFunction(()=>Math.sin(window.__walk.boardPhase)>.82);await take(p,'board-push');}
+  await p.keyboard.up('w');
+  if(name==='concrete'){
+   await p.waitForFunction(()=>window.__walk.boardPush<.14&&window.__walk.boardSpeed>1);
+   await take(p,'board-coast');await p.keyboard.down('s');await p.waitForFunction(()=>window.__walk.boardBrake>.55);
+   await take(p,'board-brake');await p.waitForFunction(()=>window.__walk.boardSpeed===0);await p.keyboard.up('s');
+  }
+ }
+ assert.ok(speeds[0]>speeds[1]+.3&&speeds[1]>speeds[2]+.25,`progressively slower board pickup: ${speeds.join(', ')}`);
+ await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.boardSpeed>1.85);
+ await p.keyboard.down('d');await p.waitForFunction(()=>window.__walk.boardLean<-.33);
+ await take(p,'board-turn');await p.keyboard.up('d');await p.keyboard.up('w');
+ await p.waitForFunction(()=>Math.abs(window.__walk.boardLean)<.12&&window.__walk.boardPush<.12);
+ label('board rolls fastest on paved pier, then gravel and grass; push, coast, lean and brake react to real inputs');
+}
 async function crossPier(p,{move,stop},{suffix,edge=false}={}){
  await p.evaluate(()=>window.__setWalkFixture(-200.0,-180.41,-1.835,.30));await frame(p,2);
  if(suffix)await take(p,'harbour-approach-'+suffix);
@@ -67,7 +90,8 @@ try{
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
  if(process.env.TEST_GROUP!=='mobile'){
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);await visibleFps(p);
- if(focusOnly){await verifyFocusAndGait(p);}
+ if(skateOnly){await verifySkateSurfaces(p);}
+ else if(focusOnly){await verifyFocusAndGait(p);}
  else if(harbourOnly){await crossPier(p,{move:()=>p.keyboard.down('w'),stop:()=>p.keyboard.up('w')},{suffix:"desktop",edge:true});label('desktop keyboard walks from Harbour Road onto the pier and cannot walk into the sea');}
  else {
  assert.equal((await state(p)).x,45);assert.equal((await state(p)).model,'rigged');assert.ok((await state(p)).routes>=3);await take(p,'tower');label('desktop production build and character spawn');
@@ -146,7 +170,7 @@ try{
  const dvUp=s=>keySession.send('Input.dispatchKeyEvent',{type:'keyUp',code:dvKeys[s][0],key:dvKeys[s][1]});
  await sequence(dvDown,dvUp,async s=>{await dvDown(s);await dvUp(s);},'Dvorak');
  }await p.close();}
- if(process.env.TEST_GROUP!=='desktop'&&!focusOnly){
+ if(process.env.TEST_GROUP!=='desktop'&&!focusOnly&&!skateOnly){
  const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);await visibleFps(m);
  assert.ok(!await m.locator('#steerButton').isVisible());
  const cdp=await m.context().newCDPSession(m);

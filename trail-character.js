@@ -77,7 +77,7 @@ export async function trailCharacter(scene){
  for(const a of [walk,run])for(const tr of a.getClip().tracks)if(geometryNames.some(n=>tr.name.endsWith(n))){const x=tr.values[0],z=tr.values[2];for(let i=0;i<tr.values.length;i+=3){tr.values[i]=x;tr.values[i+2]=z;}}
  let weight=0,fast=0,gait=0;
  return {root,model:'rigged',gaitPhase:()=>gait,update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0,metres=0}=extras;
+  const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0}=extras;
   root.rotation.y+=angleDifference(root.rotation.y,face)*(1-Math.exp(-12*dt));
   let contact=false;
   const special=mode==='skate'||mode==='vault'||mode==='climb';
@@ -89,8 +89,15 @@ export async function trailCharacter(scene){
   if(special){
    walk.setEffectiveWeight(0);run.setEffectiveWeight(0);mixer.update(0);
    if(mode==='skate'){
-    frame.rotation.y=-.68;frame.rotation.z=lean*.10;frame.position.y=.069;const push=Math.max(0,Math.sin(phase));
-    pose('hips',-.07,.08,0);pose('body',.15,0,.12*lean);pose('head',-.05,.30);pose('left',-.26,0,.09);pose('kneeL',.40);pose('right',-.10+push*.48,.12,-.10);pose('kneeR',.32+push*.23);pose('armL',-.17,0,-.19);pose('armR',.19,0,.18);
+    const rolling=clamp(roll/5,0,1),push=pushWeight*Math.max(0,Math.sin(phase)),returning=pushWeight*Math.max(0,-Math.sin(phase));
+    const crouch=brake*.38+push*.16+rolling*.09;
+    frame.rotation.set(.05*rolling+.12*push-.09*brake,-.68,lean*.17);
+    frame.position.set(lean*.047,.068-crouch*.079,0);
+    pose('hips',-.07-crouch*.17,.08,lean*.07);pose('body',.15+push*.18-brake*.22,0,.13*lean);pose('head',-.08-.11*push,.30,.025*lean);
+    pose('left',-.26-crouch*.27,0,.09);pose('kneeL',.40+crouch*.55);
+    pose('right',-.10+push*.59-returning*.20-brake*.11,.12,-.10-push*.10);pose('kneeR',.32+returning*.59+brake*.30+push*.04);
+    pose('armL',-.17+push*.22,0,-.19-lean*.14-brake*.15);pose('armR',.19-push*.26,0,.18-lean*.14+brake*.18);
+    pose('foreL',-.12-.23*brake);pose('foreR',-.12-.21*brake);
    }else{
     const arc=Math.sin(phase*Math.PI),climb=mode==='climb';frame.rotation.x=arc*(climb?.31:.24);
     pose('left',-1.03*arc);pose('right',-.70*arc);pose('kneeL',1.35*arc);pose('kneeR',1.21*arc);pose('armL',-1.09*arc);pose('armR',-1.14*arc);pose('foreL',-.30*arc);pose('foreR',-.31*arc);
