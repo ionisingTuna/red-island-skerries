@@ -129,3 +129,15 @@ test('camera collision refines the obstruction boundary and samples the final di
  assert.ok(Math.abs(at(2.50)-at(2.48))<.035);
  assert.ok(cameraClearance(5.25,d=>d>5.2)<5.1);
 });
+
+import {softenNoseColour} from './hiker-colour.js';
+test('hiker nose edit reduces red on face islands without touching the coat, alpha or unsupported maps',()=>{
+ const t=new Uint8ClampedArray(768*768*4),at=(x,y)=>(y*768+x)*4;
+ for(const [x,y] of [[578,453],[668,628],[100,100],[570,448],[553,453]])t.set([207,107,89,255],at(x,y));
+ t.set([122,65,12,251],at(580,455));
+ assert.equal(softenNoseColour(t,768,768),true);
+ for(const [x,y] of [[578,453],[668,628]]){const [r,g,b,a]=t.slice(at(x,y),at(x,y)+4);assert.ok(r-g<80&&r-g>47&&b>89);assert.equal(a,255);}
+ for(const [x,y] of [[100,100],[553,453]])assert.deepEqual([...t.slice(at(x,y),at(x,y)+4)],[207,107,89,255]);
+ assert.deepEqual([...t.slice(at(580,455),at(580,455)+4)],[122,65,12,251]);
+ const unsupported=new Uint8ClampedArray([207,107,89,255]);assert.equal(softenNoseColour(unsupported,1,1),false);assert.deepEqual([...unsupported],[207,107,89,255]);
+});

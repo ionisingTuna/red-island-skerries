@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.10.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.11.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -19,6 +19,8 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
 ## What's new
+- The Martello Tower has a revised tapered profile, a corbelled projection and hand-made grey stonework with rain marks. Mapped walls around the path have a matching coastal stone palette. The hiker’s nose is less red, without recolouring the coat.
+
 - Open Controls (?) and choose Phone controls to adjust move sensitivity, look sensitivity, and how much stick travel registers around the center. The optional one-thumb ground mode follows the direction you move; pull back to brake on a board. Flight keeps both sticks. Supported browsers remember the settings locally.
 
 - Skate farther on pavement, lose speed on gravel, and push harder through grass. The rider pushes, settles over the deck while coasting, leans into turns and lowers their stance under braking. Untagged surfaces use the map's rendered path type or land cover as an estimate.
