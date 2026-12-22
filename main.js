@@ -417,7 +417,7 @@ async function start(){
     boardPose=skateTrickPose(trick,trick.t);pos.set(boardPose.x,boardPose.y,boardPose.z);boardYaw=boardPose.yaw;
     if(keyboardSteering||oneThumb())yaw=boardYaw;
     face=Math.PI-boardYaw;vMode=boardPose.mode;vPhase=boardPose.phase;
-    if(trick.t>=trick.pop+trick.slide+trick.out){boardSpeed=trick.speed*(trick.track?.72:.86);audio.foot(boardGroundAt(pos.x,pos.z),1.8);trick=null;trickAfter=clock+.19;}
+    if(trick.t>=trick.pop+trick.slide+trick.out){boardSpeed=trick.speed*(trick.track?.72:1);audio.foot(boardGroundAt(pos.x,pos.z),1.8);trick=null;trickAfter=clock+.19;}
    }else if(parkour){
     if(!stopped)parkour.t=Math.min(1,parkour.t+dt/parkour.duration);
     const t=parkour.t,progress=t*t*(3-2*t);

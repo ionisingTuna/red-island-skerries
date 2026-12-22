@@ -26,7 +26,7 @@ The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, 
 
 The board builds speed faster on pavement (up to 13.25 m/s), rolls slower on gravel and grass, and brakes harder on pavement. Running speeds are unchanged.
 
-While skating, Space or the phone’s Ollie button hops the board. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
+While skating, Space or the phone’s Ollie button pops the board up to 1.45 m above a level surface and carries your rolling speed through a clear jump and landing. Walls and unsafe ground still stop you. Ordinary jumps on foot are unchanged. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
 
 ## What's new
 - Choose **Man O'War pub** to explore the thatched pub, Old Coach Road junction and surrounding Courtlough fields. Follow Old Coach Road to the right from the pub to reach the North roadside house waypoint. It is a separate playable patch at the mapped location, not a continuous route from Skerries. Map → Start somewhere else returns to Strand Street or the coast.

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planSkateTrick,skateTrack,skateTrickPose} from './skate-tricks.js';
+import {OLLIE_HEIGHT,planSkateTrick,skateTrack,skateTrickPose} from './skate-tricks.js';
 const owner={},rail=skateTrack('rail',[[0,2,0],[8,2,0]],owner);
 const grid={sample:()=>6,terrain:()=>1};
 const world={skateTracks:[rail],blocks:(_x,z)=>Math.abs(z)<.55,skateBlocked:(_x,_z,o)=>o!==owner};
 const approach=[1,1,1.05],east=Math.PI/2;
 test('boardslide follows the rail, rotates deck, and exits to dry ground on the approach side',()=>{
- const t=planSkateTrick(approach,east,2.7,grid,world);assert.equal(t.kind,'rail');
+ const t=planSkateTrick(approach,east,2.7,grid,world);assert.equal(t.kind,'rail');assert.equal(t.pop,.45);
  const mid=skateTrickPose(t,t.pop+t.slide/2);assert.equal(mid.mode,'grind');assert.equal(mid.y,2);assert.equal(mid.z,0);assert.ok(Math.abs(mid.deckTurn)>.6);
  const end=skateTrickPose(t,t.pop+t.slide+t.out);assert.equal(end.y,1);assert.ok(end.z>.95);
 });
@@ -20,5 +20,24 @@ test('wet shore, another obstacle, perpendicular approach and a short track do n
 test('a blocked flat ollie stops ahead of the obstacle and lands at terrain height',()=>{
  const t=planSkateTrick(approach,east,5,grid,{...world,skateTracks:[],blocks:x=>x>1.75});
  assert.equal(t.kind,'ollie');assert.ok(t.land[0]<1.75);assert.equal(t.speed,0);
- assert.ok(skateTrickPose(t,t.pop/2).y>1.45);assert.equal(skateTrickPose(t,t.pop+t.out).y,1);
+ assert.equal(skateTrickPose(t,t.pop/2).y,1+OLLIE_HEIGHT);assert.equal(skateTrickPose(t,t.pop+t.out).y,1);
+});
+test('a regular ollie peaks well above one metre and retains full speed through a clear landing',()=>{
+ const flat={blocks:()=>false},t=planSkateTrick(approach,east,13.25,grid,flat),apex=skateTrickPose(t,t.pop*.5),landing=skateTrickPose(t,t.pop+t.out);
+ assert.ok(t.pop>.73&&t.pop<.80);assert.ok(apex.y-approach[1]>1.4);assert.equal(t.speed,13.25);
+ const xAt=(time)=>skateTrickPose(t,time).x;
+ for(const time of [.2,.40,t.pop,t.pop+t.out])assert.ok(Math.abs(xAt(time)-approach[0]-t.speed*time)<1e-7);
+ assert.ok(t.land[0]-approach[0]>10);
+ assert.equal(landing.y,approach[1]);assert.ok(Math.abs(landing.pitch)<1e-7);
+ const wet=planSkateTrick(approach,east,13.25,{...grid,sample:x=>x>2.1?0:6},flat);
+ assert.ok(wet.land[0]<2.1);assert.equal(wet.speed,0);
+});
+test('an uphill ollie maintains travel and rides out on actual terrain; a solid or steep break truncates it',()=>{
+ const slope={...grid,terrain:x=>1+.06*(x-1)},open={blocks:()=>false},v=9;
+ const t=planSkateTrick(approach,east,v,slope,open),exit=skateTrickPose(t,t.pop+t.out);
+ assert.equal(t.speed,v);assert.ok(Math.abs(exit.y-slope.terrain(exit.x))<1e-9);
+ for(const [g,w] of [[slope,{blocks:x=>x>5.1}],[{...slope,terrain:x=>x>5.1?2.2:slope.terrain(x)},open]]){
+  const stopped=planSkateTrick(approach,east,v,g,w),end=skateTrickPose(stopped,stopped.pop+stopped.out);
+  assert.equal(stopped.speed,0);assert.ok(end.x<=5.1);
+ }
 });
