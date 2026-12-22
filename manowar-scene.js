@@ -145,28 +145,44 @@ export function makeManowar(scene,quality,lit){
  panel(house,1.95,1.02,sign,-3.05,1.72,.149);const signMesh=house.children.at(-1);signMesh.scale.x=-1;signMesh.material.transparent=true;
  for(const x of [-9.35,-7.43,4.72,11.63]){piece(trunk,wood,x,.22,.45,.29,.43,.29);piece(trunk,black,x,.37,.45,.300,.058,.300);piece(sphere,green,x,.63,.44,.27,.50,.25);for(const [dx,z] of [[-.16,.62],[.02,.65],[.18,.61]])piece(sphere,red,x+dx,.49,z,.11,.10,.11);}
  const flush=(group,shadows=false)=>{for(const [m,gs] of bins){const o=new T.Mesh(pack(gs),m);o.castShadow=shadows;o.receiveShadow=true;group.add(o);}bins.clear();};flush(house,quality);
- // The first detached house north of the pub has its own mapped wall outline, not a generic cone roof.
- // Pitched roof and recessed roadside detail use source-aligned proportions; the unverified facade is an approximation.
- const north=new T.Group();north.name='North roadside house';const origin=[14.335,-101.195],angle=-Math.atan2(10.49,2.67),c=Math.cos(angle),s=Math.sin(angle),gy=height(...origin)-.11;
+ // Courtlough House: first detached house north of the pub, on the right when facing the pub from the road.
+ // Mapped footprint stays exact. Taller eaves, ridge and openings fix the squat scale against the pub and walker.
+ const north=new T.Group();north.name='Courtlough House';const origin=[14.335,-101.195],angle=-Math.atan2(10.49,2.67),c=Math.cos(angle),s=Math.sin(angle),gy=height(...origin)-.11;
  north.position.set(origin[0],gy,origin[1]);north.rotation.y=angle;root.add(north);
  const [,outline]=data.buildings.find(([id])=>id===northHouseId),local=outline.slice(0,-1).map(([x,z])=>{x-=origin[0];z-=origin[1];return [c*x-s*z,s*x+c*z];});
- const h=2.96,northWall=mat(0xd5d0bb,wash),trim=mat(0xe0daca),paint=mat(0x4e524b),roofTex=canvasTex(512,256,(ctx,w,h)=>{
+ const h=3.42,northWall=mat(0xd8d2bd,wash),trim=mat(0xf0e9d6),paint=mat(0x3f4a42),roofTex=canvasTex(512,256,(ctx,w,h)=>{
   const noise=rand(1691);ctx.fillStyle='#606168';ctx.fillRect(0,0,w,h);
   for(let row=0;row<15;row++)for(let i=-1;i<19;i++){const l=28+Math.floor(noise()*24),x=(i+(row%2)*.5)*30,y=Math.floor(row*h/15);ctx.fillStyle=`rgb(${l+37},${l+38},${l+44})`;ctx.fillRect(x,y,29,Math.ceil(h/15));ctx.fillStyle='#353638';ctx.fillRect(x,y+15,29,1);}
  });
  const northRoof=mat(0x85878a,roofTex),northLit=new T.MeshStandardMaterial({color:0x43463d,emissive:0xd7a063,emissiveIntensity:0,roughness:.5});
  const silhouette=new T.Shape(local.map(([x,z])=>new T.Vector2(x,-z))),walls=new T.ExtrudeGeometry(silhouette,{depth:h+.4,bevelEnabled:false});walls.rotateX(-Math.PI/2);walls.translate(0,-.4,0);
  const body=new T.Mesh(walls,northWall);body.castShadow=quality;body.receiveShadow=true;north.add(body);
- // A lone shallow wing keeps the stepped plan visible from above. Both ridges are kept below 6 m.
- hip(northRoof,-5.43,5.44,h-.02,4.87,9.23,.23);hip(northRoof,-2.28,7.76,h-.02,4.73,7.83,.23,-7.54);
- B(paint,.0,2.89,.185,10.88,.14,.15);B(paint,.0,2.83,.19,10.95,.058,.12);
- for(const x of [-4.96,5.04])B(paint,x,1.46,.062,.068,2.85,.067);
- for(const [x,y,z] of [[-.96,5.04,-4.76],[3.45,4.83,-11.70]]){B(northWall,x,y,z,.68,1.29,.87);B(paint,x,y+.65,z,.82,.11,.97);piece(trunk,wood,x-.14,y+.79,z,.105,.22,.105);piece(trunk,wood,x+.14,y+.79,z,.105,.22,.105);}
- const face=(x,y,w,h)=>{B(paint,x,y,.04,w+.21,h+.21,.10);B(northLit,x,y,.104,w,h,.037);for(const dx of [-w*.50,0,w*.50])B(trim,x+dx,y,.137,.045,h+.07,.034);for(const dy of [-h*.49,.04,h*.49])B(trim,x,y+dy,.138,w+.04,.048,.039);B(trim,x,y-h*.57,.182,w+.24,.073,.26);};
- face(-3.47,1.54,1.27,1.01);face(3.37,1.54,1.30,1.01);B(paint,-.34,1.16,.04,1.19,2.35,.113);B(wood,-.34,1.14,.114,.92,2.18,.101);B(northLit,-.34,1.72,.178,.35,.39,.025);B(black,-.04,1.10,.176,.035,.089,.032);
- B(mortar,-.35,.07,.47,1.62,.19,.98);B(mortar,-.35,.16,.24,1.53,.12,.50);
- B(paint,-1.15,2.02,.14,.137,.247,.20);B(lamp,-1.15,2.03,.27,.077,.125,.07);
+ // Stepped wing keeps the mapped plan visible from above. Ridge tiles and eaves trim break up the roof mass.
+ hip(northRoof,-5.43,5.44,h-.02,5.62,9.23,.30);hip(northRoof,-2.28,7.76,h-.02,5.42,7.83,.30,-7.54);
+ B(paint,0,h-.05,.22,11.05,.18,.20);B(trim,0,h-.22,.20,10.95,.10,.14);B(paint,0,.18,.10,10.90,.36,.16);
+ for(const x of [-5.18,5.22]){B(paint,x,h*.52,.08,.10,h-.12,.10);B(trim,x,.55,.12,.22,.22,.12);}
+ for(const x of [-4.96,5.04])B(paint,x,1.62,.10,.075,3.18,.075);
+ for(const [x,y,z] of [[-.96,5.78,-4.76],[3.45,5.55,-11.70]]){B(northWall,x,y,z,.74,1.48,.94);B(paint,x,y+.76,z,.90,.13,1.04);B(trim,x,y+.42,z,.84,.10,1.00);piece(trunk,wood,x-.16,y+.95,z,.12,.28,.12);piece(trunk,wood,x+.16,y+.95,z,.12,.28,.12);}
+ const face=(x,y,w,h)=>{B(trim,x,y,.045,w+.30,h+.30,.10);B(paint,x,y,.085,w+.16,h+.16,.10);B(northLit,x,y,.145,w,h,.04);for(const dx of [-w*.50,-w*.17,w*.17,w*.50])B(trim,x+dx,y,.178,.05,h+.08,.035);for(const dy of [-h*.49,-h*.16,h*.16,h*.49])B(trim,x,y+dy,.179,w+.05,.052,.04);B(trim,x,y-h*.60,.22,w+.34,.09,.30);B(paint,x,y+h*.62,.16,w+.30,.10,.22);};
+ face(-3.47,1.78,1.42,1.28);face(3.37,1.78,1.45,1.28);
+ // Panelled front door, porch canopy, step, lamp and house sign.
+ B(trim,-.34,1.28,.05,1.34,2.62,.12);B(paint,-.34,1.24,.10,1.14,2.48,.12);B(green,-.34,1.20,.17,.94,2.32,.10);
+ for(const y of [.62,1.18,1.74])B(paint,-.34,y,.235,.68,.42,.035);
+ B(northLit,-.34,2.02,.24,.42,.34,.03);B(black,.02,1.16,.26,.045,.11,.045);piece(sphere,sill,-.34,1.02,.27,.055,.055,.055);
+ B(paint,-.34,2.72,.42,1.72,.10,.86,.20);for(const x of [-1.08,.40])B(paint,x,2.28,.72,.07,.92,.07);
+ B(mortar,-.35,.07,.58,1.78,.20,1.18);B(mortar,-.35,.18,.34,1.62,.14,.66);
+ B(paint,-1.22,2.28,.16,.15,.28,.22);B(lamp,-1.22,2.29,.32,.11,.16,.08);
+ // Garden frontage: low wall, gate posts, path slabs, beds and shrubs. All clear of the mapped approach.
+ for(const x of [-4.55,-3.55,-2.55,1.75,2.75,3.75,4.75])B(mortar,x,.34,2.55,.92,.68,.28);
+ for(const x of [-1.42,.78]){B(mortar,x,.52,2.55,.34,1.04,.34);B(paint,x,1.10,2.55,.46,.12,.46);piece(sphere,green,x,1.34,2.55,.28,.28,.28);}
+ for(let i=0;i<5;i++)B(mortar,-.34,.035,.95+i*.42,1.08,.07,.34);
+ for(const x of [-3.47,3.37]){B(wood,x,.20,.62,2.15,.40,.72);for(const dx of [-.78,-.28,.24,.76]){piece(sphere,green,x+dx,.58,.66,.34,.30,.30);piece(sphere,red,x+dx+.12,.72,.82,.10,.10,.10);}}
+ for(const x of [-5.35,5.42]){piece(trunk,wood,x,.34,.72,.20,.68,.20);piece(sphere,green,x,1.05,.72,.58,.78,.58);}
  flush(north,quality);
+ // Big readable label over the roof. Sprite faces the camera at any approach angle, depth tested so hills occlude it.
+ const labelTex=canvasTex(1024,224,(ctx,w,h)=>{ctx.clearRect(0,0,w,h);ctx.fillStyle='rgba(24,38,34,.88)';ctx.beginPath();ctx.roundRect(18,28,w-36,h-56,52);ctx.fill();ctx.strokeStyle='#e8d9ae';ctx.lineWidth=6;ctx.stroke();ctx.fillStyle='#fff3d6';ctx.font='bold 92px Georgia';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('Courtlough House',w/2,h/2+4);});
+ const label=new T.Sprite(new T.SpriteMaterial({map:labelTex,transparent:true,depthWrite:false}));
+ label.name='Courtlough House label';label.position.set(.4,8.35,-4.6);label.scale.set(15.5,3.39,1);label.renderOrder=5;north.add(label);
  const neighbour=mat(0xaaa797),farm=mat(0x8b8a7e),roof=mat(0x50535a),wallM=stone.map(col=>mat(col));
  for(const [id,ps,kind] of data.buildings){if(id===65473843||id===northHouseId)continue;if(kind==='ruins'){
   const rng=rand(id);for(let k=1;k<ps.length;k++){const [x0,z0]=ps[k-1],[x1,z1]=ps[k],dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz),n=Math.ceil(len/1.45);for(let i=0;i<n;i++){const f=(i+.5)/n,x=x0+dx*f,z=z0+dz*f,hh=.3+rng()*.78;B(wallM[(k+i)%3],x,height(x,z)+hh*.44,z,len/n+.024,hh,.53,0,-Math.atan2(dz,dx));}}
