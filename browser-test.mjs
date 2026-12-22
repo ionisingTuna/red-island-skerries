@@ -27,7 +27,7 @@ try{
  const before=await state(p);await p.mouse.move(420,310);await p.mouse.down();await p.mouse.move(260,345);await p.mouse.up();const turned=await frame(p);
  assert.ok(Math.abs(turned.yaw-before.yaw)>.35&&turned.pitch>before.pitch+.04);await p.mouse.wheel(0,-124);await frame(p);assert.ok((await state(p)).zoom<before.zoom);label('mouse drag changes yaw and pitch, wheel changes distance');
  await p.keyboard.press('m');assert.ok(await p.getByRole('dialog',{name:'Find your bearings'}).isVisible());await frame(p,1);await take(p,'map');
- await p.getByRole('button',{name:'The Springboards',exact:true}).click();assert.ok(await p.locator('#target').isVisible());assert.match(await p.locator('#targetDistance').innerText(),/\d+ m/);label('field map, landmark waypoint and distance');
+ await p.getByRole('button',{name:'The Springboards',exact:true}).click();assert.ok(await p.locator('#target').isVisible());assert.match(await p.locator('#targetDistance').innerText(),/\d+ m/);const targetBox=await p.locator('#target').boundingBox(),steerBox=await p.locator('#steerButton').boundingBox();assert.ok(targetBox.y>=steerBox.y+steerBox.height,'waypoint label does not cover keyboard toggle');label('field map, landmark waypoint and distance');
  const prior=await state(p);await p.keyboard.press('r');const next=await frame(p);assert.ok(Math.hypot(next.x-prior.x,next.z-prior.z)>22&&next.shore>3.5);assert.ok(next.npc.some((val,i)=>Math.hypot(val.x-prior.npc[i].x,val.z-prior.npc[i].z)>.02));label('random spawn changes to another mapped path; route visitors move');
  await p.evaluate(()=>window.__setWalkFixture(203,-123,Math.PI/2,.26));await frame(p);await p.keyboard.down('Shift');await p.keyboard.down('w');
  await p.waitForFunction(()=>window.__walk.shore<3.5,undefined,{timeout:43000});await frame(p,4);const coast=await state(p);await p.keyboard.up('w');await p.keyboard.up('Shift');
@@ -48,8 +48,45 @@ try{
  await key('keyDown','KeyB','x');await key('keyUp','KeyB','x');await p.waitForFunction(()=>window.__walk.skating);await key('keyDown','KeyB','x');await key('keyUp','KeyB','x');
  const dvSpawn=await state(p);await key('keyDown','KeyR','p');await key('keyUp','KeyR','p');await p.waitForFunction(v=>Math.hypot(window.__walk.x-v.x,window.__walk.z-v.z)>22,dvSpawn);
  label('Dvorak events with physical W/E/F/B/R codes move, look, fly, skate and respawn without setup; QWERTY is tested above');
+ // Run the same mouse-free sequence with layouts that resolve to different glyphs.
+ const steering=p.locator('#steerButton');assert.equal(await steering.getAttribute('aria-pressed'),'false');
+ await steering.focus();await p.keyboard.press('Enter');await p.waitForFunction(()=>window.__walk.keyboardSteering);
+ assert.equal(await steering.getAttribute('aria-pressed'),'true');await p.keyboard.press('k');await p.waitForFunction(()=>!window.__walk.keyboardSteering);
+ const sequence=async (down,up,press,layout)=>{
+  const read=()=>state(p);const wait=(fn,value)=>p.waitForFunction(fn,value,{timeout:43000});
+  await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));await frame(p);
+  await press('k');await wait(()=>window.__walk.keyboardSteering);const before=await read();
+  await down('a');await wait(y=>window.__walk.yaw<y-.23,before.yaw);await up('a');const left=await frame(p,4);
+  assert.ok(Math.hypot(left.x-before.x,left.z-before.z)<.025,layout+' steering does not strafe');
+  const angle=(a,b)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)));
+  assert.ok(angle(left.face,Math.PI-left.yaw)<.02,layout+' rider faces steering direction');
+  assert.ok(angle(Math.atan2(left.x-left.cameraX,left.cameraZ-left.z),left.displayYaw)<.02,layout+' camera sits behind rider');
+  await down('d');await wait(v=>window.__walk.yaw>v+.10,left.yaw);await up('d');
+  await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));await frame(p);
+  await down('w');await wait(()=>window.__walk.x<43.7&&window.__walk.speed>2.75);await up('w');await wait(()=>window.__walk.speed<.10);
+  const walked=await read();await down('s');await wait(x=>window.__walk.x>x+.62,walked.x);await up('s');await wait(()=>window.__walk.speed<.10);
+  await down('Shift');await down('w');await wait(()=>window.__walk.speed>7.5);await up('w');await up('Shift');await wait(()=>window.__walk.speed<.10);
+  await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));await frame(p);
+  await press('b');await wait(()=>window.__walk.skating);await down('w');await wait(()=>window.__walk.boardSpeed>2.2);
+  const board=await read();await down('d');await wait(y=>window.__walk.yaw>y+.13,board.yaw);await up('d');await up('w');
+  const coast=await read();assert.ok(coast.boardSpeed>1.5);await down('s');await wait(()=>window.__walk.boardSpeed<.1);await up('s');
+  await press('b');await wait(()=>!window.__walk.skating);const ground=await read();
+  await press('f');await wait(()=>window.__walk.flying);const air=await read();
+  await down('ArrowLeft');await wait(y=>window.__walk.yaw<y-.25,air.yaw);await up('ArrowLeft');
+  await down('ArrowUp');await wait(v=>Math.hypot(window.__walk.flyX-v.flyX,window.__walk.flyZ-v.flyZ)>10,air);await up('ArrowUp');
+  await press('f');await wait(()=>!window.__walk.flying);const landed=await read();assert.equal(landed.x,ground.x);assert.equal(landed.z,ground.z);
+  if(layout==='QWERTY')await take(p,'keyboard');
+  await press('k');await wait(()=>!window.__walk.keyboardSteering);
+  label(layout+' keyboard-only toggle, left/right steering and grounded follow camera, forward/reverse, Shift sprint, skate acceleration/steering/brake, and arrow-key fly/land');
+ };
+ await sequence(s=>p.keyboard.down(s),s=>p.keyboard.up(s),s=>p.keyboard.press(s),'QWERTY');
+ const dvKeys={k:['KeyK','t'],a:['KeyA','a'],d:['KeyD','e'],w:['KeyW',','],s:['KeyS','o'],b:['KeyB','x'],f:['KeyF','u'],Shift:['ShiftLeft','Shift'],ArrowLeft:['ArrowLeft','ArrowLeft'],ArrowUp:['ArrowUp','ArrowUp']};
+ const dvDown=async s=>keySession.send('Input.dispatchKeyEvent',{type:'keyDown',code:dvKeys[s][0],key:dvKeys[s][1],modifiers:s==='Shift'?8:0});
+ const dvUp=s=>keySession.send('Input.dispatchKeyEvent',{type:'keyUp',code:dvKeys[s][0],key:dvKeys[s][1]});
+ await sequence(dvDown,dvUp,async s=>{await dvDown(s);await dvUp(s);},'Dvorak');
  await p.close();
  const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);
+ assert.ok(!await m.locator('#steerButton').isVisible());
  const cdp=await m.context().newCDPSession(m);
  async function twoSticks(horizontal,vertical,moving=true){
   const l=await m.locator('#movePad').boundingBox(),r=await m.locator('#viewPad').boundingBox();

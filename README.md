@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.3.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.4.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -11,6 +11,7 @@ Version 0.3.0. A third-person browser walk around the headland in Skerries, Co. 
 | Input | Controls |
 | --- | --- |
 | Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; B to skate; Space to vault; R for a new starting spot. |
+| Desktop, keyboard steering on | Toggle with the Keyboard steering button or physical K. A/D or left/right steer the character and follow camera; W/S or up/down move forward/back. On the skateboard, forward pushes and back brakes. Shift sprints, B switches skate/walk, F switches fly/land, and +/− zoom or change flight altitude. |
 | Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. Skate, Vault and Spawn again work while a stick is held. |
 
 Keyboard shortcuts follow the physical positions of the QWERTY keys in the table, so Dvorak works without setup. Arrow keys are available on any layout. Where a browser exposes key labels, the Controls panel uses them.
@@ -18,6 +19,8 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Tap the music note to hear generated waves, wind and surface-sensitive footsteps. Audio is off at launch.
 
 ## What's new
+
+- Desktop keyboard steering is optional. It lets you walk, sprint, skate and fly without a mouse. The default mouse and phone controls are unchanged.
 
 - The rigged hiker blends walking and running. Normal walking is still 3.45 m/s; sprint is now 8.25 m/s. Skate over paths, coast or brake, and vault low obstacles where there is a safe landing.
 - You start on a randomly selected walkable mapped path. Spawn again picks a different start. Walkers, simulated fish and illustrative boats add movement; the playable harbour deck follows the in-bounds portion of Skerries Pier.

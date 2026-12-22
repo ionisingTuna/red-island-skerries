@@ -48,3 +48,12 @@
 #movementActions button:disabled{opacity:.42}#skateButton[aria-pressed=true]{background:var(--accent);color:var(--dark)}
 .tools button,#touchActions button,#movementActions button,.quiet{touch-action:manipulation}
 @media(max-width:560px){#movementActions{right:calc(10px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));gap:4px}#movementActions button{padding:5px 7px;font-size:11px}#compass{top:calc(96px + env(safe-area-inset-top))}#target{top:calc(110px + env(safe-area-inset-top))}}
+
+/* Keyboard steering is an optional desktop control, not another touch tool. */
+.using-touch #steerButton{display:none}
+#steerButton[aria-pressed=true]{background:var(--accent);color:var(--dark)}
+@media(pointer:coarse){#steerButton{display:none}}
+@media(max-width:430px) and (pointer:fine){#movementActions{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}#hint{white-space:normal}}
+
+@media(pointer:fine){.red-walk #target{top:122px}}
+@media(max-width:360px) and (pointer:fine){.red-walk #target{top:161px}}

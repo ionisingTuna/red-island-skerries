@@ -106,7 +106,7 @@ async function start(){
  let startPoint=debug?places[0]:chooseSpawn(routes);
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);
  let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25;
- let skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,vx=0,vz=0,parkour=null,lastVault=null;
+ let keyboardSteering=false,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,vx=0,vz=0,parkour=null,lastVault=null;
  wireTargets(pos);
  const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
@@ -141,22 +141,33 @@ async function start(){
   if(!exit){toast('Face a low wall or ledge first');return;}
   parkour={...exit,fromX:pos.x,fromY:pos.y,fromZ:pos.z,t:0};lastVault=exit.climb?'climb':'vault';vx=vz=0;toast(exit.climb?'Climb':'Vault');
  }
+ function setKeyboardSteering(state){
+  if(state===keyboardSteering)return;
+  halt();vx=vz=0;keyboardSteering=state;
+  if(state){if(skating)yaw=boardYaw;else if(!flying&&!parkour)yaw=Math.PI-face;}
+  $('steerButton').setAttribute('aria-pressed',String(state));
+  $('regularHint').hidden=state;$('steeringHint').hidden=!state;
+  canvas.setAttribute('aria-label',state?'3D scene. Use the arrow keys to move and steer.':'Drag to look around the 3D scene');
+  toast(state?'Keyboard steering on':'Keyboard steering off');
+ }
+ tap('steerButton',()=>setKeyboardSteering(!keyboardSteering));
  tap('skateButton',()=>skateMode(!skating));tap('vaultButton',vault);
  tap('zoomIn',()=>zoomBy(-1.2));tap('zoomOut',()=>zoomBy(1.2));
  tap('mapButton',()=>open(mapDialog));tap('helpButton',()=>open(help));tap('creditsButton',()=>{open(help);$('sources').open=true;$('sources').scrollIntoView({block:'nearest'});});
  tap('resetButton',()=>{if(help.open)help.close();reset();});
  // Physical positions keep the same controls on QWERTY, Dvorak and other layouts.
- const gameplayCodes={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',KeyQ:'q',KeyE:'e',KeyM:'m',KeyB:'b',KeyF:'f',KeyR:'r',Space:' ',ArrowUp:'arrowup',ArrowDown:'arrowdown',ArrowLeft:'arrowleft',ArrowRight:'arrowright',ShiftLeft:'shift',ShiftRight:'shift'};
+ const gameplayCodes={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',KeyQ:'q',KeyE:'e',KeyM:'m',KeyB:'b',KeyF:'f',KeyR:'r',KeyK:'k',Equal:'+',NumpadAdd:'+',Minus:'-',NumpadSubtract:'-',Space:' ',ArrowUp:'arrowup',ArrowDown:'arrowdown',ArrowLeft:'arrowleft',ArrowRight:'arrowright',ShiftLeft:'shift',ShiftRight:'shift'};
  const gameKey=e=>e.code&&e.code!=='Unidentified'?(gameplayCodes[e.code]||''):e.key.toLowerCase();
  const valid=new Set(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift']);
  async function keysOnScreen(){
   try{
    const labels=await navigator.keyboard?.getLayoutMap?.();if(!labels)return;
-   for(const [id,codes] of [['moveKeys',['KeyW','KeyA','KeyS','KeyD']],['lookKeys',['KeyQ','KeyE']],['flyKey',['KeyF']],['mapKey',['KeyM']],['spawnKey',['KeyR']],['skateKey',['KeyB']]]){
+   for(const [id,codes] of [['moveKeys',['KeyW','KeyA','KeyS','KeyD']],['lookKeys',['KeyQ','KeyE']],['flyKey',['KeyF']],['mapKey',['KeyM']],['spawnKey',['KeyR']],['skateKey',['KeyB']],['steerKey',['KeyK']]]){
     const text=(c)=>{const k=labels.get(c)||c.slice(3);return k.length===1?k.toUpperCase():k;};
     $(id).textContent=codes.map(text).join(' / ');
    }
    $('mapButton').title='Map ('+$('mapKey').textContent+')';
+   $('steerButton').title='Toggle keyboard steering ('+$('steerKey').textContent+')';
   }catch{/* Physical controls do not need permission to read keyboard labels. */}
  }
  keysOnScreen();
@@ -164,12 +175,14 @@ async function start(){
   if(!isActive())return;const k=gameKey(e);if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('a,button,input,summary')&&[' ','enter'].includes(k))return;
   if(k==='m'&&!e.repeat&&!help.open){e.preventDefault();mapDialog.open?mapDialog.close():open(mapDialog);return;}
   if(blocked())return;
+  if(k==='k'&&!e.repeat&&!touch){e.preventDefault();setKeyboardSteering(!keyboardSteering);return;}
+  if(k==='+'||k==='-'){e.preventDefault();zoomBy(k==='+'?-1.2:1.2);return;}
   if(k==='f'&&!e.repeat){flyMode(!flying);return;}if(k==='b'&&!e.repeat){skateMode(!skating);return;}if(k===' '&&!e.repeat){e.preventDefault();vault();return;}if(k==='r'&&!e.repeat){reset();return;}if(!valid.has(k))return;e.preventDefault();keys.add(k);
  });
  addEventListener('keyup',e=>keys.delete(gameKey(e)));addEventListener('blur',halt);document.addEventListener('visibilitychange',()=>{halt();if(document.hidden)audio.stop();});
  const invalidate=(e)=>{if(e.pointerId===pointer.id)pointer.id=null;};
  canvas.addEventListener('pointerdown',e=>{
-  if(blocked()||pointer.id!==null||e.pointerType==='mouse'&&e.button!==0)return;
+  if(blocked()||keyboardSteering||pointer.id!==null||e.pointerType==='mouse'&&e.button!==0)return;
   if(e.pointerType==='touch')root.classList.add('using-touch');
   if(e.pointerType==='touch')e.preventDefault();canvas.setPointerCapture(e.pointerId);pointer.id=e.pointerId;pointer.x=e.clientX;pointer.y=e.clientY;
  });
@@ -196,15 +209,18 @@ async function start(){
   if(compact&&!low&&ratio>.70&&frame<.40&&ms>ignore){average=average*.96+frame*40;if(++warm>65&&average>28){ratio=Math.max(.70,ratio*.85);resize();ignore=ms+2100;warm=0;average=20;}}
   let dx=0,dz=0;const stopped=blocked();
   if(!blocked()){
-   yaw+=(((keys.has('e')?1:0)-(keys.has('q')?1:0))*1.6+look.x*2.25)*dt;
+   const steer=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+   if(keyboardSteering){if(!skating)yaw+=steer*1.9*dt;}
+   else yaw+=(((keys.has('e')?1:0)-(keys.has('q')?1:0))*1.6+look.x*2.25)*dt;
    pitch=clamp(pitch+look.y*dt*1.30,-.48,1.18);
    const sin=Math.sin(yaw),cos=Math.cos(yaw);
    const f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'))-move.y;
-   const s=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'))+move.x;
+   const s=(keyboardSteering&&!skating?0:steer)+move.x;
    const len=Math.max(1,Math.hypot(f,s)),pace=flying?56:keys.has('shift')||running?SPRINT_PACE:WALK_PACE;
    if(skating){
     if(boardSpeed<.48&&f>.1)boardYaw=yaw;boardSpeed=rideStep(boardSpeed,clamp(f,-1,1),world.hardSurface(pos.x,pos.z)||grid.accessible(pos.x,pos.z),dt);
     const steer=clamp(s,-1,1);boardYaw+=steer*dt*(1.66-Math.min(1,boardSpeed/BOARD_TOP)*.52);
+    if(keyboardSteering)yaw=boardYaw;
     boardLean=T.MathUtils.damp(boardLean,-steer*clamp(boardSpeed/4,0,1),9,dt);boardPhase+=dt*(f>.1?7.9:2.6);
     dx=Math.sin(boardYaw)*boardSpeed;dz=-Math.cos(boardYaw)*boardSpeed;
    }else{dx=(sin*f+cos*s)*pace/len;dz=(-cos*f+sin*s)*pace/len;}
@@ -232,6 +248,7 @@ async function start(){
     }
     const change=Math.hypot(pos.x-prev.x,pos.z-prev.z);
     if(skating)face=Math.PI-boardYaw;
+    else if(keyboardSteering)face=Math.PI-yaw;
     else if(change>.0003)face=Math.atan2(pos.x-prev.x,pos.z-prev.z);
     movement=T.MathUtils.damp(movement,dt?change/dt:0,9,dt);pos.y=T.MathUtils.damp(pos.y,grid.terrain(pos.x,pos.z),18,dt);
    }
@@ -246,7 +263,7 @@ async function start(){
   const sy=Math.sin(displayYaw),cy=Math.cos(displayYaw),sp=Math.sin(displayPitch),cp=Math.cos(displayPitch);
   if(flying){camera.position.copy(flyer);camera.lookAt(aim.set(flyer.x+sy*cp*50,flyer.y-sp*50,flyer.z-cy*cp*50));}
   else{
-  const shoulder=compact&&camera.aspect<1?.42:.80;
+  const shoulder=keyboardSteering?0:compact&&camera.aspect<1?.42:.80;
   aim.set(pos.x+cy*shoulder,pos.y+1.36,pos.z+sy*shoulder);
   // Pull in smoothly when terrain or solid scenery is behind the walker.
   let distance=zoom;
@@ -259,7 +276,7 @@ async function start(){
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>4||Math.abs(pos.z-sun.target.position.z)>4)){forceShadow=false;sun.target.position.set(Math.round(pos.x/4)*4,Math.round(pos.y*2)/2,Math.round(pos.z/4)*4);sun.position.copy(sun.target.position).addScaledVector(SUN,175);renderer.shadowMap.needsUpdate=true;}
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
   if(ms>uiAt){uiAt=ms+95;compass(yaw);$('vaultButton').disabled=flying||skating||!!parkour;if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,pitch,zoom,cameraY:camera.position.y,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,parkour:!!parkour,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,pressed:[...keys],modal:blocked(),water:WATER};
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,face,displayYaw,pitch,zoom,keyboardSteering,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,parkour:!!parkour,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,pressed:[...keys],modal:blocked(),water:WATER};
   renderer.render(scene,camera);
  }
  character.root.rotation.y=face;
