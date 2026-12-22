@@ -34,7 +34,13 @@ export function sky(scene,lighting,quality=true){
  cloudC=mix(cloudC,mix(wetHorizon,vec3(.36,.40,.41),rim),uOvercast);
  cloudC=mix(cloudC,vec3(.020,.032,.054),uNight);
  c=mix(c,cloudC,cloud*.89);float s=dot(d,uSun),strength=(1.-uOvercast)*(1.-uNight);
- c+=(vec3(3.,2.16,1.35)*smoothstep(.99965,.9999,s)+vec3(.38,.23,.1)*pow(max(s,0.),210.))*strength;
+ c+=(vec3(3.,2.16,1.35)*smoothstep(.99965,.9999,s)+vec3(.38,.23,.1)*pow(max(s,0.),210.)+vec3(.20,.13,.06)*pow(max(s,0.),18.))*strength;
+ // Stars only on a clear night, fading into the horizon haze and cloud cover.
+ vec3 cell=floor(d*110.);
+ float starHash=hash(cell.xy+cell.z*19.19);
+ float star=smoothstep(.30,.04,length(fract(d*110.)-.5))*step(.992,starHash);
+ float twinkle=.72+.28*sin(uTime*(1.5+starHash*3.)+starHash*40.);
+ c+=vec3(.82,.88,1.)*star*twinkle*uNight*(1.-uOvercast*.82)*smoothstep(.015,.22,h)*.85;
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -64,6 +70,12 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  ${waterNormal}vec3 eye=normalize(cameraPosition-vWorld);float fres=pow(1.-max(dot(n,eye),0.),4.);
  vec3 reflected=reflect(-eye,n);vec3 c=mix(mix(vec3(.037,.16,.19),vec3(.09,.255,.225),1.-smoothstep(0.,26.,-d)),air(reflected,uSun),.15+fres*.52);c*=mix(1.,.155,uNight);
  float glint=pow(max(dot(reflected,uSun),0.),90.);c+=vec3(1.1,.83,.46)*glint*.65*(1.-uOvercast)*(1.-uNight);
+ vec3 moon=normalize(vec3(-.45,.62,-.35));
+ float moonGlint=pow(max(dot(reflected,moon),0.),140.);
+ c+=vec3(.62,.72,.88)*moonGlint*.55*uNight*(1.-uOvercast*.75);
+ // Wind-ruffled whitecaps build with cloud cover, kept off the calm scenes.
+ float caps=smoothstep(.68,.92,noise2(p*.85+uTime*.35)*.62+noise2(p*2.6-uTime*.5)*.38);
+ c=mix(c,mix(vec3(.72,.80,.78),vec3(.10,.13,.15),uNight),caps*uOvercast*.20*(1.-smoothstep(60.,260.,length(cameraPosition-vWorld))));
  // Only the shore strip can show foam. Skip those noise samples in the open sea.
  if(abs(d)<12.){
   float span=noise2(p*.22),depth=max(-d,0.);
