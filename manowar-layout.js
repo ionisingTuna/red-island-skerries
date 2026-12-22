@@ -1,12 +1,23 @@
 import data from './manowar-data.json' with {type:'json'};
 import { ORIGIN, clamp, mix, pointInPolygon, segmentDistance } from './geography.js';
+import { linkNearest, linkLength } from './link-layout.js';
 const [x0,z0,x1,z1,step]=data.bounds,w=(x1-x0)/step+1,h=(z1-z0)/step+1;
-const ox=data.origin[0]-ORIGIN.easting,oz=ORIGIN.northing-data.origin[1];
+// Compressed geography: Courtlough sits at the south-west end of the
+// link road from Strand Street instead of its real position about 6 km
+// away, so both mapped areas form one continuous walk. Local mapped
+// layout, collision and heights relative to the pub are unchanged.
+const ox=-520,oz=800;
 export const manowarOffset={x:ox,z:oz};
 export const manowarBounds={x0:x0+ox,x1:x1+ox,z0:z0+oz,z1:z1+oz};
 export const toManowar=(x,z)=>[x-ox,z-oz];
 export const manowarMap={x0:ox-104,x1:ox+163,z0:oz-159,z1:oz+133};
-export const inManowar=(x,z,pad=0)=>x>=x0+ox+pad&&x<=x1+ox-pad&&z>=z0+oz+pad&&z<=z1+oz-pad;
+export const inManowar=(x,z,pad=0)=>{
+ if(!(x>=x0+ox+pad&&x<=x1+ox-pad&&z>=z0+oz+pad&&z<=z1+oz-pad))return false;
+ // The link road corridor crosses the Courtlough bounds rectangle.
+ // Link terrain and collision win until the road reaches the junction.
+ const near=linkNearest(x,z);
+ return !(near.distance<42&&near.along<linkLength-25);
+};
 export const manowarStart={x:ox+30.7,z:oz-2.65,yaw:-1.34};
 export const manowarMarker={id:'manowar',name:"Man O'War pub",note:'Public roadside in front of the pub, Old Coach Road',x:ox+13,z:oz-7};
 export const manowarJunction={id:'coach-junction',name:'Old Coach Road junction',note:'The lane east of the pub',x:ox+18.8,z:oz-2.1};
@@ -18,7 +29,9 @@ export const manowarStops=[manowarStart,{x:ox+18.65,z:oz+29.6,yaw:-.29},{x:ox+18
 export function inlandRandom(x,z,random=Math.random){const pool=manowarStops.filter(p=>Math.hypot(p.x-x,p.z-z)>19);return (pool.length?pool:manowarStops)[Math.floor(random()*(pool.length||manowarStops.length))];}
 export function manowarHeight(x,z){
  const tx=clamp((x-x0)/step,0,w-1),tz=clamp((z-z0)/step,0,h-1),i=Math.min(w-2,Math.floor(tx)),j=Math.min(h-2,Math.floor(tz)),a=j*w+i,d=data.heights;
- return mix(mix(d[a],d[a+1],tx-i),mix(d[a+w],d[a+w+1],tx-i),tz-j)/10;
+ // Datum shifted so Courtlough height joins the coastal height frame
+ // at the link road instead of sitting about 88 m above it.
+ return mix(mix(d[a],d[a+1],tx-i),mix(d[a+w],d[a+w+1],tx-i),tz-j)/10-88;
 }
 export function roadWidth(kind){return kind==='service'?2.7:kind==='track'?2.15:['path','footway'].includes(kind)?1.15:5.25;}
 const pathEdges=data.paths.flatMap(([,ps,kind])=>ps.slice(1).map((p,i)=>[ps[i],p,roadWidth(kind)*.5,kind]));
