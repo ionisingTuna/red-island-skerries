@@ -24,6 +24,8 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
+While skating, Space or the phone’s Ollie button hops the board. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
+
 ## What's new
 - Controls → Graphics offers Auto, Fast and High. Auto reduces resolution and selected effects under sustained load. Fast uses fewer details and lower render scale; High prioritizes sharpness and stays fixed. The water's distant ripples fade smoothly instead of sparkling across individual pixels.
 - Choose Tower, Harbour, Green or Random on the play page. In the game, Map → Start somewhere else does the same; the existing waypoint buttons and one-tap random Spawn again still work. A standalone URL can start at `?start=tower`, `?start=harbour` or `?start=green`.
