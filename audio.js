@@ -23,14 +23,14 @@ export function coastAudio(button, notice, isActive) {
     windGain=layer(makeNoise(3,true),830,'bandpass',.28);
   }
   function state(){button.setAttribute('aria-pressed',String(enabled));button.title=enabled?'Mute audio':'Enable audio';button.setAttribute('aria-label',button.title);button.querySelector('[aria-hidden]').textContent=enabled?'♫':'♪';}
-  button.addEventListener('click',async()=>{
+  async function toggle(){
     if(!isActive())return;
     try{
       if(!context)boot();const turnOn=!enabled;
       if(turnOn)await context.resume();
       enabled=turnOn&&isActive();master.gain.setTargetAtTime(enabled?.88:0,context.currentTime,.045);state();
     }catch{notice('Audio is not available in this browser');}
-  });
+  }
   function stop(){if(!enabled)return;enabled=false;master.gain.setTargetAtTime(0,context.currentTime,.045);state();}
   function update(time,shore,fly){if(!enabled)return;const t=context.currentTime;
     if(context.state!=='running')return;
@@ -46,5 +46,5 @@ export function coastAudio(button, notice, isActive) {
     src.connect(filter).connect(gain).connect(bus);gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(volume,t+.014);gain.gain.exponentialRampToValueAtTime(.001,t+(hard?.17:.12));src.start(t);src.stop(t+.19);
     const thud=context.createOscillator(),low=context.createGain();thud.type='triangle';thud.frequency.setValueAtTime(hard?124:88,t);thud.frequency.exponentialRampToValueAtTime(46,t+.06);low.gain.setValueAtTime(volume*.26,t);low.gain.exponentialRampToValueAtTime(.001,t+.07);thud.connect(low).connect(bus);thud.start(t);thud.stop(t+.08);steps++;
   }
-  return {update,foot,stop,debug:()=>({enabled,steps,status:context?.state||'inactive'})};
+  return {update,foot,stop,toggle,debug:()=>({enabled,steps,status:context?.state||'inactive'})};
 }

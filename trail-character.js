@@ -1,0 +1,92 @@
+import * as T from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {angleDifference,clamp} from './geography.js';
+import {WALK_PACE,SPRINT_PACE} from './mobility.js';
+import {hiker} from './hiker.js';
+import hikerAsset from './red-hiker.glb?url';
+
+async function loadGLB(){
+ const loader=new GLTFLoader();
+ // The hosted game sandbox permits data: images but not GLTFLoader's blob: image fetches.
+ loader.register(parser=>({ name:'RedIslandInlineTexture', async beforeRoot(){
+  parser.textureLoader=new T.TextureLoader(parser.options.manager);
+  await Promise.all((parser.json.images||[]).map(async image=>{
+   if(image.bufferView===undefined)return;
+   const bytes=new Uint8Array(await parser.getDependency('bufferView',image.bufferView));let encoded='';
+   for(let i=0;i<bytes.length;i+=12288)encoded+=btoa(String.fromCharCode(...bytes.subarray(i,i+12288)));
+   image.uri=`data:${image.mimeType};base64,${encoded}`;delete image.bufferView;
+  }));
+ }}));
+ if(hikerAsset.startsWith('data:'))return loader.parseAsync(Uint8Array.from(atob(hikerAsset.slice(hikerAsset.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer,'');
+ return loader.loadAsync(hikerAsset);
+}
+export function dustShadow(scene){
+ const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{strength:{value:.29}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 p;uniform float strength;void main(){float r=length((p-.5)*2.);gl_FragColor=vec4(.09,.07,.05,(1.-smoothstep(.17,1.,r))*strength);}'});
+ const mesh=new T.Mesh(new T.PlaneGeometry(1.06,1.16),mat);mesh.rotation.x=-Math.PI*.5;mesh.renderOrder=1;scene.add(mesh);return mesh;
+}
+export async function trailCharacter(scene){
+ let asset;
+ try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene),model:'fallback'};}
+ let detail=false;asset.scene.traverse(o=>{if(o.isMesh&&[].concat(o.material).some(m=>m?.map?.image?.width>0))detail=true;});
+ if(!detail){console.warn('Hiker textures did not load');return {...hiker(scene),model:'fallback'};}
+ const model=asset.scene,root=new T.Group(),frame=new T.Group();root.add(frame);frame.add(model);scene.add(root);
+ const box=new T.Box3().setFromObject(model,true),h=box.max.y-box.min.y,s=1.80/h;model.scale.multiplyScalar(s);model.position.y-=box.min.y*s;
+ model.traverse(o=>{if(o.isMesh||o.isSkinnedMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;}});
+ const B=name=>model.getObjectByName(name),bones={head:B('Head'),hips:B('Hips'),body:B('Spine'),left:B('LeftUpLeg'),right:B('RightUpLeg'),kneeL:B('LeftLeg'),kneeR:B('RightLeg'),armL:B('LeftArm'),armR:B('RightArm'),foreL:B('LeftForeArm'),foreR:B('RightForeArm')};
+ if(!bones.hips||!bones.right||!bones.armR)throw new Error('Playable hiker rig is missing joints');
+ // Relax the bind pose's raised arms to a standing posture in model coordinates.
+ model.updateMatrixWorld(true);
+ for(const [upper,lower,side] of [[bones.armL,bones.foreL,1],[bones.armR,bones.foreR,-1]]){
+  if(!upper||!lower)continue;
+  const shoulder=upper.getWorldPosition(new T.Vector3()),elbow=lower.getWorldPosition(new T.Vector3()),arm=elbow.sub(shoulder).normalize();
+  const down=new T.Vector3(Math.sign(arm.x||side)*.15,-.98,.10).normalize();
+  const rot=new T.Quaternion().setFromUnitVectors(arm,down),parent=upper.parent.getWorldQuaternion(new T.Quaternion());
+  upper.quaternion.premultiply(parent.clone().invert().multiply(rot).multiply(parent));
+  model.updateMatrixWorld(true);
+ }
+ const standing=Object.fromEntries(Object.entries(bones).filter(([,b])=>b).map(([key,b])=>[key,b.quaternion.clone()]));
+ const idx=new T.Vector3(1,0,0), idy=new T.Vector3(0,1,0), idz=new T.Vector3(0,0,1), turn=new T.Quaternion();
+ const pose=(name,r,p=0,y=0)=>{const bone=bones[name];if(!bone)return;bone.quaternion.copy(standing[name]).multiply(turn.setFromAxisAngle(idx,r)).multiply(turn.setFromAxisAngle(idy,p)).multiply(turn.setFromAxisAngle(idz,y));};
+ const mixer=new T.AnimationMixer(model);
+ const v=(name)=>asset.animations.find(a=>a.name.toLowerCase()===name);
+ const walk=mixer.clipAction(v('walk')),run=mixer.clipAction(v('run'));
+ for(const a of [walk,run])a.play().setEffectiveWeight(0);
+ const geometryNames=['Hips.position'];
+ // Keep mocap vertical weight shift, but prevent residual horizontal root drift.
+ for(const a of [walk,run])for(const tr of a.getClip().tracks)if(geometryNames.some(n=>tr.name.endsWith(n))){const x=tr.values[0],z=tr.values[2];for(let i=0;i<tr.values.length;i+=3){tr.values[i]=x;tr.values[i+2]=z;}}
+ let weight=0,fast=0,beat=0,stepIndex=0;
+ return {root,model:'rigged',update(dt,speed,face,extras={}){
+  const {mode='walk',lean=0,phase=0}=extras;
+  root.rotation.y+=angleDifference(root.rotation.y,face)*(1-Math.exp(-12*dt));
+  const special=mode==='skate'||mode==='vault'||mode==='climb';
+  weight=T.MathUtils.damp(weight,special?0:clamp(speed/.8,0,1),13,dt);
+  fast=T.MathUtils.damp(fast,clamp((speed-WALK_PACE*.92)/(SPRINT_PACE-WALK_PACE),0,1),8,dt);
+  frame.rotation.set(0,0,0);frame.position.set(0,0,0);
+  // Reset the idle skeleton before sampling tracks, then layer the non-gait modes below.
+  for(const [n,b] of Object.entries(bones))if(b)b.quaternion.copy(standing[n]);
+  if(special){
+   walk.setEffectiveWeight(0);run.setEffectiveWeight(0);mixer.update(0);
+   if(mode==='skate'){
+    frame.rotation.y=-.68;frame.rotation.z=lean*.10;frame.position.y=.069;const push=Math.max(0,Math.sin(phase));
+    pose('hips',-.07,.08,0);pose('body',.15,0,.12*lean);pose('head',-.05,.30);pose('left',-.26,0,.09);pose('kneeL',.40);pose('right',-.10+push*.48,.12,-.10);pose('kneeR',.32+push*.23);pose('armL',-.17,0,-.19);pose('armR',.19,0,.18);
+   }else{
+    const arc=Math.sin(phase*Math.PI),climb=mode==='climb';frame.rotation.x=arc*(climb?.31:.24);
+    pose('left',-1.03*arc);pose('right',-.70*arc);pose('kneeL',1.35*arc);pose('kneeR',1.21*arc);pose('armL',-1.09*arc);pose('armR',-1.14*arc);pose('foreL',-.30*arc);pose('foreR',-.31*arc);
+   }
+  } else {
+   walk.setEffectiveWeight(weight*(1-fast)).setEffectiveTimeScale(.60+speed*.225);
+   run.setEffectiveWeight(weight*fast).setEffectiveTimeScale(.68+speed*.087);
+   mixer.update(dt);
+   if(weight<.10)frame.rotation.x=Math.sin(beat*.65)*.008;
+  }
+  beat+=dt*(special?0:clamp((speed-.42)*1.02+.85,0,7.1));const ix=Math.floor(beat);const contact=!special&&speed>.55&&ix!==stepIndex;stepIndex=ix;return contact;
+ }};
+}
+export function skateDeck(scene){
+ const group=new T.Group();scene.add(group);group.visible=false;
+ function box(w,h,d,x,y,z,c){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:c,roughness:.82}));m.position.set(x,y,z);m.castShadow=true;group.add(m);return m;}
+ box(.235,.022,.70,0,.096,0,0x48392d);box(.222,.012,.70,0,.111,0,0x252829);
+ for(const z of [-.34,.34]){const a=box(.235,.035,.13,0,.109,z,0x4f4031);a.rotation.x=Math.sign(z)*-.23;}
+ for(const z of [-.24,.24])for(const x of [-.115,.115]){const m=new T.Mesh(new T.CylinderGeometry(.033,.033,.045,11),new T.MeshStandardMaterial({color:0xd8cabb,roughness:.63}));m.rotation.z=Math.PI/2;m.position.set(x,.039,z);group.add(m);}
+ return group;
+}

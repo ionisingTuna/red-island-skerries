@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.2.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.3.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -10,13 +10,17 @@ Version 0.2.0. A third-person browser walk around the headland in Skerries, Co. 
 
 | Input | Controls |
 | --- | --- |
-| Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; R to reset. |
-| Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. |
+| Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; B to skate; Space to vault; R for a new starting spot. |
+| Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. Skate, Vault and Spawn again work while a stick is held. |
 
-The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map and help pause movement. Tap the music note to hear generated waves, wind and surface-sensitive footsteps. Audio is off at launch.
+Keyboard shortcuts follow the physical positions of the QWERTY keys in the table, so Dvorak works without setup. Arrow keys are available on any layout. Where a browser exposes key labels, the Controls panel uses them.
+
+The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Tap the music note to hear generated waves, wind and surface-sensitive footsteps. Audio is off at launch.
 
 ## What's new
 
+- The rigged hiker blends walking and running. Normal walking is still 3.45 m/s; sprint is now 8.25 m/s. Skate over paths, coast or brake, and vault low obstacles where there is a safe landing.
+- You start on a randomly selected walkable mapped path. Spawn again picks a different start. Walkers, simulated fish and illustrative boats add movement; the playable harbour deck follows the in-bounds portion of Skerries Pier.
 - The official Tailte Éireann / EPA land cover layer places the exposed rock, coastal sediment, grass and paving where they were mapped in the 2018 survey. The same layer is visible on the field map, alongside walking paths, contour shading and waypoints.
 - The Captains and The Springers now have concrete bathing platforms with pared-back representations of their stairs, walls and railings. The Captains' railed approach follows the mapped path.
 - Touch controls have larger targets, a run toggle, and camera distance buttons; the UI fits short landscape screens and safe areas.

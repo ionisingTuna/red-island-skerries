@@ -21,14 +21,14 @@ try{
  const exe=process.env.CHROME_PATH;
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);
- assert.equal((await state(p)).x,45);await take(p,'tower');label('desktop production build and character spawn');
+ assert.equal((await state(p)).x,45);assert.equal((await state(p)).model,'rigged');assert.ok((await state(p)).routes>=3);await take(p,'tower');label('desktop production build and character spawn');
  await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.x<43.75&&window.__walk.speed>2.8,undefined,{timeout:43000});await p.keyboard.up('w');const moved=await frame(p);assert.ok(moved.z>-125);label('real W key walks the 3D character');
- await p.keyboard.down('Shift');await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.speed>5.1,undefined,{timeout:43000});await p.keyboard.up('w');await p.keyboard.up('Shift');label('Shift increases walk speed');
+ await p.keyboard.down('Shift');await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.speed>7.75,undefined,{timeout:43000});await p.keyboard.up('w');await p.keyboard.up('Shift');label('Shift increases walk speed');
  const before=await state(p);await p.mouse.move(420,310);await p.mouse.down();await p.mouse.move(260,345);await p.mouse.up();const turned=await frame(p);
  assert.ok(Math.abs(turned.yaw-before.yaw)>.35&&turned.pitch>before.pitch+.04);await p.mouse.wheel(0,-124);await frame(p);assert.ok((await state(p)).zoom<before.zoom);label('mouse drag changes yaw and pitch, wheel changes distance');
  await p.keyboard.press('m');assert.ok(await p.getByRole('dialog',{name:'Find your bearings'}).isVisible());await frame(p,1);await take(p,'map');
  await p.getByRole('button',{name:'The Springboards',exact:true}).click();assert.ok(await p.locator('#target').isVisible());assert.match(await p.locator('#targetDistance').innerText(),/\d+ m/);label('field map, landmark waypoint and distance');
- await p.keyboard.press('r');await frame(p);assert.equal((await state(p)).x,45);assert.equal((await state(p)).z,-125);label('reset restores the starting position');
+ const prior=await state(p);await p.keyboard.press('r');const next=await frame(p);assert.ok(Math.hypot(next.x-prior.x,next.z-prior.z)>22&&next.shore>3.5);assert.ok(next.npc.some((val,i)=>Math.hypot(val.x-prior.npc[i].x,val.z-prior.npc[i].z)>.02));label('random spawn changes to another mapped path; route visitors move');
  await p.evaluate(()=>window.__setWalkFixture(203,-123,Math.PI/2,.26));await frame(p);await p.keyboard.down('Shift');await p.keyboard.down('w');
  await p.waitForFunction(()=>window.__walk.shore<3.5,undefined,{timeout:43000});await frame(p,4);const coast=await state(p);await p.keyboard.up('w');await p.keyboard.up('Shift');
  assert.ok(coast.shore>.8&&coast.y>coast.water+.12);label('shore boundary prevents entering the Irish Sea');
@@ -36,6 +36,18 @@ try{
  await p.getByRole('button',{name:'Fly',exact:true}).click();await p.waitForFunction(()=>window.__walk.flying&&window.__walk.cameraY>39);const foot=await state(p);
  await p.keyboard.down('w');await p.waitForFunction(a=>Math.hypot(window.__walk.flyX-a.flyX,window.__walk.flyZ-a.flyZ)>15,foot);await p.keyboard.up('w');await take(p,'fly');
  await p.getByRole('button',{name:'Land at walking position'}).click();const landed=await frame(p);assert.ok(!landed.flying&&landed.x===foot.x&&landed.z===foot.z);label('Fly crosses the coast quickly; Land restores the saved walking spot');
+ await p.evaluate(()=>window.__setWalkFixture(-254,-174,Math.PI,.45));await frame(p,3);await take(p,'harbour');assert.ok((await state(p)).y>1);
+ await p.evaluate(()=>window.__setWalkFixture(212,-211,1.28,.52));await frame(p,3);assert.ok((await state(p)).fishCount>0);await take(p,'fish');label('mapped harbour deck supports walking and near-shore fish render');
+ const keySession=await p.context().newCDPSession(p);
+ const key=(type,code,key)=>keySession.send('Input.dispatchKeyEvent',{type,code,key});
+ await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));await frame(p);
+ await key('keyDown','KeyW',',');await p.waitForFunction(()=>window.__walk.x<44&&window.__walk.speed>2.9);await key('keyUp','KeyW',',');
+ await p.waitForFunction(()=>!window.__walk.pressed.includes('w')&&window.__walk.speed<.1);
+ const dv=await state(p);await key('keyDown','KeyE','.');await p.waitForFunction(v=>window.__walk.yaw>v+.17,dv.yaw);await key('keyUp','KeyE','.');
+ await key('keyDown','KeyF','u');await key('keyUp','KeyF','u');await p.waitForFunction(()=>window.__walk.flying);await key('keyDown','KeyF','u');await key('keyUp','KeyF','u');await p.waitForFunction(()=>!window.__walk.flying);
+ await key('keyDown','KeyB','x');await key('keyUp','KeyB','x');await p.waitForFunction(()=>window.__walk.skating);await key('keyDown','KeyB','x');await key('keyUp','KeyB','x');
+ const dvSpawn=await state(p);await key('keyDown','KeyR','p');await key('keyUp','KeyR','p');await p.waitForFunction(v=>Math.hypot(window.__walk.x-v.x,window.__walk.z-v.z)>22,dvSpawn);
+ label('Dvorak events with physical W/E/F/B/R codes move, look, fly, skate and respawn without setup; QWERTY is tested above');
  await p.close();
  const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);
  const cdp=await m.context().newCDPSession(m);
@@ -45,19 +57,49 @@ try{
   if(horizontal||vertical)ps.push({x:r.x+r.width*(.5+horizontal*.31),y:r.y+r.height*(.5+vertical*.31),id:2});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:ps});
  }
+ const end=()=>cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ const live=()=>m.waitForFunction(()=>window.__walk.joysticks[0]&&window.__walk.joysticks[1]);
+ const point=async (id,fx=.5,fy=.5)=>{const b=await m.locator('#'+id).boundingBox();assert.ok(b,id);return{x:b.x+b.width*fx,y:b.y+b.height*fy};};
+ async function add(id,options={}){
+  const {move=true,look=true,dir=0}=options,ps=[];
+  if(move)ps.push({...await point('movePad',.5,dir===-1?.83:.17),id:1});
+  if(look)ps.push({...await point('viewPad',.5,.5),id:2});
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:ps});
+  await m.waitForFunction(a=>window.__walk.joysticks[0]===a[0]&&window.__walk.joysticks[1]===a[1],[move,look]);
+  const center=await point(id);const hit=await m.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('button')?.id,center);assert.equal(hit,id,'button is not covered: '+id);
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[...ps,{...center,id:3}]});
+ }
  const from=await state(m);
- await twoSticks(1,0);await m.waitForFunction(a=>window.__walk.yaw>a.yaw+.17&&Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>.20,from);
- await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- const hold=await state(m);await twoSticks(-1,0,false);await m.waitForFunction(a=>window.__walk.yaw<a-.15,hold.yaw);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
- const lookFrom=await state(m);await twoSticks(0,-1,false);await m.waitForFunction(a=>window.__walk.pitch<a-.12,lookFrom.pitch);await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await twoSticks(1,0);await m.waitForFunction(a=>window.__walk.yaw>a.yaw+.17&&Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>.20,from);await end();
+ const hold=await state(m);await twoSticks(-1,0,false);await m.waitForFunction(a=>window.__walk.yaw<a-.15,hold.yaw);await end();
+ const lookFrom=await state(m);await twoSticks(0,-1,false);await m.waitForFunction(a=>window.__walk.pitch<a-.12,lookFrom.pitch);await end();
  label('portrait multitouch turns right while walking; left and up look as expected');
- await m.getByRole('button',{name:'Enable audio'}).tap();await m.waitForFunction(()=>window.__walk.audio.enabled&&window.__walk.audio.status==='running');
- await m.getByRole('button',{name:'Sprint',exact:true}).tap();await twoSticks(0,0);await m.waitForFunction(()=>window.__walk.speed>5.3&&window.__walk.audio.steps>0);
- await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});const stopped=await frame(m,3),again=await frame(m,3);assert.ok(Math.hypot(again.x-stopped.x,again.z-stopped.z)<.02);label('touch Sprint increases pace and enabled audio emits footstep events; release stops');
- await m.getByRole('button',{name:'Mute audio'}).tap();assert.equal(await m.getByRole('button',{name:'Enable audio'}).getAttribute('aria-pressed'),'false');
- const d=await state(m);await m.getByRole('button',{name:'Zoom in'}).tap();await m.waitForFunction(zoom=>window.__walk.zoom<zoom,d.zoom);await take(m,'phone');
- await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
- const boxes=await m.evaluate(()=>Object.fromEntries(['mapButton','flyButton','movePad','viewPad','runButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');await m.close();
+ await m.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));
+ await add('soundButton');await live();await end();await m.waitForFunction(()=>window.__walk.audio.enabled&&window.__walk.audio.status==='running');
+ await add('runButton');await m.waitForFunction(()=>window.__walk.speed>7.55&&window.__walk.audio.steps>0);await live();await end();
+ await m.waitForFunction(()=>window.__walk.speed<.04);const stopped=await state(m),again=await frame(m,3);assert.ok(Math.hypot(again.x-stopped.x,again.z-stopped.z)<.025);label('concurrent touch Audio and Sprint work; faster sprint emits steps and releasing stops');
+ await add('soundButton',{move:false});await m.waitForFunction(()=>window.__walk.joysticks[1]);await end();await m.waitForFunction(()=>!window.__walk.audio.enabled);
+ await add('runButton',{move:false});await m.waitForFunction(()=>document.getElementById('runButton').ariaPressed==='false');await end();
+ const d=await state(m);await add('zoomIn');await live();await m.waitForFunction(zoom=>window.__walk.zoom<zoom,d.zoom);await end();
+ const closer=await state(m);await add('zoomOut',{look:false});await m.waitForFunction(zoom=>window.__walk.zoom>zoom&&window.__walk.joysticks[0],closer.zoom);await end();label('both zoom buttons work while a stick is held');
+ await m.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.28));
+ await add('skateButton');await m.waitForFunction(()=>window.__walk.skating&&window.__walk.boardSpeed>1.5);await live();await take(m,'skate');await end();
+ const roll=await state(m);await frame(m,3);assert.ok((await state(m)).boardSpeed>0&&Math.hypot((await state(m)).x-roll.x,(await state(m)).z-roll.z)>.025);
+ const brake=await point('movePad',.5,.83);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...brake,id:1}]});await m.waitForFunction(()=>window.__walk.boardSpeed<.1);await end();
+ await add('skateButton',{move:false});await m.waitForFunction(()=>!window.__walk.skating&&window.__walk.joysticks[1]);await end();label('Skate and Walk work alongside joysticks; board pushes, coasts and brakes');
+ const wall=await m.evaluate(()=>window.__findVaultFixture());assert.ok(wall,'known low wall');await m.evaluate(f=>window.__setWalkFixture(...f),wall);await frame(m);const plan=await m.evaluate(()=>window.__vaultPlan());assert.ok(plan);
+ await add('vaultButton',{move:false});await m.waitForFunction(()=>window.__walk.parkour&&window.__walk.joysticks[1]);await take(m,'vault');await end();await m.waitForFunction(g=>!window.__walk.parkour&&window.__walk.lastVault===(g.climb?'climb':'vault')&&Math.hypot(window.__walk.x-g.x,window.__walk.z-g.z)<.06,plan);label('Vault works while look is held and lands at the checked target past a mapped low obstacle');
+ const spawn=await state(m);await add('resetButton');await m.waitForFunction(a=>Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>21,spawn);await live();await end();label('Spawn again relocates to walkable land without dropping the sticks');
+ await add('flyButton');await m.waitForFunction(()=>window.__walk.flying&&window.__walk.joysticks.every(Boolean));await end();
+ const flyHeight=(await state(m)).cameraY;await add('zoomOut',{move:false});await m.waitForFunction(h=>window.__walk.cameraY>h+1.2&&window.__walk.joysticks[1],flyHeight);await end();
+ await add('flyButton',{move:false});await m.waitForFunction(()=>!window.__walk.flying&&window.__walk.joysticks[1]);await end();label('Fly, altitude and Land respond while the designated joystick stays captured');
+ for(const [id,close] of [['mapButton','closeMap'],['helpButton','closeHelp'],['creditsButton','closeHelp']]){
+  await add(id);await m.waitForFunction(()=>window.__walk.modal&&window.__walk.joysticks.every(v=>!v));const paused=await state(m);const later=await frame(m,3);assert.equal(later.x,paused.x);assert.equal(later.z,paused.z);await end();await m.locator('#'+close).tap();await m.waitForFunction(()=>!window.__walk.modal);await twoSticks(0,0);await m.waitForFunction(()=>window.__walk.joysticks[0]);await end();
+ }
+ label('Map, Controls and Terrain & credits intentionally pause both sticks, close, and accept a new stick touch');
+ await take(m,'phone');await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
+ const boxes=await m.evaluate(()=>Object.fromEntries(['mapButton','flyButton','movePad','viewPad','runButton','skateButton','vaultButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
+ await m.close();
  if(process.env.OFFLINE_HTML){
   const c=await browser.newContext({offline:true,viewport:{width:700,height:460},deviceScaleFactor:1});const f=await c.newPage();const remote=[];f.on('request',r=>{if(/^https?:/i.test(r.url()))remote.push(r.url());});
   await open(f,pathToFileURL(process.env.OFFLINE_HTML).href);await f.keyboard.down('w');await f.waitForFunction(()=>window.__walk.x<44.5,undefined,{timeout:43000});await f.keyboard.up('w');assert.deepEqual(remote,[]);await c.close();label('standalone HTML runs from disk offline, with keyboard play and zero HTTP requests');
