@@ -181,7 +181,7 @@ test('solar clock is metre-frame aligned and preset hedges retain daylight, rain
  assert.ok(east[0]>.95&&west[0]<-.95&&west[1]>0&&west[1]<.15);
  assert.ok(night[1]<0&&lightPreset('night').direct===0);
  assert.ok(lightPreset('rain').wetness>.5&&lightPreset('rain').fog>lightPreset('noon').fog);
- assert.equal(lightPreset('constructor'),lightPreset('noon'));
+ assert.equal(lightPreset('constructor'),lightPreset('night'));
 });
 
 test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>{
@@ -254,4 +254,16 @@ test('window emission is stable, varies by pane, and respects the scene preset',
  assert.ok(a.filter(x=>x>0).every(x=>x>=.58&&x<=1));assert.equal(windowGlow(1,2,3,4,'shed'),0);
  assert.equal(lightPreset('noon').windows,0);assert.equal(lightPreset('rain').windows,0);
  assert.ok(lightPreset('golden').windows>0&&lightPreset('golden').windows<lightPreset('night').windows);
+});
+
+import { nightLayout,bakeNightField,nightFieldBounds } from './night-layout.js';
+test('night fixtures sit on dry ground or supported pier surfaces; baked illumination stays local',()=>{
+ const pier=pierSurface(geo),lights=nightLayout(geo,grid,pier.height);
+ assert.equal(lightPreset('night').features,1);assert.equal(lightPreset('noon').features,0);
+ assert.equal(lights.filter(f=>f.kind==='street').length,8);assert.equal(lights.filter(f=>f.kind==='marker').length,2);
+ for(const f of lights){assert.ok(f.y>WATER);assert.ok(f.kind==='street'?grid.sample(f.x,f.z,1)>3:pier.height(f.x,f.z)!==null);}
+ const map=bakeNightField(lights,(x,z)=>pier.height(x,z)!==null||grid.sample(x,z,1)>.6);
+ assert.equal(map.length,nightFieldBounds.width*nightFieldBounds.height);
+ assert.ok(map.some(n=>n>250));assert.ok(map.filter(n=>n>1).length<map.length*.28);
+ assert.ok(bakeNightField(lights,()=>false).every(v=>v===0));
 });

@@ -46,12 +46,13 @@ export function dustShadow(scene,sun){
   vertices.needsUpdate=true;
  }};
 }
-export async function trailCharacter(scene){
+export async function trailCharacter(scene,nightFeatures){
  let asset;
  try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene),model:'fallback'};}
- let detail=false;const checked=new Set();asset.scene.traverse(o=>{
+ let detail=false;const checked=new Set(),litMaterials=new Set();asset.scene.traverse(o=>{
   if(!o.isMesh)return;
   for(const material of [].concat(o.material)){
+   if(material?.isMeshStandardMaterial&&!litMaterials.has(material)){litMaterials.add(material);nightFeatures?.addFloor(material);}
    const map=material?.map,img=map?.image;if(!img?.width)continue;detail=true;
    if(checked.has(map)||img.width!==768||img.height!==768)continue;checked.add(map);
    // One texture upload at startup: no extra material, shader branch or per-frame work.

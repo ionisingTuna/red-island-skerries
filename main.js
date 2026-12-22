@@ -3,7 +3,8 @@ import { BOUNDS, WATER, places, angleDifference, clamp, gamePassable } from './g
 import { makeGrid, renderedGround, playgroundEdges, cameraClearance } from './geography.js';
 import { lighting, surfaces, makeWorld } from './world.js';
 import { sky, sea, environmentUniforms, horizonColour } from './atmosphere.js';
-import { lightPresets, lightPreset, solarDirection } from './light-cycle.js';
+import { DEFAULT_SCENE, lightPresets, lightPreset, solarDirection } from './light-cycle.js';
+import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
@@ -122,11 +123,12 @@ async function start(){
  const grid={...ground,terrain:(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z)),accessible:(x,z)=>newSurface(x,z)!==null};
  const shadowSurface=(x,z)=>newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
- const sunDir=new T.Vector3(),airState=environmentUniforms(sunDir),wetness={value:0},windowGain={value:0};
+ const sunDir=new T.Vector3(),airState=environmentUniforms(sunDir),wetness={value:0},windowGain={value:0},localLightGain={value:0};
  const atmosphere=sky(scene,airState,quality),water=sea(scene,grid,BOUNDS,airState,quality),{sun,fill}=lighting(scene,quality);
- const world=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain),character=await trailCharacter(scene);
+ const nightFeatures=makeNightFeatures(data,{...ground,terrain:shadowSurface},pier.height,localLightGain);
+ const world=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain,nightFeatures),character=await trailCharacter(scene,nightFeatures);
  const rain=drizzle(scene,!reduced);
- const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach);
+ const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,sunDir);
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  const classifyBoardGround=makeSkateSurface(data,cover);
@@ -271,7 +273,7 @@ async function start(){
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
- let sceneKind='noon',lit=lightPresets.noon;
+ let sceneKind=DEFAULT_SCENE,lit=lightPresets[DEFAULT_SCENE];
  const up=new T.Vector3(0,1,0),lightRight=new T.Vector3(),lightUp=new T.Vector3(),shadowDue=new T.Vector3();
  const shadowToggle=$('sceneShadows'),rainToggle=$('sceneRain'),graphicsStatus=$('graphicsStatus');shadowToggle.checked=quality;
  const shadowAvailable=()=>quality&&graphicsMode!=='fast'&&adaptiveStep===0;
@@ -302,14 +304,14 @@ async function start(){
   sun.target.position.copy(shadowDue);sun.position.copy(shadowDue).addScaledVector(sunDir,175);renderer.shadowMap.needsUpdate=true;
  }
  function setLight(id){
-  sceneKind=Object.hasOwn(lightPresets,id)?id:'noon';lit=lightPreset(sceneKind);
+  sceneKind=Object.hasOwn(lightPresets,id)?id:DEFAULT_SCENE;lit=lightPreset(sceneKind);
   sunDir.fromArray(solarDirection(lit.hour));lightRight.crossVectors(up,sunDir).normalize();lightUp.crossVectors(sunDir,lightRight).normalize();
   sun.intensity=lit.direct;sun.color.setHex(lit.colour);fill.intensity=lit.fill;
   fill.color.setHex(lit.night?0xa4b9df:lit.overcast>.7?0xcfdce6:0xdde5ee);
   fill.groundColor.setHex(lit.night?0x64685e:0xa59d8d);
   renderer.toneMappingExposure=lit.exposure;renderer.shadowMap.enabled=shadowAvailable()&&shadowToggle.checked&&lit.direct>.4;
   airState.uOvercast.value=lit.overcast;airState.uNight.value=lit.night;airState.uLowSun.value=1-T.MathUtils.smoothstep(sunDir.y,.08,.44);airState.uFog.value=lit.fog;
-  wetness.value=lit.wetness;windowGain.value=lit.windows;horizonColour(scene.fog.color,lit.overcast,lit.night);scene.fog.density=lit.fog;
+  wetness.value=lit.wetness;windowGain.value=lit.windows;localLightGain.value=lit.features;horizonColour(scene.fog.color,lit.overcast,lit.night);scene.fog.density=lit.fog;
   contactShadow.setLight(sunDir,lit.direct,lit.night);shiftShadow();forceShadow=true;
   for(const b of $('scenePresets').children)b.setAttribute('aria-pressed',String(b.dataset.scene===sceneKind));
  }
@@ -434,7 +436,7 @@ async function start(){
   if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{
