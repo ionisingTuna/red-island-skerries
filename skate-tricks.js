@@ -64,10 +64,17 @@ function olliePoint(p,time){
  const k=Math.min(heights.length-1,Math.floor(idx)),y=mix(heights[k],heights[k+1]??heights[k],idx-k);
  return [p.from[0]+vx*travel,y,p.from[2]+vz*travel];
 }
+// The second press upgrades only a clear flat ollie, never a rail/wall slide
+// or a jump whose swept path stops at an obstacle. Timing is simulation time.
+export function beginKickflip(p,t){
+ if(!p||p.track||p.kind!=='ollie'||p.speed<1.25||t<0||t>p.pop*.55)return false;
+ p.kind='kickflip';p.flipAt=t;return true;
+}
 export function skateTrickPose(p,t){
  if(!p.track){
   const [x,y,z]=olliePoint(p,Math.min(t,p.pop+p.out)),air=t<p.pop,k=air?clamp(t/p.pop,0,1):clamp((t-p.pop)/p.out,0,1);
-  return {phase:k,mode:air?'ollie':'skate-land',x,y:y+(air?Math.sin(Math.PI*k)*OLLIE_HEIGHT:0),z,yaw:p.yaw,pitch:air?-.22*Math.sin(Math.PI*2*k):.12*Math.sin(Math.PI*k),deckTurn:0};
+  const flip=p.kind==='kickflip',roll=flip&&air?-2*Math.PI*smooth(p.flipAt,p.pop*.94,t):0;
+  return {phase:k,mode:air?(flip?'kickflip':'ollie'):'skate-land',x,y:y+(air?Math.sin(Math.PI*k)*OLLIE_HEIGHT:0),z,yaw:p.yaw,pitch:air?-.22*Math.sin(Math.PI*2*k):.12*Math.sin(Math.PI*k),deckTurn:0,roll};
  }
  if(t<p.pop){
   const k=clamp(t/p.pop,0,1),q=smooth(.25,1,k),end=p.take;

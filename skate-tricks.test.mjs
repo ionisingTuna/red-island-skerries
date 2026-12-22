@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {OLLIE_HEIGHT,planSkateTrick,skateTrack,skateTrickPose} from './skate-tricks.js';
+import {OLLIE_HEIGHT,beginKickflip,planSkateTrick,skateTrack,skateTrickPose} from './skate-tricks.js';
 const owner={},rail=skateTrack('rail',[[0,2,0],[8,2,0]],owner);
 const grid={sample:()=>6,terrain:()=>1};
 const world={skateTracks:[rail],blocks:(_x,z)=>Math.abs(z)<.55,skateBlocked:(_x,_z,o)=>o!==owner};
@@ -39,5 +39,26 @@ test('an uphill ollie maintains travel and rides out on actual terrain; a solid 
  for(const [g,w] of [[slope,{blocks:x=>x>5.1}],[{...slope,terrain:x=>x>5.1?2.2:slope.terrain(x)},open]]){
   const stopped=planSkateTrick(approach,east,v,g,w),end=skateTrickPose(stopped,stopped.pop+stopped.out);
   assert.equal(stopped.speed,0);assert.ok(end.x<=5.1);
+ }
+});
+
+test('a second press early in an open moving ollie kicks the board through one turn without changing the flight path',()=>{
+ const open={blocks:()=>false},normal=planSkateTrick(approach,east,8,grid,open),flip=planSkateTrick(approach,east,8,grid,open);
+ assert.ok(beginKickflip(flip,.16));assert.equal(flip.kind,'kickflip');assert.equal(flip.speed,normal.speed);
+ assert.equal(beginKickflip(flip,.31),false);
+ const middle=(.16+flip.pop*.94)/2;
+ assert.ok(Math.abs(skateTrickPose(flip,.16).roll)<1e-7);
+ assert.ok(Math.abs(skateTrickPose(flip,middle).roll+Math.PI)<1e-7);
+ assert.equal(skateTrickPose(flip,flip.pop*.96).roll,-2*Math.PI);
+ for(const t of [.04,.30,.50,.70,.76,.93]){
+  const a=skateTrickPose(normal,t),b=skateTrickPose(flip,t);
+  assert.deepEqual([a.x,a.y,a.z,a.yaw],[b.x,b.y,b.z,b.yaw]);
+ }
+ assert.equal(skateTrickPose(flip,flip.pop).roll,0);
+});
+test('late presses, standing jumps, rail hits, and obstructed paths do not kickflip',()=>{
+ const open={blocks:()=>false};
+ for(const [speed,w,t] of [[9,open,.63],[0,open,.19],[2.7,world,.18],[8,{blocks:x=>x>2},.19]]){
+  assert.equal(beginKickflip(planSkateTrick(approach,east,speed,grid,w),t),false);
  }
 });
