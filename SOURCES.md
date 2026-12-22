@@ -43,3 +43,8 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 ## Harbour road (v0.6)
 
 - The connector follows the existing snapshot centreline for [Skerries Pier service road, OSM way 23511978](https://www.openstreetmap.org/way/23511978). The ramp width, grade and masonry are game reconstruction, not surveyed work or real-world access guidance. The pier remains clipped to the same terrain bounds.
+
+## Red Island Martello Tower (v0.11)
+
+- [Wikimedia Commons: Martello Tower, Red Island](https://commons.wikimedia.org/wiki/Category:Martello_Tower,_Red_Island), [Skerries News: Red Island](https://skerriesnews.ie/directory/red-island/) and [Visit Skerries: A Walk Around Red Island](https://www.skerrieshomepage.com/itinerary-coastal-walk.html) are visual and location references. The stone courses, rain streaks, capped lip, shallow corbelled projection and sealed upper opening are original model details. Photos were only viewed, not copied into a game texture. The low stone approach uses existing mapped wall lines (OpenStreetMap 1363508854, 1363508855, 1363508856, 1363522590). Its height and the tower's openings are visual approximations; geometry and collision still use the existing map data.
+- The color correction is local to the CC0 hiker's nose on the existing color atlas; the source model, rig, animation, and other maps are unchanged.

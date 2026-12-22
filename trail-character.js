@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {angleDifference,clamp} from './geography.js';
 import {WALK_PACE,SPRINT_PACE,advanceGait} from './mobility.js';
 import {hiker} from './hiker.js';
+import {softenNoseColour} from './hiker-colour.js';
 import hikerAsset from './red-hiker.glb?url';
 
 async function loadGLB(){
@@ -48,7 +49,18 @@ export function dustShadow(scene,sun){
 export async function trailCharacter(scene){
  let asset;
  try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene),model:'fallback'};}
- let detail=false;asset.scene.traverse(o=>{if(o.isMesh&&[].concat(o.material).some(m=>m?.map?.image?.width>0))detail=true;});
+ let detail=false;const checked=new Set();asset.scene.traverse(o=>{
+  if(!o.isMesh)return;
+  for(const material of [].concat(o.material)){
+   const map=material?.map,img=map?.image;if(!img?.width)continue;detail=true;
+   if(checked.has(map)||img.width!==768||img.height!==768)continue;checked.add(map);
+   // One texture upload at startup: no extra material, shader branch or per-frame work.
+   try{const c=document.createElement('canvas');c.width=img.width;c.height=img.height;const g=c.getContext('2d',{willReadFrequently:true});
+    g.drawImage(img,0,0);const pixels=g.getImageData(0,0,c.width,c.height);
+    if(softenNoseColour(pixels.data,c.width,c.height)){g.putImageData(pixels,0,0);map.image=c;map.needsUpdate=true;}
+   }catch{/* Play with the original atlas if an embedded browser cannot read a canvas. */}
+  }
+ });
  if(!detail){console.warn('Hiker textures did not load');return {...hiker(scene),model:'fallback'};}
  const model=asset.scene,root=new T.Group(),frame=new T.Group();root.add(frame);frame.add(model);scene.add(root);
  const box=new T.Box3().setFromObject(model,true),h=box.max.y-box.min.y,s=1.80/h;model.scale.multiplyScalar(s);model.position.y-=box.min.y*s;
