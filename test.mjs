@@ -1,3 +1,4 @@
+import {touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -47,6 +48,23 @@ test('gait tracks actual travel, shares phase across walk and sprint, and revers
  assert.ok(Math.abs(advanceGait(walk.phase,-.50,0).phase-.28)<1e-9);
  const boundary=advanceGait(.98,.11,0);assert.ok(boundary.contact&&boundary.phase<.04);
  const a=advanceGait(.22,.30,.4),b=advanceGait(advanceGait(.22,.12,.4).phase,.18,.4);assert.ok(Math.abs(a.phase-b.phase)<1e-9);
+});
+test('touch sticks keep the same default curve and tune sensitivity and the radial dead zone',()=>{
+ assert.deepEqual(touchOptions(null),{move:100,look:100,dead:12,oneThumb:false});
+ assert.deepEqual(touchOptions({move:0,look:900,dead:Infinity,oneThumb:'yes'}),{move:50,look:150,dead:12,oneThumb:false});
+ assert.deepEqual(stickAxes(.1,.05,.12,1),[0,0]);
+ assert.deepEqual(stickAxes(.25,.2,.35,1),[0,0]);
+ assert.ok(Math.abs(stickAxes(.45,0,.12,1)[0]-(.45-.12)/.88)<1e-9);
+ assert.ok(stickAxes(.45,0,.12,1.5)[0]>stickAxes(.45,0,.12,.5)[0]);
+ assert.ok(Math.abs(Math.hypot(...stickAxes(1,1,.12,1.5))-1)<1e-9);
+});
+test('one-thumb anchors the screen direction, brakes straight back on a board, and follows across north',()=>{
+ assert.equal(thumbIntent(.01,.01,1,false),null);
+ assert.equal(thumbIntent(0,-.7,1.2,false).yaw,1.2);
+ assert.ok(Math.abs(thumbIntent(.5,0,1.2,false).yaw-(1.2+Math.PI/2))<1e-9);
+ assert.deepEqual(thumbIntent(0,.7,1.2,true),{yaw:null,amount:.7,brake:true});
+ assert.equal(thumbIntent(.6,.7,0,false).brake,false);
+ assert.ok(followHeading(Math.PI-.06,-Math.PI+.07,.03)>Math.PI-.06);
 });
 test('walkable spawns exclude the prior 22 m when a mapped alternative exists',()=>{
  const d={paths:[[23511530,[[-190,-110],[-155,-110],[-120,-110]]]]},g={terrain:()=>2,sample:()=>12};
