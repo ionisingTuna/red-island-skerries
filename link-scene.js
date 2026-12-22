@@ -249,15 +249,23 @@ function lamps(heightAt, lit) {
 export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   const root = new T.Group();
   root.name = 'Road to Courtlough';
-  root.add(terrainMesh(heightAt, quality));
+  const terrain = terrainMesh(heightAt, quality);
+  const hedges = hedgesAndTrees(heightAt, quality);
+  const houses = cottages(heightAt, lit);
+  const lampGroup = lamps(heightAt, lit);
+  root.add(terrain);
   root.add(roadRibbon(heightAt));
   root.add(footpath(heightAt));
-  root.add(hedgesAndTrees(heightAt, quality));
-  root.add(cottages(heightAt, lit));
-  root.add(lamps(heightAt, lit));
+  root.add(hedges);
+  root.add(houses);
+  root.add(lampGroup);
   root.add(signpost(heightAt, 38, 5.6, [['Man O\'War 400 m', Math.PI], ['Skerries', 0]]));
   root.add(signpost(heightAt, linkLength - 26, -5.6, [['Skerries', 0], ['Man O\'War', Math.PI]]));
   scene.add(root);
-  return { root };
+  // Around the pub the surveyed Courtlough ground already covers the
+  // fields, so cull the link terrain, hedges, cottages and lamps there.
+  // The blended road ribbon and footpath stay for junction continuity.
+  const setNearPub = near => { for (const part of [terrain, hedges, houses, lampGroup]) part.visible = !near; };
+  return { root, setNearPub };
 }
 export { linkRoute };

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { linkRoute, linkLength, linkPoint, linkHeight, linkBlocked, linkSurface, inLink } from './link-layout.js';
-import { manowarJunction, manowarMarker, inManowar } from './manowar-layout.js';
+import { manowarJunction, manowarMarker, inManowar, courtloughLinkHeight, manowarHeight, toManowar } from './manowar-layout.js';
 
 test('link road joins Strand Street to the Old Coach Road junction', () => {
   assert.ok(Math.hypot(linkRoute[0][0] + 250, linkRoute[0][1] - 467) < 1);
@@ -31,4 +31,19 @@ test('link cottages and hedgerows block, driveways stay open', () => {
   assert.equal(linkBlocked(driveway.x, driveway.z), false);
   const hedge = linkPoint(90, 6.4);
   assert.equal(linkBlocked(hedge.x, hedge.z), true);
+});
+
+test('Courtlough seam blends terrain below the movement step limit', () => {
+  for (const side of [-6, -3, 0, 3, 6]) {
+    let previous = null;
+    for (let along = linkLength - 80; along <= linkLength; along += .5) {
+      const p = linkPoint(along, side);
+      const h = courtloughLinkHeight(p.x, p.z);
+      if (previous !== null) assert.ok(Math.abs(h - previous) < .46, `seam step side ${side} at ${along}: ${h - previous}`);
+      previous = h;
+    }
+  }
+  for (const p of [manowarJunction, manowarMarker]) {
+    assert.ok(Math.abs(courtloughLinkHeight(p.x, p.z) - manowarHeight(...toManowar(p.x, p.z))) < 1e-9);
+  }
 });

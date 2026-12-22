@@ -1,6 +1,6 @@
 import data from './manowar-data.json' with {type:'json'};
-import { ORIGIN, clamp, mix, pointInPolygon, segmentDistance } from './geography.js';
-import { linkNearest, linkLength } from './link-layout.js';
+import { ORIGIN, clamp, mix, smooth, pointInPolygon, segmentDistance } from './geography.js';
+import { linkNearest, linkLength, linkHeight } from './link-layout.js';
 const [x0,z0,x1,z1,step]=data.bounds,w=(x1-x0)/step+1,h=(z1-z0)/step+1;
 // Compressed geography: Courtlough sits at the south-west end of the
 // link road from Strand Street instead of its real position about 6 km
@@ -32,6 +32,20 @@ export function manowarHeight(x,z){
  // Datum shifted so Courtlough height joins the coastal height frame
  // at the link road instead of sitting about 88 m above it.
  return mix(mix(d[a],d[a+1],tx-i),mix(d[a+w],d[a+w+1],tx-i),tz-j)/10-88;
+}
+// Playable and rendered terrain share this blend where the link road
+// enters Courtlough. Surveyed Courtlough height wins at the junction and
+// away from the road corridor, graded link height wins on the road before
+// the junction, and the change is spread over the last 58 m of route and
+// 28 m laterally so no movement step meets a terrain cliff at the seam.
+export function courtloughLinkHeight(x,z){
+ const near=linkNearest(x,z),local=toManowar(x,z);
+ const inside=local[0]>=x0&&local[0]<=x1&&local[1]>=z0&&local[1]<=z1;
+ if(!inside)return linkHeight(x,z);
+ const along=smooth(linkLength-64,linkLength-6,near.along);
+ const corridor=1-smooth(16,44,near.distance);
+ const weight=1-(1-along)*corridor;
+ return mix(linkHeight(x,z),manowarHeight(local[0],local[1]),weight);
 }
 export function roadWidth(kind){return kind==='service'?2.7:kind==='track'?2.15:['path','footway'].includes(kind)?1.15:5.25;}
 const pathEdges=data.paths.flatMap(([,ps,kind])=>ps.slice(1).map((p,i)=>[ps[i],p,roadWidth(kind)*.5,kind]));
