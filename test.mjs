@@ -160,3 +160,25 @@ test('the mapped Harbour crossing has rails either side of an unobstructed route
  for(const [a,b] of rails){assert.ok(segmentDistance(...j.center,a,b)>1.35);assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])>2);}
  assert.equal(roadJunctions(geo,{terrain:()=>1,sample:()=>0}).junctions.size,0);
 });
+
+test('starting place presets validate clearance and fall back to a different random route',async()=>{
+ const {startingSpot,spawnChoices}=await import('./spawn-places.js');
+ assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green']);
+ const passable={sample:()=>10,terrain:()=>8},r=[[{},{},{x:10,z:-110,yaw:2},{x:80,z:-110,yaw:1},{},{}]];
+ for(const {value} of spawnChoices.slice(1))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
+ const previous={x:10,z:-110};
+ for(const key of ['constructor','random',null,'tower'])assert.deepEqual(startingSpot(key,r,passable,()=>true,previous,()=>0),{x:80,z:-110,yaw:1,id:'random'});
+ assert.equal(startingSpot('harbour',r,{...passable,terrain:(x)=>x>-199.6?9:5}).id,'random');
+});
+
+test('solar clock is metre-frame aligned and preset hedges retain daylight, rain and night states',async()=>{
+ const {solarDirection,lightPreset}=await import('./light-cycle.js');
+ const unit=h=>Math.hypot(...solarDirection(h));
+ for(const h of [0,6,12,18,23])assert.ok(Math.abs(unit(h)-1)<1e-12);
+ const noon=solarDirection(12),east=solarDirection(6),west=solarDirection(lightPreset('golden').hour),night=solarDirection(23);
+ assert.ok(Math.abs(noon[0])<1e-9&&noon[1]>.67&&noon[2]>.63);
+ assert.ok(east[0]>.95&&west[0]<-.95&&west[1]>0&&west[1]<.15);
+ assert.ok(night[1]<0&&lightPreset('night').direct===0);
+ assert.ok(lightPreset('rain').wetness>.5&&lightPreset('rain').fog>lightPreset('noon').fog);
+ assert.equal(lightPreset('constructor'),lightPreset('noon'));
+});

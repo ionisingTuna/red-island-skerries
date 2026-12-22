@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright';
+const port=4239,base=`http://127.0.0.1:${port}`,shots=process.env.SHOT_DIR;
+if(shots)await mkdir(shots,{recursive:true});
+const server=spawn('python',['-m','http.server',String(port),'--bind','127.0.0.1','--directory','dist'],{stdio:'ignore'});
+const browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+try{
+ const context=await browser.newContext({viewport:{width:390,height:740},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+ const p=await context.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));
+ const get=()=>p.evaluate(()=>window.__walk),tap=id=>p.locator(id).tap(),take=async(name)=>{if(shots)await p.screenshot({path:`${shots}/${name}.png`});};
+ await p.goto(base+'/?test&software&start=tower');await p.waitForFunction(()=>window.__walk?.draws>0);
+ const verify=async(id)=>{await p.waitForFunction(v=>window.__walk?.spawn===v,id,{timeout:6000});const s=await get();assert.ok(s.shore>3&&s.y>s.water+.35,id+' should spawn on land');return s;};
+ const tower=await verify('tower');await take('tower');
+ const open=async()=>{await tap('#mapButton');if(!await p.locator('.spawn-picker').evaluate(e=>e.open))await tap('.spawn-picker summary');};
+ const touch=await context.newCDPSession(p);
+ const move=async()=>{const s=await get(),b=await p.locator('#movePad').boundingBox();
+  await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width*.5,y:b.y+b.height*.12,id:1}]});
+  await p.waitForFunction(({x,z})=>Math.hypot(window.__walk.x-x,window.__walk.z-z)>.75,s,{timeout:7500});
+  await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ };
+ await move();await tap('#mapButton');await p.locator('#mapActions button').first().tap();assert.ok(await p.locator('#target').isVisible());
+ await open();await take('map-start-locations');await tap('[data-spawn=harbour]');const harbour=await verify('harbour');assert.ok(await p.locator('#target').isVisible());await take('harbour');await move();
+ await open();await tap('[data-spawn=green]');const green=await verify('green');await take('green');await move();
+ for(const [a,b] of [[tower,harbour],[tower,green],[harbour,green]])assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>60);
+ const before=await get();await tap('#resetButton');await verify('random');const after=await get();assert.ok(Math.hypot(after.x-before.x,after.z-before.z)>22);
+ await open();await tap('[data-spawn=random]');await p.waitForFunction(({x,z})=>Math.hypot(window.__walk.x-x,window.__walk.z-z)>22,after);const random=await verify('random');assert.ok(Math.hypot(random.x-after.x,random.z-after.z)>22);
+ await p.setViewportSize({width:320,height:650});await open();const sizes=await p.locator('[data-spawn]').evaluateAll(es=>es.map(e=>[e.offsetWidth,e.offsetHeight]));assert.ok(sizes.every(([w,h])=>w>=44&&h>=44));await take('map-320');
+ await p.setViewportSize({width:740,height:390});await tap('[data-spawn=tower]');await verify('tower');
+ await p.reload();await verify('tower');
+ await p.goto(base+'/?test&software&start=unsupported');await verify('random');
+ assert.deepEqual(errors,[]);console.log('PASS three walkable named starts, preserved waypoint, random map and HUD resets, 320 px tap targets, landscape and URL fallback');
+}finally{await browser.close();server.kill();}

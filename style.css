@@ -84,3 +84,7 @@
 #touchOptions input[type=range]{display:block;width:100%;height:26px;margin:2px 0 0;accent-color:#ddbf87}
 #touchDeadHelp{margin:4px 0 8px;font-size:11px}
 #resetTouch{padding:6px 10px;min-height:38px;font-size:11px;font-weight:700}
+
+.spawn-picker{padding-top:0}.spawn-picker summary{min-height:44px;padding:11px 0}.spawn-picker .panel-actions{padding-bottom:1px}.spawn-picker .panel-actions button{flex:1 1 55px}
+
+.scene-options{padding-top:0;margin-bottom:14px}.scene-options summary{min-height:44px;padding:11px 0}.scene-presets button{flex:1 1 94px}.scene-presets button[aria-pressed=true]{background:#ddbf87;color:#162725}.scene-toggle{display:flex;align-items:center;gap:10px;min-height:44px}.scene-toggle input{width:18px;height:18px;accent-color:#ddbf87}
