@@ -164,9 +164,13 @@ test('the mapped Harbour crossing has rails either side of an unobstructed route
 
 test('starting place presets validate clearance and fall back to a different random route',async()=>{
  const {startingSpot,spawnChoices}=await import('./spawn-places.js');
- assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall','strand']);
+ assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall','strand','manowar']);
  const passable={sample:()=>10,terrain:()=>8},r=[[{},{},{x:10,z:-110,yaw:2},{x:80,z:-110,yaw:1},{},{}]];
- for(const {value} of spawnChoices.slice(1))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
+ for(const {value} of spawnChoices.slice(1,-1))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
+ const {inManowar,manowarHeight,toManowar,manowarBlocked,manowarSurface,manowarStart}=await import('./manowar-layout.js');
+ const inland={...passable,inBounds:inManowar,terrain:(x,z)=>manowarHeight(...toManowar(x,z))};
+ assert.equal(startingSpot('manowar',r,inland,(x,z)=>manowarBlocked(...toManowar(x,z))).id,'manowar');
+ assert.equal(manowarSurface(14,-5),'asphalt');assert.equal(manowarBlocked(6,-7),true);assert.ok(inManowar(manowarStart.x,manowarStart.z));
  const previous={x:10,z:-110};
  for(const key of ['constructor','random',null,'tower'])assert.deepEqual(startingSpot(key,r,passable,()=>true,previous,()=>0),{x:80,z:-110,yaw:1,id:'random'});
  assert.equal(startingSpot('harbour',r,{...passable,terrain:(x)=>x>-199.6?9:5}).id,'random');
