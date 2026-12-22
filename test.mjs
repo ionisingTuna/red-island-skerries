@@ -316,3 +316,12 @@ test('shoal frustum skips hidden school work and restores it on a turn with a co
  c.lookAt(-239,WATER,-142);probes=0;assert.equal(groups.update(2.3,c.position,true,c),0);assert.equal(probes,0);
  c.lookAt(-232,WATER,-162);assert.ok(groups.update(3,c.position,true,c)>0,'overlapping edge must stay visible');
 });
+
+
+test('north roadside house waypoint stops on Old Coach Road outside the mapped cottage',async()=>{
+ const {manowarNorthHouse,manowarOffset:o,manowarBlocked,manowarSurface,toManowar}=await import('./manowar-layout.js');
+ const [x,z]=toManowar(manowarNorthHouse.x,manowarNorthHouse.z);
+ assert.equal(manowarSurface(x,z),'asphalt'); assert.ok(!manowarBlocked(x,z));
+ assert.equal(manowarSurface(4,-101),'gravel'); assert.ok(!manowarBlocked(13.8,-102));
+ assert.ok(manowarBlocked(17,-101)); assert.ok(Math.hypot(x,z)>99&&Math.hypot(x,z)<103);
+});

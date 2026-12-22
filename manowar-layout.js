@@ -10,6 +10,10 @@ export const inManowar=(x,z,pad=0)=>x>=x0+ox+pad&&x<=x1+ox-pad&&z>=z0+oz+pad&&z<
 export const manowarStart={x:ox+30.7,z:oz-2.65,yaw:-1.34};
 export const manowarMarker={id:'manowar',name:"Man O'War pub",note:'Old Coach Road, Courtlough',x:ox+6.4,z:oz-7};
 export const manowarJunction={id:'coach-junction',name:'Old Coach Road junction',note:'The lane east of the pub',x:ox+18.8,z:oz-2.1};
+// First standalone north house. Keep the target on the public road rather than at a door.
+export const northHouseId=1225663222;
+export const manowarNorthHouse={id:'coach-north-house',name:'North roadside house',note:'Old Coach Road beside the first house north of the pub',x:ox-2.9,z:oz-100.5};
+export const northHouseApproach=[[-3.1,-101.5],[3.8,-101.0],[8.6,-102.7],[14.15,-102.4]];
 export const manowarStops=[manowarStart,{x:ox+18.65,z:oz+29.6,yaw:-.29},{x:ox+18.3,z:oz-34,yaw:2.98},{x:ox+53,z:oz+1.5,yaw:-1.62}];
 export function inlandRandom(x,z,random=Math.random){const pool=manowarStops.filter(p=>Math.hypot(p.x-x,p.z-z)>19);return (pool.length?pool:manowarStops)[Math.floor(random()*(pool.length||manowarStops.length))];}
 export function manowarHeight(x,z){
@@ -20,12 +24,14 @@ export function roadWidth(kind){return kind==='service'?2.7:kind==='track'?2.15:
 const pathEdges=data.paths.flatMap(([,ps,kind])=>ps.slice(1).map((p,i)=>[ps[i],p,roadWidth(kind)*.5,kind]));
 const limits=(p,pad=0)=>[Math.min(...p.map(q=>q[0]))-pad,Math.max(...p.map(q=>q[0]))+pad,Math.min(...p.map(q=>q[1]))-pad,Math.max(...p.map(q=>q[1]))+pad];
 const inside=(p,x,z)=>x>=p[0]&&x<=p[1]&&z>=p[2]&&z<=p[3];
-const solids=data.buildings.map(([,ps])=>[limits(ps),ps]);
+const solids=data.buildings.filter(([,p,kind])=>kind!=='ruins').map(([,ps])=>[limits(ps),ps]);
+const ruins=data.buildings.filter(([,p,kind])=>kind==='ruins').flatMap(([,p])=>p.slice(1).map((b,i)=>[limits([p[i],b],.27),p[i],b]));
 const walls=data.barriers.filter(([,p,kind])=>kind==='wall').flatMap(([,p])=>p.slice(1).map((b,i)=>[limits([p[i],b],.24),p[i],b]));
-export function manowarBlocked(x,z){return solids.some(([b,p])=>inside(b,x,z)&&pointInPolygon(x,z,p))||walls.some(([b,a,c])=>inside(b,x,z)&&segmentDistance(x,z,a,c)<.24);}
+export function manowarBlocked(x,z){return solids.some(([b,p])=>inside(b,x,z)&&pointInPolygon(x,z,p))||ruins.some(([b,a,c])=>inside(b,x,z)&&segmentDistance(x,z,a,c)<.27)||walls.some(([b,a,c])=>inside(b,x,z)&&segmentDistance(x,z,a,c)<.24);}
 export function manowarSurface(x,z){
  let rough=false;
  for(const [a,b,r,kind] of pathEdges){if(x<Math.min(a[0],b[0])-r||x>Math.max(a[0],b[0])+r||z<Math.min(a[1],b[1])-r||z>Math.max(a[1],b[1])+r||segmentDistance(x,z,a,b)>r)continue;if(kind!=='track'&&kind!=='path')return 'asphalt';rough=true;}
+ if(northHouseApproach.slice(1).some((b,i)=>segmentDistance(x,z,northHouseApproach[i],b)<1.25))return 'gravel';
  if(x>10.2&&x<12.15&&z>-19&&z<20.2)return 'concrete';return rough?'gravel':'grass';
 }
 export {data as manowarData};
