@@ -1,15 +1,16 @@
 import * as T from 'three';
 import islandHeight from './islands-dem.json';
+import cover from './red-island-cover.json';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance } from './geography.js';
 import { SUN } from './atmosphere.js';
-const atlas=new URL('./surfaces.webp',import.meta.url).href;
+import atlas from './surfaces.webp?url';
 export function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const rgb=(hex)=>new T.Color(hex);
 function texture(source,repeat=1){const t=new T.CanvasTexture(source);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.setScalar(repeat);t.anisotropy=8;return t;}
-export async function surfaces(){
+export async function surfaces(quality=true){
  const image=await new T.ImageLoader().loadAsync(atlas);
- return Array.from({length:6},(_,i)=>{const c=document.createElement('canvas');c.width=c.height=512;c.getContext('2d').drawImage(image,i%3*512,Math.floor(i/3)*512,512,512,0,0,512,512);return texture(c);});
+ return Array.from({length:6},(_,i)=>{const c=document.createElement('canvas');const n=quality?512:256;c.width=c.height=n;c.getContext('2d').drawImage(image,i%3*512,Math.floor(i/3)*512,512,512,0,0,n,n);const t=texture(c);if(!quality)t.anisotropy=2;return t;});
 }
 function standard(hex,map=null,options={}){return new T.MeshStandardMaterial({color:hex,map,roughness:.95,...options});}
 const diffuse=(source,repeat=1)=>{const tx=source.clone();tx.repeat.setScalar(repeat);tx.needsUpdate=true;return tx;};
@@ -21,8 +22,8 @@ export function lighting(scene,quality){
  const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.16;sun.shadow.bias=-.0002;sun.shadow.intensity=.61;
  scene.add(sun,sun.target);return sun;
 }
-function groundMask(data) {
- const sz=1536,c=document.createElement('canvas');c.width=c.height=sz;const k=c.getContext('2d');
+function groundMask(data,quality) {
+ const sz=quality?1536:1024,c=document.createElement('canvas');c.width=c.height=sz;const k=c.getContext('2d');
  k.fillStyle='#000';k.fillRect(0,0,sz,sz);
  const {x0,x1,z0,z1}=BOUNDS;
  k.setTransform(sz/(x1-x0),0,0,sz/(z1-z0),-x0*sz/(x1-x0),-z0*sz/(z1-z0));
@@ -38,17 +39,25 @@ function groundMask(data) {
  }
  const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=8;return tex;
 }
-function terrain(group, grid, maps,data){
+function coverMask(quality){
+ const sz=quality?1024:512,c=document.createElement('canvas');c.width=c.height=sz;const k=c.getContext('2d');
+ const {x0,x1,z0,z1}=BOUNDS;k.fillStyle='#000';k.fillRect(0,0,sz,sz);
+ k.setTransform(sz/(x1-x0),0,0,sz/(z1-z0),-x0*sz/(x1-x0),-z0*sz/(z1-z0));
+ const colours={rock:'#f00000',sand:'#00e000',hard:'#0000e0',grass:'#2e2e00',wetGrass:'#004300'};
+ for(const [,kind,rings] of cover){k.beginPath();for(const r of rings){r.forEach(([x,z],i)=>i?k.lineTo(x,z):k.moveTo(x,z));k.closePath();}k.fillStyle=colours[kind];k.fill('evenodd');}
+ const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=quality?8:2;return tex;
+}
+function terrain(group,grid,maps,data,quality){
  const {x0,x1,z0,z1,width,height,step}=BOUNDS;
- const geo=new T.PlaneGeometry(x1-x0,z1-z0,width-1,height-1);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
+ const stagger=quality?1:2;const geo=new T.PlaneGeometry(x1-x0,z1-z0,(width-1)/stagger,(height-1)/stagger);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
  const p=geo.attributes.position, attr=new Float32Array(p.count);
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,grid.terrain(x,z));attr[i]=grid.sample(x,z,1);}
  geo.setAttribute('coastDistance',new T.BufferAttribute(attr,1));geo.computeVertexNormals();
- const mat=standard(0xffffff),mask=groundMask(data);
+ const mat=standard(0xffffff),mask=groundMask(data,quality),coverTex=coverMask(quality);
  mat.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uConcrete:{value:maps[3]}});
+  Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uCover:{value:coverTex},uConcrete:{value:maps[3]}});
   s.vertexShader=`attribute float coastDistance;varying vec3 vGround;varying float vShore;\n`+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vShore=coastDistance;');
-  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uConcrete;varying vec3 vGround;varying float vShore;\n`+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying float vShore;\n`+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 p=vGround.xz; vec3 lawnA=texture2D(uGrass,p*.31).rgb;vec3 lawnB=texture2D(uGrass,mat2(.8,.6,-.6,.8)*p*.087+vec2(.32,.17)).rgb;
   vec3 lawn=(lawnA*.72+lawnB*.28)*vec3(.67,.93,.60);
   float bands=sin(p.x*.09+sin(p.y*.082)*2.)*sin(p.y*.055-p.x*.033)*.5+.5;
@@ -56,15 +65,23 @@ function terrain(group, grid, maps,data){
   lawn*=mix(.79,1.2,bands*.74+vein*.26);
   vec3 stone=texture2D(uRock,vec2(p.x+vGround.y*.31,p.y+vGround.y*.62)*.43).rgb*vec3(.88,.9,.87);
   vec3 sand=texture2D(uGravel,p*.62).rgb*vec3(1.27,1.14,.87);
-  float crag=smoothstep(-82.,-20.,p.x)*(1.-smoothstep(-69.,-44.,p.y));
-  float shore=1.-smoothstep(2.+vein*3.5,mix(10.,22.,crag)+bands*6.,vShore);
-  vec3 verge=mix(sand,stone,crag*.87+.07);verge*=mix(.62,1.,smoothstep(-2.,6.,vShore));
-  vec3 paths=texture2D(uPath,(p-vec2(-336.,-368.))/vec2(688.,700.)).rgb;
+  vec2 mUv=(p-vec2(-336.,-368.))/vec2(688.,700.);
+  vec3 landCover=texture2D(uCover,mUv).rgb;
+  float rock=smoothstep(.22,.66,landCover.r), beach=smoothstep(.34,.75,landCover.g);
+  float crag=rock*smoothstep(-2.,3.5,vShore);
+  float seam=sin(p.x*.95-p.y*.38+sin(p.y*.125)*.8+vGround.y*2.7);
+  float layers=smoothstep(.55,.99,seam);
+  stone*=mix(.68,1.19,layers*.62+bands*.38);
+  float tideDamp=mix(.45,1.,smoothstep(-.7,4.8,vShore));stone*=tideDamp;sand*=mix(.53,1.,smoothstep(-2.,5.5,vShore));
+  float edge=1.-smoothstep(1.+vein*2.,5.+bands*2.8,vShore);
+  vec3 paths=texture2D(uPath,mUv).rgb;
   vec3 soil=texture2D(uGravel,p*.75).rgb*vec3(1.09,1.03,.88);
-  vec3 asphalt=texture2D(uGravel,p*1.17).rgb*vec3(.70,.74,.74);
+  vec3 asphalt=texture2D(uGravel,p*1.17).rgb*vec3(.63,.68,.68);
   vec3 concrete=texture2D(uConcrete,p*.49).rgb*vec3(.70,.64,.53);
-  float weather=clamp(.68+vein*.61,0.,1.);
-  vec3 base=mix(lawn,verge,shore);
+  float weather=clamp(.83+vein*.24,0.,1.);
+  vec3 base=mix(lawn,mix(sand,stone,.4),edge);
+  base=mix(base,sand,beach*.96);base=mix(base,stone,clamp(rock*.94+crag*.06,0.,1.));
+  base=mix(base,asphalt,smoothstep(.18,.72,landCover.b)*.85);
   base=mix(base,soil,smoothstep(.09,.79,paths.r)*weather);
   base=mix(base,asphalt,smoothstep(.085,.66,paths.g)*weather);
   base=mix(base,concrete,smoothstep(.085,.66,paths.b)*weather);
@@ -188,15 +205,16 @@ function rockGeo(seed,detail=1){
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
- const rockCount=quality?2350:1250, stone=new T.InstancedMesh(rockGeo(22),rockMat,rockCount);
+ const rockCount=quality?1960:680, stone=new T.InstancedMesh(rockGeo(22,quality?1:0),rockMat,rockCount);
  let count=0, attempts=0;
  while(count<rockCount && attempts++<34000){
   const x=-228+r()*478,z=-286+r()*302,d=grid.sample(x,z,1);if(x<-78&&r()<.68 || d < -3.8 || d > 23 || walkway(x,z)||blocks(x,z))continue;
   const coastal=x>-79&&z<-48; if(!coastal&&r()<.94)continue;
-  const b=Math.pow(r(),2.5)*(d<10?1.7:.83)+.09;
+  const bed=.25+.75*Math.pow(Math.sin(x*.59-z*.24+.8*Math.sin(z*.16)),4);if(r()>bed+.19)continue;
+  const b=Math.pow(r(),2.25)*(d<10?1.68:.72)+.08;
   const y=grid.terrain(x,z),knob=d<5?.52:.34;
-  o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.5,r()*6.28,(r()-.5)*.32);o.scale.set(b*(.8+r()*.85),b*(knob+r()*.25),b*(.65+r()*.75));o.updateMatrix();stone.setMatrixAt(count,o.matrix);
-  color.setHSL(.08+r()*.1,.04+r()*.12,.51+r()*.24);stone.setColorAt(count++,color);
+  o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.24,.41+(r()-.5)*1.1,(r()-.5)*.25);o.scale.set(b*(1.1+r()*1.1),b*(knob+r()*.34),b*(.55+r()*.62));o.updateMatrix();stone.setMatrixAt(count,o.matrix);
+  color.setHSL(.07+r()*.10,.035+r()*.095,(d<2?.39:.51)+r()*.23);stone.setColorAt(count++,color);
  }
  stone.count=count;stone.receiveShadow=true;group.add(stone);
  // Tufts are localised to the walker; a fixed seed per tile prevents popping on revisit.
@@ -215,7 +233,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
    transformed.x += wave*position.y*.39;transformed.z += wave*position.y*.22;`);
   s.fragmentShader='varying float vBlade;\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb*=mix(.51,1.38,smoothstep(0.,.29,vBlade));');
  };
- const range=quality?3:2, nPer=quality?295:158, tile=9, max=(range*2+1)**2*nPer;
+ const range=quality?3:2, nPer=quality?245:90, tile=9, max=(range*2+1)**2*nPer;
  const blades=new T.InstancedMesh(bladeGeo,grassMat,max);blades.count=0;blades.frustumCulled=false;blades.receiveShadow=true;group.add(blades);
  let prevX=NaN,prevZ=NaN;
  function update(x,z,time){
@@ -236,7 +254,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   }
   blades.count=k;blades.instanceMatrix.needsUpdate=true;if(blades.instanceColor)blades.instanceColor.needsUpdate=true;
  }
- const leafMat=standard(0x829457),trunkMat=standard(0x4b4234),leafGeo=rockGeo(12,2),trunk=new T.CylinderGeometry(.095,.155,1,7);
+ const leafMat=standard(0x829457),trunkMat=standard(0x4b4234),leafGeo=rockGeo(12,quality?2:1),trunk=new T.CylinderGeometry(.095,.155,1,7);
  const [trees,shrubs]=[new T.InstancedMesh(leafGeo,leafMat,360), new T.InstancedMesh(leafGeo,leafMat,650)];
  let lt=0,ls=0;
  const leaf=(inst,k,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();inst.setMatrixAt(k,o.matrix);color.setHSL(.15+r()*.13,.24+r()*.22,.29+r()*.27);inst.setColorAt(k,color);};
@@ -288,14 +306,42 @@ function offshore(group,data,maps){
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));const stitched=mergeVertices(g);g.dispose();stitched.computeVertexNormals();mesh(group,stitched,mat,0,0,0,false);
  }
 }
-export function makeWorld(scene,grid,data,maps,quality){
- const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data);offshore(group,data,maps);
+function bathingPlaces(group,sites,grid,maps){
+ const concrete=standard(0xaaa69a,maps[3]), side=standard(0x817d70,maps[3],{side:T.DoubleSide});
+ const rail=standard(0x344743), unit=new T.BoxGeometry(1,1,1);
+ const beam=(a,b,w,material)=>{const start=new T.Vector3(...a),end=new T.Vector3(...b),mid=start.clone().lerp(end,.5),o=mesh(group,unit,material,mid.x,mid.y,mid.z);o.scale.set(w,start.distanceTo(end),w);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),end.sub(start).normalize());};
+ const block=(x,z,y,w,h,l,ang,mt=side)=>{const o=mesh(group,unit,mt,x,y+h/2,z);o.scale.set(w,h,l);o.rotation.y=ang;};
+ function platform(ring,y){
+  const poly=ring.slice(0,-1).map(([x,z])=>new T.Vector2(x,z)),P=[],U=[],sideP=[],sideUv=[];
+  for(const tri of T.ShapeUtils.triangulateShape(poly,[]))for(const i of [tri[0],tri[2],tri[1]]){const v=poly[i];P.push(v.x,y-.018,v.y);U.push(v.x*.46,v.y*.46);}
+  for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];for(const [v,h] of [[a,.05],[b,.05],[b,y],[a,.05],[b,y],[a,y]]){sideP.push(v.x,h,v.y);sideUv.push((v.x+v.y)*.5,h*.48);}}
+  for(const [points,uv,mt] of [[P,U,concrete],[sideP,sideUv,side]]){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(group,g,mt);}
+ }
+ platform(sites.captain,sites.capY);platform(sites.spring,sites.sprY);
+ const {a,b,len,half,walkY}=sites.approach,ux=(b[0]-a[0])/len,uz=(b[1]-a[1])/len,angle=-Math.atan2(uz,ux);
+ const vertices=[],uv=[];const seg=30;
+ function pt(i,side){const t=i/seg;return [a[0]+ux*len*t-uz*side*half,walkY(t)-.024,a[1]+uz*len*t+ux*side*half];}
+ for(let i=0;i<seg;i++){
+  for(const [j,side] of [[i,1],[i+1,1],[i+1,-1],[i,1],[i+1,-1],[i,-1]]){vertices.push(...pt(j,side));uv.push(j*.68,(1+side)*.57);}
+  const mx=a[0]+ux*len*(i+.5)/seg,mz=a[1]+uz*len*(i+.5)/seg;
+  if(i%4===2){const foot=Math.max(.14,grid.terrain(mx,mz)),y=walkY((i+.5)/seg);if(y>foot+.22)block(mx,mz,foot,.96,y-foot,1.58,angle);}
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(group,g,concrete);
+ for(const side of [-1,1]) for(let i=8;i<seg;i+=2){const p=pt(i,side),next=pt(Math.min(i+2,seg),side);beam(p,[p[0],p[1]+1.03,p[2]],.061,rail);for(const h of [.52,1.02])beam([p[0],p[1]+h,p[2]],[next[0],next[1]+h,next[2]],.065,rail);}
+ // Low outer walls and representative concrete steps; these are not an elevation survey.
+ const edge=(a,b,y,height)=>{const dx=b[0]-a[0],dz=b[1]-a[1];block((a[0]+b[0])/2,(a[1]+b[1])/2,y,Math.hypot(dx,dz),height,.24,-Math.atan2(dz,dx));};
+ const r=sites.captain;for(const i of [4,5,6,7])edge(r[i],r[i+1],sites.capY,.82);
+ const s=sites.spring;for(const i of [1,2,3,4,6,8])edge(s[i],s[i+1],sites.sprY,.87);
+ for(let i=0;i<5;i++)block(162.3+.08*i,-24.9+.39*i,.12,3.1,1.1-i*.18,.47,-.24,concrete);
+}
+export function makeWorld(scene,grid,data,maps,quality,sites){
+ const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps);
  const blocks=(x,z)=>build.blockers.some(b=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z));
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges);
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
- smallDetails(structures,grid,data,build);batchScenery(structures,group);
+ smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
  return {blocks,plants};
 }
