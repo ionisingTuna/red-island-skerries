@@ -1,31 +1,36 @@
-# Red Island · An tOileán Rua
+# Red Island, Skerries
 
-A third-person browser walk around Red Island, the headland beside Skerries Harbour in County Dublin, Ireland. Start on the green near the Martello Tower, look around, and follow the coastal paths past the playground and out towards The Captain’s and The Springboards. Colt, Saint Patrick’s and Shenick islands are visible offshore and are not playable.
-
-The coastline, path network and mapped building footprints come from OpenStreetMap. The large-scale terrain uses Copernicus elevation. The character, grass, masonry, water, street details and buildings are 3D reconstructions, not a photographic scan of the island. The roughly 30 m source elevation cannot resolve individual rocks, steps or low walls. The sea level is a fixed scene setting, not a live tide. No swimming, building interiors, or full Skerries town in this first version. This is not a navigation aid.
+Version 0.2.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
-**Offline:** download [Red-Island-Skerries.html](./Red-Island-Skerries.html) with GitHub’s download button and open the downloaded file directly in a current desktop browser. If a download viewer displays it as a document instead of running it, choose Open With and use Chrome, Edge or Firefox. WebGL 2 and hardware acceleration are recommended. No account, map key, backend, tracker or network request is needed to play.
+- **Browser (phone or desktop):** open an authorised hosted copy in Safari, Chrome or another current WebGL 2 browser. For phones, use the hosted page rather than the browser's downloaded-file preview. GitHub's file preview is not a game host. This repo is private and GitHub Pages is not enabled here.
+- **Desktop offline:** sign in to GitHub, open `Red-Island-Skerries.html`, click **Download raw file**, then open the saved HTML in a current browser. It makes no network requests during play. The credits link to documentation when you choose to open them.
+- **From source:** use Node.js 22.12+ or 20.19+, then `npm ci` and `npm run dev`. Open the local URL Vite shows.
 
-**From source:** clone or download this private repo, then use Node.js 22.12+ (or Node.js 20.19+) and run:
+| Input | Controls |
+| --- | --- |
+| Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; R to reset. |
+| Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. |
+
+The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map and help pause movement. Tap the music note to hear generated waves, wind and surface-sensitive footsteps. Audio is off at launch.
+
+## What's new
+
+- The official Tailte Éireann / EPA land cover layer places the exposed rock, coastal sediment, grass and paving where they were mapped in the 2018 survey. The same layer is visible on the field map, alongside walking paths, contour shading and waypoints.
+- The Captains and The Springers now have concrete bathing platforms with pared-back representations of their stairs, walls and railings. The Captains' railed approach follows the mapped path.
+- Touch controls have larger targets, a run toggle, and camera distance buttons; the UI fits short landscape screens and safe areas.
+
+See [SOURCES.md](SOURCES.md) for attribution and the difference between mapped features and approximations. Broad elevation is still Copernicus GLO-30, with roughly 30 m source sampling; the cliff heights and steps are not surveyed.
+
+## Build and test
 
 ```sh
-npm ci
-npm run dev
+npm test
+npm run build
+npx playwright install chromium
+npm run test:browser
+npm run offline -- Red-Island-Skerries.html
 ```
 
-Open the localhost address printed by Vite. `npm run build` produces `dist/`; `npm run preview` serves that build locally. `npm run offline` produces a single `red-island-offline.html` with all game assets embedded. `npm test` checks the bundled data, terrain and collision helpers. For browser interaction checks, install Chromium once with `npx playwright install chromium` and run `npm run test:browser` (or set `CHROME_PATH` if using a locally installed Chromium browser).
-
-| Action | Input |
-| --- | --- |
-| Walk | WASD, arrow keys, or the on-screen left thumbstick |
-| Look around | Drag the 3D view, or turn with Q and E |
-| Run | Hold Shift |
-| Camera distance | Mouse wheel |
-| Field map | M or Map; a place button sets a waypoint, not a teleport |
-| Reset walk | R, or Return to starting point in the help panel |
-
-Coastal audio is off by default. The help panel can turn its generated surf sound on and off. Touch supports walking and independent camera drag at the same time.
-
-See [SOURCES.md](./SOURCES.md) for provenance, redistribution terms, and details of the game data.
+`SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests.

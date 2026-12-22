@@ -2,7 +2,7 @@ import * as T from 'three';
 import {angleDifference} from './geography.js';
 const mat=(color,roughness=.88)=>new T.MeshStandardMaterial({color,roughness});
 const materials={coat:mat(0x985638),warm:mat(0xb66d4a),darkCoat:mat(0x694535),trim:mat(0xa47957),pack:mat(0x354744),straps:mat(0x253632),strapEdge:mat(0x536760),pants:mat(0x4f5353),pantsDark:mat(0x404545),boots:mat(0x47392e),sole:mat(0x292c2a),skin:mat(0xb88363),hair:mat(0x2f2723),cap:mat(0x343c38),capBand:mat(0x47524d),metal:mat(0xb0a38a,.47)};
-const ball=new T.SphereGeometry(1,22,14),box=new T.BoxGeometry(1,1,1);
+const ball=new T.SphereGeometry(1,16,10),box=new T.BoxGeometry(1,1,1);
 function m(parent,geo,material,x,y,z,sx=1,sy=1,sz=1){const v=new T.Mesh(geo,material);v.position.set(x,y,z);v.scale.set(sx,sy,sz);v.castShadow=true; v.receiveShadow=true;parent.add(v);return v;}
 const sph=(p,ma,x,y,z,a,b,c)=>m(p,ball,ma,x,y,z,a,b,c);
 const cube=(p,ma,x,y,z,a,b,c)=>m(p,box,ma,x,y,z,a,b,c);
@@ -51,17 +51,35 @@ export function hiker(scene){
   sph(elbow,M.darkCoat,0,-.207,.011,.047,.032,.054);sph(elbow,M.skin,s*.004,-.241,.015,.042,.058,.038);
   axes.push({hip,knee,boot,shoulder,elbow});
  }
- let step=0;
+ let phase=0, lastHalf=0, blend=0;
+ // Two-link foot targets give the stance phase a firm heel-to-toe contact.
+ const upper=.365, lower=.35, neutralHip=.94, saturate=T.MathUtils.clamp;
  return {root,update(dt,speed,yaw){
   root.rotation.y += angleDifference(root.rotation.y,yaw)*(1-Math.exp(-13*dt));
-  const walking=Math.min(speed/1.35,1),run=Math.max(0,(speed-2.2)/2.1);
-  step+=dt*(walkPower(speed));
-  const bob=walking*(.018+run*.028);main.position.y=Math.cos(step*2)*bob;main.rotation.x=-run*.16;main.rotation.z=Math.sin(step)*walking*.025;head.rotation.z=-main.rotation.z*.8;head.rotation.x=run*.07;
+  blend=T.MathUtils.damp(blend,saturate(speed/.92,0,1),13,dt);
+  const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.22+speed*.46;
+  if(blend>.10)phase+=dt*cadence*.5;
+  const t=phase*Math.PI*2, reach=(.23+Math.min(speed,3.4)*.037+sprint*.105)*blend;
+  const bob=(.023+sprint*.048)*blend, stance=.63-sprint*.20;
+  main.position.y=-.037*blend+Math.sin(t*2-.4)*bob;
+  main.position.x=Math.sin(t)*blend*.018;
+  main.rotation.x=sprint*.17+.043*blend;main.rotation.z=Math.cos(t)*blend*.022;
+  head.rotation.x=-sprint*.12;head.rotation.z=-main.rotation.z*.80;
+  pack.rotation.x=Math.sin(t*2-.65)*blend*(.025+sprint*.042);pack.rotation.z=-main.rotation.z*.76;
   for(let j=0;j<2;j++){
-   const a=axes[j],phase=step+j*Math.PI,s=Math.sin(phase);
-   a.hip.rotation.x=s*(.52+run*.24)*walking;a.knee.rotation.x=-Math.max(0,-Math.sin(phase-.14))*(.73+run*.40)*walking;a.boot.rotation.x=-a.hip.rotation.x*.33-a.knee.rotation.x*.35;
-   a.shoulder.rotation.x=-s*walking*(.35+run*.24);a.elbow.rotation.x=-.04+walking*(.23+run*.38+Math.max(0,s)*.16);
+   const a=axes[j],p=(phase+j*.5)%1, planted=p<stance, q=planted?p/stance:(p-stance)/(1-stance);
+   const stride=planted?1-2*q:-Math.cos(q*Math.PI), lift=planted?0:Math.pow(Math.sin(q*Math.PI),1.18)*(.15+sprint*.17)*blend;
+   const z=stride*reach, down=neutralHip-.208+main.position.y-lift, len=saturate(Math.hypot(z,down),.10,upper+lower-.001);
+   const bend=Math.acos(saturate((len*len-upper*upper-lower*lower)/(2*upper*lower),-1,1));
+   const hip=Math.atan2(z,down)+Math.atan2(lower*Math.sin(bend),upper+lower*Math.cos(bend));
+   const strike=planted?.13*Math.max(0,1-q*6)-.22*Math.pow(q,4):-.24*Math.sin(q*Math.PI);
+   a.hip.rotation.x=-hip*blend;a.knee.rotation.x=bend*blend;
+   a.boot.rotation.x=-(a.hip.rotation.x+a.knee.rotation.x)+(strike-main.rotation.x)*blend;
+   const arm=Math.cos(t+j*Math.PI);
+   a.shoulder.rotation.x=arm*(.34+sprint*.38)*blend;
+   a.elbow.rotation.x=-.08-(.20+sprint*.77+Math.max(0,-arm)*.20)*blend;
   }
+  const half=Math.floor(phase*2+.001), contact=half!==lastHalf&&speed>.55;lastHalf=half;
+  return contact;
  }};
 }
-function walkPower(speed){return speed<.018 ? 0 : 4.0+speed*1.1;}
