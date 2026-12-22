@@ -27,8 +27,9 @@ The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, 
 While skating, Space or the phone’s Ollie button hops the board. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
 
 ## What's new
+- Choose **Strand Street** to start just north of the Hamilton Monument. Walk south past the Methodist church to Gerry's Fresh Foods. The separate Strand Street view in the map can set a waypoint to either end. Pavement, facades and streetlights are game reconstructions, not a surveyed or current street view.
 - Controls → Graphics offers Auto, Fast and High. Auto reduces resolution and selected effects under sustained load. Fast uses fewer details and lower render scale; High prioritizes sharpness and stays fixed. The water's distant ripples fade smoothly instead of sparkling across individual pixels.
-- Choose Tower, Harbour, Green or Random on the play page. In the game, Map → Start somewhere else does the same; the existing waypoint buttons and one-tap random Spawn again still work. A standalone URL can start at `?start=tower`, `?start=harbour` or `?start=green`.
+- Choose Tower, Harbour, Green, Strand Street or Random on the play page. In the game, Map → Start somewhere else does the same; the existing waypoint buttons and one-tap random Spawn again still work. A standalone URL can start at `?start=tower`, `?start=harbour` `?start=green` or `?start=strand`.
 - Broken sea foam now follows the shore between incoming wave crests. Controls → Light and weather offers noon, golden hour, rain and night. These are fixed reference scenes, not live weather or a predicted tide.
 
 - Walk or run into a low wall or ledge to vault automatically if there is room on the other side. Press Space or tap Jump while facing a reachable stone wall to grab and pull over it. Choose Stone wall on the play page or in Map → Start somewhere else, walk up to the wall and jump. Only eligible mapped stone walls with a clear landing can be crossed. Fences, buildings, taller seawalls and unsafe drops stay blocked. Jump and auto-vault are off while skating or flying. The mapped Harbour path has an open gap in its wall with short rails on both sides.
@@ -70,7 +71,7 @@ npm run test:browser
 npm run offline -- Red-Island-Skerries.html
 ```
 
-`SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests.
+`SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests. Run `node strand-browser-test.mjs` after building for a focused town check. `FULL_STRAND=1` adds the continuous Night route with a moving FPS sample.
 
 ## Fast checks and release preparation
 

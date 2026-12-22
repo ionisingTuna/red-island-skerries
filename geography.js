@@ -1,4 +1,4 @@
-export const BOUNDS = Object.freeze({ x0:-336, x1:352, z0:-368, z1:332, width:345, height:351, step:2 });
+export const BOUNDS = Object.freeze({ x0:-336, x1:352, z0:-368, z1:516, width:345, height:443, step:2 });
 export const ORIGIN = Object.freeze({ easting:725628, northing:760988 });
 export const WATER = 0.40;
 export const places = Object.freeze([
@@ -8,6 +8,8 @@ export const places = Object.freeze([
   { id:'springers', name:'The Springboards', note:'The Springers', x:160, z:-48 },
   { id:'harbour', name:'Skerries Harbour', note:'View from the quay', x:-107, z:-193 },
   { id:'green', name:'Red Island Green', note:'Park and playground', x:44, z:-181 },
+  { id:'monument', name:'The Monument', note:'Hamilton Obelisk, Strand Street', x:-279.29, z:342.67 },
+  { id:'gerrys', name:"Gerry's", note:'Gerry’s Fresh Foods, 30–31 Strand Street', x:-238.24, z:466.50 },
 ]);
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const mix = (a, b, t) => a + (b-a)*t;

@@ -47,8 +47,14 @@ function compass(yaw){
  const deg=(Math.round(yaw*180/Math.PI)+360)%360;
  $('rose').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8];$('heading').textContent=String(deg).padStart(3,'0')+'°';
 }
-const width=640,mapArea={x0:-339,x1:241,z0:-288,z1:-12},height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
-mapCanvas.width=width;mapCanvas.height=height;
+const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:{x0:-312,x1:-197,z0:301,z1:501}};
+let mapMode='headland',mapArea=mapAreas.headland,height=0;
+function setMapMode(mode){
+ mapMode=mode;mapArea=mapAreas[mode];height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
+ if(mapCanvas.height!==height){mapCanvas.width=width;mapCanvas.height=height;}
+ mapDialog.dataset.mapMode=mode;
+ for(const key of Object.keys(mapAreas))$('mapMode-'+key).setAttribute('aria-pressed',String(key===mode));
+}
 const toMap=(x,z)=>[(x-mapArea.x0)/(mapArea.x1-mapArea.x0)*width,(z-mapArea.z0)/(mapArea.z1-mapArea.z0)*height];
 function makeFieldMap(grid){
  const bg=document.createElement('canvas');bg.width=width;bg.height=height;const bc=bg.getContext('2d');
@@ -72,14 +78,14 @@ function makeFieldMap(grid){
  for(const [,ps] of data.coast){line(ps);bc.strokeStyle='#e6d4a685';bc.lineWidth=1.25;bc.stroke();}
  for(const [,ps,type] of data.paths){line(ps);const walk=['footway','path','steps','pedestrian'].includes(type);bc.strokeStyle=walk?'#283c36a5':'#524e3dbe';bc.lineWidth=walk?3.9:6;bc.stroke();bc.strokeStyle=walk?'#f2dfae':'#c8b897';bc.lineWidth=walk?1.65:3.35;bc.stroke();}
  for(const [,ps,type] of data.buildings){line(ps);bc.closePath();bc.fillStyle=type==='tower'?'#f4dfad':'#3e5250';bc.fill();}
- bc.font='italic 18px Georgia';bc.fillStyle='#d1eeee';bc.fillText('Skerries Harbour',22,63);bc.fillText('Irish Sea',521,216);bc.font='bold 16px system-ui';bc.fillStyle='#f2e3bd';bc.fillText('N',608,26);bc.beginPath();bc.moveTo(614,34);bc.lineTo(614,58);bc.strokeStyle='#f2e3bd';bc.lineWidth=1.7;bc.stroke();bc.beginPath();bc.moveTo(608,40);bc.lineTo(614,33);bc.lineTo(620,40);bc.stroke();
+ bc.font='italic 18px Georgia';bc.fillStyle='#d1eeee';if(mapMode==='headland'){bc.fillText('Skerries Harbour',22,63);bc.fillText('Irish Sea',521,216);}else{bc.fillStyle='#e8ddc1';bc.fillText('Strand Street',23,36);}bc.font='bold 16px system-ui';bc.fillStyle='#f2e3bd';bc.fillText('N',608,26);bc.beginPath();bc.moveTo(614,34);bc.lineTo(614,58);bc.strokeStyle='#f2e3bd';bc.lineWidth=1.7;bc.stroke();bc.beginPath();bc.moveTo(608,40);bc.lineTo(614,33);bc.lineTo(620,40);bc.stroke();
  bc.beginPath();bc.moveTo(20,height-29);bc.lineTo(20+50*width/(mapArea.x1-mapArea.x0),height-29);bc.stroke();bc.font='13px system-ui';bc.fillText('50 m',20,height-11);
  return bg;
 }
 function mapOverlay(bg,x,z,yaw){
  ctx.clearRect(0,0,width,height);ctx.drawImage(bg,0,0);
  for(const p of places.slice(1)){
-  const [xx,zz]=toMap(p.x,p.z),chosen=target?.id===p.id;ctx.save();ctx.translate(xx,zz);ctx.rotate(Math.PI/4);
+  const [xx,zz]=toMap(p.x,p.z),chosen=target?.id===p.id;if(xx<8||xx>width-8||zz<8||zz>height-8)continue;ctx.save();ctx.translate(xx,zz);ctx.rotate(Math.PI/4);
   ctx.fillStyle=chosen?'#f8d394':'#192b29';ctx.strokeStyle='#f8d394';ctx.lineWidth=1.8;ctx.fillRect(-5,-5,10,10);ctx.strokeRect(-5,-5,10,10);ctx.restore();
   ctx.fillStyle='#fef3d5';ctx.font='bold 14px system-ui';ctx.strokeStyle='#182c29';ctx.lineWidth=3;let isRight=p.id==='captains'||p.id==='springers';ctx.textAlign=isRight?'right':'left';const label=p.id==='harbour'?'The Quay':p.name;const labelDy=p.id==='green'?15:-10;ctx.strokeText(label,xx+(isRight?-10:10),zz+labelDy);ctx.fillText(label,xx+(isRight?-10:10),zz+labelDy);
  }
@@ -88,7 +94,7 @@ function mapOverlay(bg,x,z,yaw){
 }
 function wireTargets(position){
  const buttons=$('mapActions');for(const p of places.slice(1)){
-  const b=document.createElement('button');b.type='button';b.textContent=p.name;b.title=p.note;b.setAttribute('aria-pressed','false');buttons.append(b);
+  const b=document.createElement('button');b.type='button';b.dataset.region=p.z>300?'strand':'headland';b.textContent=p.name;b.title=p.note;b.setAttribute('aria-pressed','false');buttons.append(b);
   b.addEventListener('click',()=>{const set=target?.id!==p.id;target=set?p:null;for(const el of buttons.children)el.setAttribute('aria-pressed',String(set&&el===b));$('target').hidden=!target;if(set){$('targetName').textContent=p.name;setWaypointDistance(position);mapDialog.close();toast('Waypoint set');}});
  }
 }
@@ -134,7 +140,7 @@ async function start(){
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  const classifyBoardGround=makeSkateSurface(data,cover);
  const boardGroundAt=(x,z)=>grid.accessible(x,z)?'concrete':classifyBoardGround(x,z);
- let bg=null;
+ const mapCache={};
  const requested=initialSpawn??query.get('start');
  const askedStart=requested===null?null:spawnChoices.some(choice=>choice.value===requested)?requested:'random';
  let startPoint=debug&&askedStart===null?{...places[0],id:'fixture'}:startingSpot(askedStart,routes,grid,world.blocks);
@@ -181,7 +187,9 @@ async function start(){
   button.addEventListener('click',()=>{mapDialog.close();halt();reset(choice.value);canvas.focus({preventScroll:true});});$('spawnActions').append(button);
  }
  if(askedStart&&askedStart!=='random'&&startPoint.id!==askedStart)toast('That spot is blocked. Started somewhere else.');
- function open(dialog){if(!dialog.open&&isActive()){halt();if(dialog===mapDialog){if(!bg)bg=makeFieldMap(grid);mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);}dialog.showModal();}}
+ function drawMap(mode){setMapMode(mode);mapCache[mode]??=makeFieldMap(grid);mapOverlay(mapCache[mode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);}
+ for(const mode of Object.keys(mapAreas))tap('mapMode-'+mode,()=>drawMap(mode));
+ function open(dialog){if(!dialog.open&&isActive()){halt();if(dialog===mapDialog)drawMap((flying?flyer.z:pos.z)>289?'strand':'headland');dialog.showModal();}}
  tap('closeMap',()=>mapDialog.close());tap('closeHelp',()=>help.close());
  tap('runButton',()=>{running=!running;$('runButton').setAttribute('aria-pressed',String(running));});
  tap('soundButton',()=>audio.toggle(),'pointerup');
@@ -444,7 +452,7 @@ async function start(){
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
   rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
-  if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
+  if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
   if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,deckY:skating?deck.position.y:null,deckPitch:skating?deck.rotation.x:null,deckYaw:skating?deck.rotation.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};

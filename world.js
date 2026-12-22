@@ -1,3 +1,5 @@
+import {buildStrand} from './strand-scene.js';
+import {strandDistance,strandRoads,strandFootway} from './strand-layout.js';
 import {skateTrack} from './skate-tricks.js';
 import * as T from 'three';
 import islandHeight from './islands-dem.json';
@@ -35,11 +37,14 @@ function groundMask(data,quality) {
  k.lineCap='round';k.lineJoin='round';
  function trace(ps){k.beginPath();ps.forEach(([x,z],i)=>i?k.lineTo(x,z):k.moveTo(x,z));}
  const marks={trail:'#e00000',asphalt:'#00e000',concrete:'#0000e0',playground:'#9000d0'};
+ k.save();k.beginPath();k.rect(BOUNDS.x0,316,BOUNDS.x1-BOUNDS.x0,190);k.clip();
+ for(const [id,ps] of strandRoads(data)){trace(ps);k.lineWidth=id===23404933||id===515236645?13.2:24;k.strokeStyle='#000099';k.stroke();}
+ k.restore();
  for(const [,ps,type] of data.areas){ if(!['parking','pedestrian','playground','breakwater'].includes(type))continue;
   trace(ps);k.fillStyle=marks[type==='parking'?'asphalt':type==='playground'?'playground':'concrete'];k.fill(); }
- for(const [,ps,kind,surface] of data.paths){
-  const name=pathGround(kind,surface);if(name==='grass')continue;
-  trace(ps);k.lineWidth=pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
+ for(const [id,ps,kind,surface] of data.paths){
+  const name=id===strandFootway?'concrete':pathGround(kind,surface);if(name==='grass')continue;
+  trace(ps);k.lineWidth=id===strandFootway?3.0:pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
  }
  const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=8;return tex;
 }
@@ -95,7 +100,7 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   lawn*=mix(.79,1.2,bands*.74+vein*.26);
   vec3 stone=texture2D(uRock,vec2(p.x+vGround.y*.31,p.y+vGround.y*.62)*.43).rgb*vec3(.88,.9,.87);
   vec3 sand=texture2D(uGravel,p*.62).rgb*vec3(1.27,1.14,.87);
-  vec2 mUv=(p-vec2(-336.,-368.))/vec2(688.,700.);
+  vec2 mUv=(p-vec2(${BOUNDS.x0.toFixed(1)},${BOUNDS.z0.toFixed(1)}))/vec2(${(BOUNDS.x1-BOUNDS.x0).toFixed(1)},${(BOUNDS.z1-BOUNDS.z0).toFixed(1)});
   vec3 landCover=texture2D(uCover,mUv).rgb;
   float rock=smoothstep(.22,.66,landCover.r), beach=smoothstep(.34,.75,landCover.g);
   float crag=rock*smoothstep(-2.,3.5,vShore);
@@ -108,13 +113,16 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   vec3 soil=texture2D(uGravel,p*.75).rgb*vec3(1.09,1.03,.88);
   vec3 asphalt=texture2D(uGravel,p*1.17).rgb*vec3(.63,.68,.68);
   vec3 concrete=texture2D(uConcrete,p*.49).rgb*vec3(.70,.64,.53);
+  float urban=smoothstep(308.,319.,p.y)*(1.-smoothstep(-201.,-188.,p.x));
+  float grey=dot(asphalt,vec3(.24,.56,.2));asphalt=mix(asphalt,grey*vec3(.61,.73,.82),urban);
+  float paving=dot(concrete,vec3(.25,.55,.2));concrete=mix(concrete,paving*vec3(.75,.80,.83),urban);
   float weather=clamp(.83+vein*.24,0.,1.);
   vec3 base=mix(lawn,mix(sand,stone,.4),edge);
   base=mix(base,sand,beach*.96);base=mix(base,stone,clamp(rock*.94+crag*.06,0.,1.));
   base=mix(base,asphalt,smoothstep(.18,.72,landCover.b)*.85);
   base=mix(base,soil,smoothstep(.09,.79,paths.r)*weather);
   base=mix(base,asphalt,smoothstep(.085,.66,paths.g)*weather);
-  base=mix(base,concrete,smoothstep(.085,.66,paths.b)*weather);
+  base=mix(base,concrete,smoothstep(.085,.66,paths.b)*weather*(1.-urban*smoothstep(.2,.7,paths.g)));
   float play=smoothstep(.29,.50,paths.r)*smoothstep(.54,.74,paths.b);
   vec3 safety=texture2D(uGravel,p*.95).rgb*vec3(.55,.78,.72);
   diffuseColor.rgb*=mix(base,safety,play)*(1.-uWetness*.19);
@@ -214,6 +222,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
   'float grain=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb*=mix(.76,.99,smoothstep(.045,.47,grain));'));};
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
+ const townRoads=strandRoads(data);
  const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
  let accent=null;const blockers=[],skateTracks=[],unit=new T.BoxGeometry(1,1,1);
  const addBox=(g,w,h,d,mat,x,y,z)=>{const o=mesh(g,unit,mat,x,y,z);o.scale.set(w,h,d);return o;};
@@ -224,6 +233,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
   if(x<BOUNDS.x0-8||x>BOUNDS.x1+8||z<BOUNDS.z0-8||z>BOUNDS.z1+8)continue;
   const near=(x>-145&&x<220&&z>-239&&z<-60);
   blockers.push({minX:Math.min(...vertices.map(p=>p[0]))-.44,maxX:Math.max(...vertices.map(p=>p[0]))+.44,minZ:Math.min(...vertices.map(p=>p[1]))-.44,maxZ:Math.max(...vertices.map(p=>p[1]))+.44,test:(xx,zz)=>pointInPolygon(xx,zz,ring)||vertices.some((p,i)=>segmentDistance(xx,zz,p,vertices[(i+1)%vertices.length])<.37)});
+  if(id===299257772)continue; // The Strand Street scene builds the surveyed gable over this collider.
   if(id===299254958){
    const r=vertices.reduce((s,p)=>s+Math.hypot(p[0]-x,p[1]-z),0)/vertices.length;
    // Keep footprint/collision mapped. Door placement and all heights remain visual approximations.
@@ -260,14 +270,17 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
    continue;
   }
   const h=type==='shed'||type==='toilets'?2.5:clamp(levels,1,3)*2.55+.18;
-  const frontage=harbourFrontage(id),gable=frontage&&quayGable(vertices,frontage.rise),eaves=base+h;
+  const town=z>320&&z<505&&strandDistance(x,z,townRoads)<25;
+  const finish=(id%3+3)%3;
+  const frontage=harbourFrontage(id)||(town&&id!==1222366339?{rise:.9+id%4*.18,paint:[0xd1cbbd,0xbebba8,0xc1b3a8,0xc9c1b4,0xa5aaa7][id%5],finish}:null);
+  const gable=frontage&&quayGable(vertices,frontage.rise),eaves=base+h;
   const colour=frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
   const wx=[],tex=[];
   for(let i=0;i<vertices.length;i++){
    const a=vertices[i],b=vertices[(i+1)%vertices.length],l=Math.hypot(a[0]-b[0],a[1]-b[1]);
    const ya=Math.min(base-.2,grid.terrain(...a)-.24),yb=Math.min(base-.2,grid.terrain(...b)-.24);
    wx.push(a[0],ya,a[1],b[0],yb,b[1],b[0],base+h,b[1],a[0],ya,a[1],b[0],base+h,b[1],a[0],base+h,a[1]);tex.push(0,0,l*.35,0,l*.35,h*.35,0,0,l*.35,h*.35,0,h*.35);
-   if((near||quayFronts.has(id))&&l>3.2&&l<30){
+   if((near||quayFronts.has(id)||town&&id!==1222366339&&strandDistance((a[0]+b[0])/2,(a[1]+b[1])/2,townRoads)<strandDistance(x,z,townRoads)+.2)&&l>3.2&&l<30){
     const dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;const cnt=Math.min(5,Math.max(1,Math.floor(l/3.2)));
     const midX=(a[0]+b[0])/2,midZ=(a[1]+b[1])/2,side=pointInPolygon(midX-dz*.2,midZ+dx*.2,vertices)?-1:1;
     for(let k=0;k<cnt;k++)for(let f=0;f<Math.floor(h/2.5);f++){
@@ -601,6 +614,7 @@ function bathingPlaces(group,sites,grid,maps){
 export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,nightFeatures){
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures);
+ buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
@@ -625,8 +639,8 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
   return {id,top:grid.terrain(x,z)+Math.max(...hit.map(b=>b.mantle+b.topOffset))};
  };
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
- const nearby=positionIndex(edges);
- const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
+ const nearby=positionIndex(edges),townRoads=strandRoads(data);
+ const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
  return {blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
