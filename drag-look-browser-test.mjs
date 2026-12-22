@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { preview } from 'vite';
+
+const outDir=process.argv[2]??'dist',shots=process.env.SHOT_DIR;
+if(shots)await mkdir(shots,{recursive:true});
+const server=await preview({build:{outDir},preview:{host:'127.0.0.1',port:0}});
+const url=`http://127.0.0.1:${server.httpServer.address().port}/?test&software&start=manowar`;
+const errors=[];const state=p=>p.evaluate(()=>window.__walk);
+let browser;
+async function open(viewport,touch=false){
+ const p=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:touch,hasTouch:touch});
+ p.on('pageerror',e=>errors.push(e.message));await p.goto(url);await p.waitForFunction(()=>window.__walk?.draws>0);return p;
+}
+const near=(actual,expected,message)=>assert.ok(Math.abs(actual-expected)<.015,`${message}: got ${actual}, expected ${expected}`);
+const waitFrame=async p=>p.waitForFunction(n=>window.__walk.frames>n,(await state(p)).frames);
+const shot=(p,label)=>shots?p.screenshot({path:`${shots}/${label}.png`}):Promise.resolve();
+try{
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']});
+ const p=await open({width:960,height:640});
+ const types=[];await p.exposeFunction('recordPointer',s=>types.push(s));
+ await p.locator('#world canvas').evaluate(el=>el.addEventListener('pointerdown',e=>window.recordPointer([e.pointerType,e.isTrusted])));
+ const drag=async(dx,dy,button='left')=>{
+  await p.mouse.move(460,350);await p.mouse.down({button});await p.mouse.move(460+dx,350+dy,{steps:6});await p.mouse.up({button});await waitFrame(p);return state(p);
+ };
+ const start=await state(p);await shot(p,'start');
+ const right=await drag(134,0);near(right.yaw-start.yaw,.5762,'right drag turns camera right');near(right.pitch,start.pitch,'horizontal drag keeps pitch');
+ await p.waitForFunction(()=>Math.abs(window.__walk.yaw-window.__walk.displayYaw)<.04);await shot(p,'drag-right');
+ const left=await drag(-134,0);near(left.yaw,start.yaw,'left drag restores heading');
+ const down=await drag(0,65);near(down.pitch-start.pitch,.2236,'vertical look keeps its previous down direction');near(down.yaw,start.yaw,'vertical drag keeps heading');
+ const up=await drag(0,-65);near(up.pitch,start.pitch,'dragging up restores pitch');
+ const ignored=await drag(85,0,'right');near(ignored.yaw,start.yaw,'secondary drag is ignored');
+ await p.mouse.wheel(0,-130);await p.waitForFunction(zoom=>window.__walk.zoom<zoom,start.zoom);
+ await p.keyboard.press('k');await p.waitForFunction(()=>window.__walk.keyboardSteering);const keyboard=await state(p);
+ near((await drag(90,0)).yaw,keyboard.yaw,'keyboard steering still suppresses pointer look');
+ assert.ok(types.length>=5&&types.every(([type,trust])=>type==='mouse'&&trust));await p.close();
+ const m=await open({width:390,height:740},true),cdp=await m.context().newCDPSession(m),touchStart=await state(m);
+ const send=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{id:1,x,y}]});
+ await send('touchStart',156,308);await send('touchMove',224,348);await send('touchEnd');await waitFrame(m);
+ const touchEnd=await state(m);
+ near(touchEnd.yaw-touchStart.yaw,.3808,'phone canvas swipe keeps its previous horizontal response');
+ near(touchEnd.pitch-touchStart.pitch,.1792,'phone canvas swipe keeps its previous vertical response');
+ await m.close();assert.deepEqual(errors,[]);
+ console.log('PASS trusted desktop mouse-pointer drags right/left, unchanged pitch, wheel zoom, keyboard steering, and actual emulated phone touch');
+}finally{await browser?.close();await new Promise(r=>server.httpServer.close(r));}
