@@ -16,7 +16,7 @@ A third-person browser walk around the headland in Skerries, Co. Dublin. The out
 
 | Input | Controls |
 | --- | --- |
-| Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; B to skate; R for a new starting spot. |
+| Desktop | WASD or arrows to walk; click and drag in the direction you want to look, or use Q/E; Shift to sprint; scroll to zoom; F to fly; M for map; B to skate; R for a new starting spot. |
 | Desktop, keyboard steering on | Toggle with the Keyboard steering button or physical K. A/D or left/right steer the character and follow camera; W/S or up/down move forward/back. On the skateboard, forward pushes and back brakes. Shift sprints, B switches skate/walk, F switches fly/land, and +/− zoom or change flight altitude. |
 | Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. Skate and Spawn again work while a stick is held. Walk or run into a low obstacle to auto-vault when there is a safe landing. |
 

@@ -280,7 +280,8 @@ async function start(){
   if(e.pointerType==='touch'){enterTouch();e.preventDefault();if(oneThumb())return;}canvas.setPointerCapture(e.pointerId);pointer.id=e.pointerId;pointer.x=e.clientX;pointer.y=e.clientY;
  });
  canvas.addEventListener('pointermove',e=>{if(e.pointerId!==pointer.id)return;const factor=e.pointerType==='touch'?.0056:.0043;
-  yaw+=(e.pointerType==='touch'?1:-1)*factor*(e.clientX-pointer.x);pitch=clamp(pitch+(e.clientY-pointer.y)*factor*.80,-.48,1.18);pointer.x=e.clientX;pointer.y=e.clientY;
+  // Desktop trackpads expose the same mouse pointer events as mice. Match their drag to right/left look.
+  yaw+=(e.pointerType==='pen'?-1:1)*factor*(e.clientX-pointer.x);pitch=clamp(pitch+(e.clientY-pointer.y)*factor*.80,-.48,1.18);pointer.x=e.clientX;pointer.y=e.clientY;
  });
  for(const name of ['pointerup','pointercancel','lostpointercapture']) canvas.addEventListener(name,invalidate);
  canvas.addEventListener('wheel',e=>{if(!isActive())return;e.preventDefault();zoomBy(clamp(e.deltaY*.008,-1,1));},{passive:false});
