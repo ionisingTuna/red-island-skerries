@@ -100,7 +100,7 @@ export async function trailCharacter(scene,nightFeatures){
  return {root,packSocket,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
   const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0}=extras;
   let contact=false;
-  const board=mode==='skate'||mode==='ollie'||mode==='grind'||mode==='skate-land';
+  const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
   const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
   const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
   root.rotation.y+=yawDelta;
@@ -136,7 +136,7 @@ export async function trailCharacter(scene,nightFeatures){
     pose('armL',-.17+push*.22,0,-.19-lean*.14-brake*.15);pose('armR',.19-push*.26,0,.18-lean*.14+brake*.18);
     pose('foreL',-.12-.23*brake);pose('foreR',-.12-.21*brake);
    }else if(board){
-    const tuck=mode==='ollie'?Math.sin(Math.PI*phase):0,grind=mode==='grind'?1:0,hit=mode==='skate-land'?Math.sin(Math.PI*phase):0;
+    const tuck=mode==='kickflip'?1.14*Math.sin(Math.PI*phase):mode==='ollie'?Math.sin(Math.PI*phase):0,grind=mode==='grind'?1:0,hit=mode==='skate-land'?Math.sin(Math.PI*phase):0;
     const squat=.24+.74*tuck+.44*grind+.76*hit,reach=.57*tuck+.75*grind+.65*hit,rock=grind*Math.sin(phase*Math.PI*3)*.035;
     frame.rotation.set(.06+.12*hit,deckTurn-.68,rock);frame.position.set(0,.057-.18*squat,0);
     pose('hips',-.19*squat,.08,.11*rock);pose('body',.13+.18*squat,deckTurn*-.18,.11*rock);pose('head',-.14,.30-deckTurn*.27);
