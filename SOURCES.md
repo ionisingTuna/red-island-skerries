@@ -64,3 +64,7 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 ## Streetlights and lit landmarks (v0.19)
 
 - The same harbour evening photos informed warm light colour and contrast. Mapped Harbour Road ways 103171680, 103171686 and 299379873, the service pier (way 23511978), and the Martello Tower (way 299254958) provided layout anchors. The streetlights, pier markers, light pools and tower accent are game scenery, not surveyed placements or proof the tower is lit this way.
+
+## Harbour rooflines (v0.20)
+
+- [Fingal's Coastal Architectural Heritage Project](https://www.fingal.ie/sites/default/files/2019-04/Fingal%20Coastal%20Architecture%20Study.pdf), pp. 20 and 44, documents both flat roofs on Harbour Road and a slate-clad gable at the pier. [Sarah Gallagher's harbour view, 2009](https://www.geograph.ie/photo/1342031) and [Mark Zanzig's historical Harbour Road view, 1999](https://zanzig.com/2023/09/30/skerries-ireland-1999-iii/) show varied roof silhouettes and painted frontages. Some buildings in the historical view have since changed. These sources guide the mix, not a one-to-one assignment: no surveyed pitch, present-day paint colour or identification of a particular historic building is claimed. No photograph is embedded.
