@@ -19,6 +19,7 @@ import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
 import {makeManowar} from './manowar-scene.js';
+import {makeManowarApproach} from './manowar-approach.js';
 import {addManowarPhotorealism} from './manowar-photorealism.js';
 import {manowarBounds,manowarMap,manowarMarker,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
@@ -149,7 +150,7 @@ async function start(){
  let rural=false,pubWorld=null,pubPhoto=null;
  function switchArea(x,z){
   rural=inManowar(x,z);coast.root.visible=!rural;
-  if(rural&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);}
+  if(rural&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);}
   if(pubWorld)pubWorld.root.visible=rural;
   if(target&&rural!==inManowar(target.x,target.z)){target=null;$('target').hidden=true;for(const b of $('mapActions').children)b.setAttribute('aria-pressed','false');}
  }
