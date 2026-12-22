@@ -7,6 +7,16 @@ import hikerAsset from './red-hiker.glb?url';
 
 async function loadGLB(){
  const loader=new GLTFLoader();
+ // The hosted game sandbox permits data: images but not GLTFLoader's blob: image fetches.
+ loader.register(parser=>({ name:'RedIslandInlineTexture', async beforeRoot(){
+  parser.textureLoader=new T.TextureLoader(parser.options.manager);
+  await Promise.all((parser.json.images||[]).map(async image=>{
+   if(image.bufferView===undefined)return;
+   const bytes=new Uint8Array(await parser.getDependency('bufferView',image.bufferView));let encoded='';
+   for(let i=0;i<bytes.length;i+=12288)encoded+=btoa(String.fromCharCode(...bytes.subarray(i,i+12288)));
+   image.uri=`data:${image.mimeType};base64,${encoded}`;delete image.bufferView;
+  }));
+ }}));
  if(hikerAsset.startsWith('data:'))return loader.parseAsync(Uint8Array.from(atob(hikerAsset.slice(hikerAsset.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer,'');
  return loader.loadAsync(hikerAsset);
 }
@@ -17,6 +27,8 @@ export function dustShadow(scene){
 export async function trailCharacter(scene){
  let asset;
  try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene),model:'fallback'};}
+ let detail=false;asset.scene.traverse(o=>{if(o.isMesh&&[].concat(o.material).some(m=>m?.map?.image?.width>0))detail=true;});
+ if(!detail){console.warn('Hiker textures did not load');return {...hiker(scene),model:'fallback'};}
  const model=asset.scene,root=new T.Group(),frame=new T.Group();root.add(frame);frame.add(model);scene.add(root);
  const box=new T.Box3().setFromObject(model,true),h=box.max.y-box.min.y,s=1.80/h;model.scale.multiplyScalar(s);model.position.y-=box.min.y*s;
  model.traverse(o=>{if(o.isMesh||o.isSkinnedMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;}});
