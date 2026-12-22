@@ -101,5 +101,5 @@ export function cameraClearance(want,isBlocked){
 }
 export const inBounds=(x,z,gap=0)=>x>BOUNDS.x0+gap && x<BOUNDS.x1-gap && z>BOUNDS.z0+gap && z<BOUNDS.z1-gap;
 export function gamePassable(grid,x,z,blocks=()=>false,water=WATER) {
-  return inBounds(x,z,8) && (grid.accessible?.(x,z) || grid.sample(x,z,1)>.8) && grid.terrain(x,z)>water+.16 && !blocks(x,z);
+  return (grid.inBounds??inBounds)(x,z,8) && (grid.accessible?.(x,z) || grid.sample(x,z,1)>.8) && grid.terrain(x,z)>water+.16 && !blocks(x,z);
 }
