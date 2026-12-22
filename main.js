@@ -429,7 +429,7 @@ async function start(){
   cameraDistance=Math.min(distance,T.MathUtils.damp(cameraDistance,distance,9,dt));
   ideal.set(aim.x-sy*cp*cameraDistance,aim.y+sp*cameraDistance,aim.z+cy*cp*cameraDistance);camera.position.copy(ideal);camera.lookAt(aim);
   }
-  visitors.update(clock,camera.position);quay.update(clock);const fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2);
+  visitors.update(clock,camera.position);quay.update(clock);const fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2,camera);
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
   rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));

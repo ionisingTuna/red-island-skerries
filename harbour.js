@@ -147,16 +147,37 @@ const schools=[[218,-215,3.1],[202,-226,3.0],[226,-202,2.8],[186,-21,3.1],[-239,
 export function shoals(scene,grid,compact){
  const body=new T.SphereGeometry(1,9,5),tail=new T.BufferGeometry();tail.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,.069,-.13,0,-.063,-.13],3));tail.computeVertexNormals();
  const material=new T.MeshBasicMaterial({color:0x3d6761,side:T.DoubleSide,transparent:true,opacity:.76,depthWrite:false});
- const pool=schools.map(([x,z,r],i)=>({x,z,r,i,fish:Array.from({length:compact?5:8},(_,j)=>{
-  const group=new T.Group(),silver=new T.Mesh(body,material),fin=new T.Mesh(tail,material);silver.scale.set(.035,.043,.186);silver.rotation.y=j*.11;fin.position.z=-.146;group.add(silver,fin);scene.add(group);return {group,fin};
- })}));
- function update(t,eye,enabled=true){let live=0;for(const school of pool){const {x,z,r,i,fish}=school,show=enabled&&(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32;
-  for(let j=0;j<fish.length;j++){
-   const {group,fin}=fish[j];group.visible=false;if(!show)continue;
-   const a=t*(.61+i*.035)+i+j*.231,dd=r+(j%3)*.62,xx=x+Math.sin(a)*dd+.21*j,zz=z+Math.cos(a)*dd*.79+(j%2)*.42;
-   if(grid.sample(xx,zz,1)>-4.8||grid.terrain(xx,zz)>WATER-.07)continue;
-   group.visible=true;live++;group.position.set(xx,WATER+.027+j*.001,zz);group.rotation.set(0,Math.atan2(Math.cos(a),-Math.sin(a)*.79),.33*Math.sin(a*4+i));fin.rotation.y=Math.sin(t*12+j)*.51;
+ const capacity=compact?5:8;
+ // Keep local bounds and transparent sorting per school, not across the whole map.
+ const pool=schools.map(([x,z,r],i)=>{
+  const root=new T.Group();root.position.set(x,WATER,z);scene.add(root);
+  const silver=new T.InstancedMesh(body,material,capacity),fins=new T.InstancedMesh(tail,material,capacity);
+  for(const batch of [silver,fins]){
+   batch.count=0;batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+   batch.boundingSphere=new T.Sphere(new T.Vector3(),r+3.5);root.add(batch);
   }
+  return {x,z,r,i,root,silver,fins};
+ });
+ const fish=new T.Object3D(),part=new T.Object3D(),model=new T.Matrix4(),cameraMatrix=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere();
+ function update(t,eye,enabled=true,camera){
+  let live=0;
+  if(enabled&&camera){camera.updateMatrixWorld();frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));}
+  for(const {x,z,r,i,root,silver,fins} of pool){
+  let show=enabled&&(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32;
+  if(show&&camera){bounds.center.copy(root.position);bounds.radius=silver.boundingSphere.radius;show=frustum.intersectsSphere(bounds);}
+  root.visible=show;if(!show)continue;
+  let n=0;
+  for(let j=0;j<capacity;j++){
+   const a=t*(.61+i*.035)+i+j*.231,dd=r+(j%3)*.62,dx=Math.sin(a)*dd+.21*j,dz=Math.cos(a)*dd*.79+(j%2)*.42;
+   if(grid.sample(x+dx,z+dz,1)>-4.8||grid.terrain(x+dx,z+dz)>WATER-.07)continue;
+   fish.position.set(dx,.027+j*.001,dz);fish.rotation.set(0,Math.atan2(Math.cos(a),-Math.sin(a)*.79),.33*Math.sin(a*4+i));fish.updateMatrix();
+   part.position.set(0,0,0);part.scale.set(.035,.043,.186);part.rotation.y=j*.11;part.updateMatrix();
+   silver.setMatrixAt(n,model.multiplyMatrices(fish.matrix,part.matrix));
+   part.position.z=-.146;part.scale.set(1,1,1);part.rotation.y=Math.sin(t*12+j)*.51;part.updateMatrix();
+   fins.setMatrixAt(n++,model.multiplyMatrices(fish.matrix,part.matrix));
+  }
+  silver.count=fins.count=n;root.visible=n>0;
+  if(n){silver.instanceMatrix.needsUpdate=true;fins.instanceMatrix.needsUpdate=true;live+=n;}
  }return live;}
  return {update};
 }

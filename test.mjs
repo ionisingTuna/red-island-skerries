@@ -283,3 +283,32 @@ test('quay gables keep their exact footprints, share a ridge and leave flat bloc
  assert.equal(n,5);assert.equal(harbourFrontage(299379069).rise,0);
  assert.equal(quayGable([[0,0],[1,1],[2,0],[1,.1]],2),null);
 });
+
+import { Scene, Vector3, Matrix4, PerspectiveCamera } from 'three';
+import { shoals } from './harbour.js';
+test('shoals batch bodies and tails locally while preserving profiles, motion and visibility',()=>{
+ const ocean={sample:()=>-8,terrain:()=>WATER-2};
+ for(const [compact,perSchool] of [[true,5],[false,8]]){
+  const scene=new Scene(),fish=shoals(scene,ocean,compact),eye=new Vector3(-239,WATER+6,-158),near=fish.update(0,eye);
+  assert.equal(near,perSchool*3);
+  const active=scene.children.filter(o=>o.visible);
+  assert.equal(active.length,3);
+  assert.ok(active.every(o=>o.children.length===2&&o.children.every(m=>m.isInstancedMesh&&m.count===perSchool)));
+  const body=active[0].children[0],mat=new Matrix4();body.getMatrixAt(0,mat);const before=new Vector3().setFromMatrixPosition(mat);
+  fish.update(.5,eye);body.getMatrixAt(0,mat);assert.ok(before.distanceTo(new Vector3().setFromMatrixPosition(mat))>.25);
+  assert.equal(fish.update(.5,new Vector3(-239,35,-158)),0);
+  assert.equal(fish.update(.5,eye,false),0);assert.ok(scene.children.every(o=>!o.visible));
+  assert.equal(fish.update(1,eye),near);
+ }
+ const scene=new Scene(),shore=shoals(scene,{sample:()=>-4,terrain:()=>WATER+1},true);
+ assert.equal(shore.update(0,new Vector3(-239,6,-158)),0);assert.ok(scene.children.every(o=>!o.visible));
+});
+
+test('shoal frustum skips hidden school work and restores it on a turn with a conservative edge',()=>{
+ const scene=new Scene();let probes=0;
+ const groups=shoals(scene,{sample:()=>{probes++;return -8;},terrain:()=>WATER-2},true);
+ const c=new PerspectiveCamera(58,1,.13,900);c.position.set(-239,6,-152);c.lookAt(-239,WATER,-162);
+ assert.ok(groups.update(2,c.position,true,c)>0);assert.ok(probes>0);
+ c.lookAt(-239,WATER,-142);probes=0;assert.equal(groups.update(2.3,c.position,true,c),0);assert.equal(probes,0);
+ c.lookAt(-232,WATER,-162);assert.ok(groups.update(3,c.position,true,c)>0,'overlapping edge must stay visible');
+});
