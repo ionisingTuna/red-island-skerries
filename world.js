@@ -3,6 +3,7 @@ import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
+import {windowGlow} from './light-cycle.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges } from './geography.js';
 import atlas from './surfaces.webp?url';
@@ -136,6 +137,10 @@ function batchScenery(source,scene){
   if(!bins.has(k))bins.set(k,{mat:n.material,shadow:n.castShadow,parts:[]});
   const g=(n.geometry.index?n.geometry.toNonIndexed():n.geometry.clone()).applyMatrix4(n.matrixWorld);
   for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);
+  if(n.userData.windowLevel!==undefined){
+   const cells=new Uint8Array(g.attributes.position.count);cells.fill(Math.round(n.userData.windowLevel*255));
+   g.setAttribute('windowLevel',new T.BufferAttribute(cells,1,true));
+  }
   bins.get(k).parts.push(g);
  });
  for(const {mat,shadow,parts} of bins.values()){
@@ -171,13 +176,37 @@ function martelloMasonry(quality){
  }
  ctx.putImageData(out,0,0);const t=texture(canvas);t.anisotropy=quality?4:2;return t;
 }
-function buildings(group,grid,data,maps,quality){
+function windowMaterial(gain){
+ const mat=standard(0xffffff,null,{roughness:.62});
+ mat.onBeforeCompile=s=>{
+  Object.assign(s.uniforms,{uWindowGain:gain,uFrame:{value:rgb(0xc1b39b)},uGlass:{value:rgb(0x36474b)},uWarm:{value:rgb(0xffbc72)}});
+  s.vertexShader='attribute float windowLevel;varying float vWindowLevel;varying vec2 vWindowUv;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvWindowUv=uv;vWindowLevel=windowLevel;');
+  s.fragmentShader=`varying float vWindowLevel;varying vec2 vWindowUv;uniform float uWindowGain;uniform vec3 uFrame,uGlass,uWarm;
+  float windowMask(vec2 uv){
+   vec2 edge=min(uv,1.-uv),aa=clamp(fwidth(uv)*.50,vec2(.002),vec2(.11));
+   vec2 inner=smoothstep(vec2(.094,.105)-aa,vec2(.094,.105)+aa,edge);
+   float mullion=smoothstep(.018-aa.x,.018+aa.x,abs(uv.x-.50));
+   float rail=smoothstep(.016-aa.y,.016+aa.y,abs(uv.y-.47));
+   return inner.x*inner.y*mullion*rail;
+  }
+  `+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   float glassMask=windowMask(vWindowUv);
+   diffuseColor.rgb*=mix(uFrame*(.76+.24*smoothstep(.0,.22,vWindowUv.y)),uGlass*(.80+.29*vWindowUv.y),glassMask);
+  `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+   totalEmissiveRadiance+=uWarm*(uWindowGain*vWindowLevel)*glassMask*(.86+.32*vWindowUv.y);
+  `);
+ };
+ return mat;
+}
+function buildings(group,grid,data,maps,quality,windowGain){
  const walls=standard(0xc1b9a6,maps[5],{side:T.DoubleSide}), topStone=standard(0xb5af9d,maps[5]);
  const towerTrim=standard(0x757771);
  const headlandWall=standard(0xc5c0b5,maps[5],{side:T.DoubleSide});
  const plaster=[0xe0d0b1,0xd5d2c6,0xbcada5,0xb3bdb5,0xcac2a5,0xd9d4c4].map(c=>standard(c,maps[3],{side:T.DoubleSide}));
  const roof=[0x403831,0x50433a,0x675447,0x46494a,0x575950].map(c=>standard(c,maps[5],{side:T.DoubleSide}));
- const wood=standard(0x473c32), glass=standard(0x394748,null,{roughness:.48}), dark=standard(0x292a25), door=standard(0x4b5349), trim=standard(0xb4ab97), metal=standard(0x344645);
+ const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
+ const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
+ const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
  const blockers=[],unit=new T.BoxGeometry(1,1,1);
  const addBox=(g,w,h,d,mat,x,y,z)=>{const o=mesh(g,unit,mat,x,y,z);o.scale.set(w,h,d);return o;};
  for(const [id,ring,type,levels] of data.buildings){
@@ -227,13 +256,13 @@ function buildings(group,grid,data,maps,quality){
    const a=vertices[i],b=vertices[(i+1)%vertices.length],l=Math.hypot(a[0]-b[0],a[1]-b[1]);
    const ya=Math.min(base-.2,grid.terrain(...a)-.24),yb=Math.min(base-.2,grid.terrain(...b)-.24);
    wx.push(a[0],ya,a[1],b[0],yb,b[1],b[0],base+h,b[1],a[0],ya,a[1],b[0],base+h,b[1],a[0],base+h,a[1]);tex.push(0,0,l*.35,0,l*.35,h*.35,0,0,l*.35,h*.35,0,h*.35);
-   if(near&&l>3.2&&l<30){
+   if((near||quayFronts.has(id))&&l>3.2&&l<30){
     const dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;const cnt=Math.min(5,Math.max(1,Math.floor(l/3.2)));
     const midX=(a[0]+b[0])/2,midZ=(a[1]+b[1])/2,side=pointInPolygon(midX-dz*.2,midZ+dx*.2,vertices)?-1:1;
     for(let k=0;k<cnt;k++)for(let f=0;f<Math.floor(h/2.5);f++){
-     const xx=a[0]+dx*l*(k+.5)/cnt-dz*.04*side,zz=a[1]+dz*l*(k+.5)/cnt+dx*.04*side,yy=base+1.33+f*2.53;
-     const o=addBox(group,.94,1.22,.11,trim,xx,yy,zz),q=addBox(group,.75,.99,.14,glass,xx,yy,zz);
-     o.rotation.y=q.rotation.y=-Math.atan2(dz,dx);
+     const xx=a[0]+dx*l*(k+.5)/cnt-dz*.026*side,zz=a[1]+dz*l*(k+.5)/cnt+dx*.026*side,yy=base+1.33+f*2.53;
+     const q=mesh(group,windowPlane,glazing,xx,yy,zz,false);q.rotation.y=-Math.atan2(dz,dx)+(side<0?Math.PI:0);
+     q.scale.set(type==='retail'?1.35:.94,1.22,1);q.userData.windowLevel=windowGlow(id,i,f,k,type);
     }
    }
   }
@@ -300,7 +329,7 @@ function buildings(group,grid,data,maps,quality){
    if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
- return {blockers,addBox,metal,wood,trim,glass};
+ return {blockers,addBox,metal,wood};
 }
 function positionIndex(entries,size=7){
  const buckets=new Map();for(const [a,b,margin] of entries){const x0=Math.floor((Math.min(a[0],b[0])-margin)/size),x1=Math.floor((Math.max(a[0],b[0])+margin)/size),z0=Math.floor((Math.min(a[1],b[1])-margin)/size),z1=Math.floor((Math.max(a[1],b[1])+margin)/size);
@@ -532,9 +561,9 @@ function bathingPlaces(group,sites,grid,maps){
  const s=sites.spring;for(const i of [1,2,3,4,6,8])edge(s[i],s[i+1],sites.sprY,.87);
  for(let i=0;i<5;i++)block(162.3+.08*i,-24.9+.39*i,.12,3.1,1.1-i*.18,.47,-.24,concrete);
 }
-export function makeWorld(scene,grid,data,maps,quality,sites,wetness){
+export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain){
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness);offshore(group,data,maps);
- const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality);
+ const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
  for(const b of build.blockers)for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){

@@ -246,3 +246,12 @@ test('visual turns take the wrapped shortest path and respect a time-based speed
  assert.ok(Math.abs(settle(1/30)-settle(1/60))<.02);
  assert.ok(Math.abs(settle(1/30)-Math.PI)<.01);
 });
+
+import {lightPreset,windowGlow} from './light-cycle.js';
+test('window emission is stable, varies by pane, and respects the scene preset',()=>{
+ const seq=()=>Array.from({length:24},(_,i)=>windowGlow(299252486,i%4,i%2,i,'yes'));
+ const a=seq();assert.deepEqual(a,seq());assert.ok(a.some(x=>x===0)&&a.filter(x=>x>.5).length>=4);
+ assert.ok(a.filter(x=>x>0).every(x=>x>=.58&&x<=1));assert.equal(windowGlow(1,2,3,4,'shed'),0);
+ assert.equal(lightPreset('noon').windows,0);assert.equal(lightPreset('rain').windows,0);
+ assert.ok(lightPreset('golden').windows>0&&lightPreset('golden').windows<lightPreset('night').windows);
+});

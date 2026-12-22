@@ -6,7 +6,7 @@ import {chromium} from 'playwright';
 // The three independently started legs are not a continuous cross-island walk.
 const refs=process.argv.slice(2);assert.ok(refs.length,'Pass one or two absolute dist paths');
 const desktop=process.env.ROUTE_DESKTOP==='1',skate=process.env.ROUTE_SKATE==='1',oneThumb=process.env.ROUTE_ONE_THUMB==='1',repeat=Number(process.env.ROUTE_REPEAT??2);
-const graphics=(process.env.ROUTE_GRAPHICS??'').split(',');
+const graphics=(process.env.ROUTE_GRAPHICS??'').split(','),scene=process.env.ROUTE_SCENE||'noon';
 const dims=desktop?{width:920,height:600}:{width:390,height:740};
 const sites=[['playground',[32.5,-219.7,-3.01,.21]],['coast',[45,-125,-1.96,.23]],['harbour',[-200,-180.41,-1.835,.30]]];
 const flags=['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage'];
@@ -25,7 +25,7 @@ try{
  for(let pass=0;pass<repeat;pass++)for(const build of (pass%2?[...urls.keys()].reverse():[...urls.keys()])){
   const c=await browser.newContext({viewport:dims,deviceScaleFactor:1,isMobile:!desktop,hasTouch:!desktop});
   const p=await c.newPage(),cdp=await c.newCDPSession(p);
-  await p.goto(`${urls[build]}/?test&software&graphics=${encodeURIComponent(graphics[build]||'auto')}`);await p.waitForFunction(()=>window.__walk?.draws>0);
+  await p.goto(`${urls[build]}/?test&software&graphics=${encodeURIComponent(graphics[build]||'auto')}&scene=${encodeURIComponent(scene)}`);await p.waitForFunction(()=>window.__walk?.draws>0);
   if(oneThumb){assert.ok(!desktop,'one-thumb is a touch mode');await p.locator('#helpButton').tap();await p.locator('#oneThumb').tap();await p.locator('#closeHelp').tap();await p.waitForFunction(()=>window.__walk.oneThumb);}
   const old=await p.evaluate(()=>window.__walk.frames);await p.waitForFunction(n=>window.__walk.frames>=n+14,old);
   const rows=[];
@@ -54,6 +54,6 @@ try{
    rows.push({site,ms,frames,fps:round(frames*1000/ms),metres:round(metres),frameP95:round(pct(end.samples.map(s=>s[0]),.95)),medDraws:pct(end.samples.map(s=>s[1]),.5),medTriangles:pct(end.samples.map(s=>s[2]),.5)});
   }
   const ms=rows.reduce((sum,r)=>sum+r.ms,0),frames=rows.reduce((sum,r)=>sum+r.frames,0);
-  console.log(JSON.stringify({build,pass:pass+1,mode:desktop?'desktop mouse/keyboard':oneThumb?'emulated one-thumb touch':'emulated phone touch',viewport:dims,activity:skate?'skating':'walking',renderer:'Chromium SwiftShader',graphics:graphics[build]||'auto',pixelRatio:await p.evaluate(()=>window.__walk.ratio),ms:round(ms),frames,avgFps:round(frames*1000/ms),sites:rows}));await c.close();
+  console.log(JSON.stringify({build,pass:pass+1,mode:desktop?'desktop mouse/keyboard':oneThumb?'emulated one-thumb touch':'emulated phone touch',viewport:dims,activity:skate?'skating':'walking',renderer:'Chromium SwiftShader',scene,graphics:graphics[build]||'auto',pixelRatio:await p.evaluate(()=>window.__walk.ratio),ms:round(ms),frames,avgFps:round(frames*1000/ms),sites:rows}));await c.close();
  }
 }finally{await browser.close();for(const s of servers)s.kill('SIGTERM');}
