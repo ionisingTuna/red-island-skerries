@@ -1,3 +1,4 @@
+import {turnStep} from './mobility.js';
 import {touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -234,4 +235,14 @@ test('short fences require explicit aligned jump with clear ground across them',
  assert.equal(pickVault(0,0,heading,open,{...world,fenceContact:()=>1.62},true),null);
  assert.equal(pickVault(0,0,heading,open,{...world,blocks:(x,z)=>fence(x)||x>1.84&&z>.26},true),null);
  assert.equal(pickVault(0,0,.7,open,world,true),null);
+});
+
+test('visual turns take the wrapped shortest path and respect a time-based speed limit',()=>{
+ const dt=1/60;assert.equal(turnStep(0,1,0),0);assert.equal(turnStep(1,1,dt),0);
+ assert.ok(turnStep(Math.PI-.04,-Math.PI+.04,dt)>0);
+ assert.ok(turnStep(-Math.PI+.04,Math.PI-.04,dt)<0);
+ assert.ok(Math.abs(turnStep(0,3,dt)-8.5*dt)<1e-9);
+ const settle=(t)=>{let yaw=0;for(let i=0;i<Math.round(.7/t);i++)yaw+=turnStep(yaw,Math.PI,t);return yaw;};
+ assert.ok(Math.abs(settle(1/30)-settle(1/60))<.02);
+ assert.ok(Math.abs(settle(1/30)-Math.PI)<.01);
 });

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {angleDifference,clamp} from './geography.js';
-import {WALK_PACE,SPRINT_PACE,advanceGait} from './mobility.js';
+import {WALK_PACE,SPRINT_PACE,advanceGait,turnStep} from './mobility.js';
 import {hiker} from './hiker.js';
 import {softenNoseColour} from './hiker-colour.js';
 import hikerAsset from './red-hiker.glb?url';
@@ -80,6 +80,8 @@ export async function trailCharacter(scene){
  const standing=Object.fromEntries(Object.entries(bones).filter(([,b])=>b).map(([key,b])=>[key,b.quaternion.clone()]));
  const idx=new T.Vector3(1,0,0), idy=new T.Vector3(0,1,0), idz=new T.Vector3(0,0,1), turn=new T.Quaternion();
  const pose=(name,r,p=0,y=0)=>{const bone=bones[name];if(!bone)return;bone.quaternion.copy(standing[name]).multiply(turn.setFromAxisAngle(idx,r)).multiply(turn.setFromAxisAngle(idy,p)).multiply(turn.setFromAxisAngle(idz,y));};
+ const layer=(name,r,p=0,y=0)=>{const bone=bones[name];if(!bone)return;
+  bone.quaternion.multiply(turn.setFromAxisAngle(idx,r)).multiply(turn.setFromAxisAngle(idy,p)).multiply(turn.setFromAxisAngle(idz,y));};
  const mixer=new T.AnimationMixer(model);
  const v=(name)=>asset.animations.find(a=>a.name.toLowerCase()===name);
  const walk=mixer.clipAction(v('walk')),run=mixer.clipAction(v('run'));
@@ -87,16 +89,33 @@ export async function trailCharacter(scene){
  const geometryNames=['Hips.position'];
  // Keep mocap vertical weight shift, but prevent residual horizontal root drift.
  for(const a of [walk,run])for(const tr of a.getClip().tracks)if(geometryNames.some(n=>tr.name.endsWith(n))){const x=tr.values[0],z=tr.values[2];for(let i=0;i<tr.values.length;i+=3){tr.values[i]=x;tr.values[i+2]=z;}}
- let weight=0,fast=0,gait=0;
- return {root,model:'rigged',gaitPhase:()=>gait,update(dt,speed,face,extras={}){
+ const neutralHips=bones.hips.position.clone(),turnDebug={rate:0,pivot:0,left:0,right:0,lean:0,look:0};
+ let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
+ const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
+ return {root,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
   const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0}=extras;
-  root.rotation.y+=angleDifference(root.rotation.y,face)*(1-Math.exp(-12*dt));
   let contact=false;
   const special=mode==='skate'||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
+  const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
+  root.rotation.y+=yawDelta;
+  const turnRate=dt>0?yawDelta/dt:0,pace=clamp(speed/WALK_PACE,0,1);
+  const shift=dt>0?clamp((lastSpeed-speed)*.014/dt,0,1):0;lastSpeed=speed;
+  if(special){twist=bank=pivot=brakePose=pivotPhase=0;}
+  else{
+   const gap=angleDifference(root.rotation.y,face);
+   twist=T.MathUtils.damp(twist,clamp(gap*.34+turnRate*.045,-.50,.50),17,dt);
+   bank=T.MathUtils.damp(bank,clamp(-turnRate*.032,-.23,.23)*pace,12,dt);
+   pivot=T.MathUtils.damp(pivot,clamp(Math.abs(turnRate)*.57,0,1)*(1-clamp(speed/.8,0,1)),17,dt);
+   brakePose=T.MathUtils.damp(brakePose,shift,12,dt);
+   if(pivot<.018&&Math.abs(turnRate)<.05)pivotPhase=0;
+   else pivotPhase=(pivotPhase+Math.abs(yawDelta)*2.05)%(2*Math.PI);
+  }
+  let left=0,right=0;
   weight=T.MathUtils.damp(weight,special?0:clamp(speed/.8,0,1),13,dt);
   fast=T.MathUtils.damp(fast,clamp((speed-WALK_PACE*.92)/(SPRINT_PACE-WALK_PACE),0,1),8,dt);
   frame.rotation.set(0,0,0);frame.position.set(0,0,0);
   // Reset the idle skeleton before sampling tracks, then layer the non-gait modes below.
+  bones.hips.position.copy(neutralHips);
   for(const [n,b] of Object.entries(bones))if(b)b.quaternion.copy(standing[n]);
   if(special){
    walk.setEffectiveWeight(0);run.setEffectiveWeight(0);mixer.update(0);
@@ -137,7 +156,19 @@ export async function trailCharacter(scene){
    const cycle=(gait+5/24)%1;
    walk.time=cycle*walk.getClip().duration;run.time=cycle*run.getClip().duration;
    walk.setEffectiveWeight(weight*(1-fast));run.setEffectiveWeight(weight*fast);mixer.update(0);
+   // Let the head and shoulders lead, bank into moving turns, and step around at walking speed zero.
+   const wave=Math.sin(pivotPhase);
+   left=Math.max(0,wave)*pivot;right=Math.max(0,-wave)*pivot;
+   frame.rotation.z=bank;frame.position.x=bank*.13+wave*pivot*.021;
+   frame.position.y=-brakePose*.045-Math.abs(wave)*pivot*.007;
+   layer('body',brakePose*.15,twist*.43,-bank*.27);
+   layer('head',-brakePose*.11,twist*.76,-bank*.56);
+   layer('left',-.36*left,twist*.14,.032*left);
+   layer('right',-.36*right,twist*.14,-.032*right);
+   layer('kneeL',.68*left+brakePose*.19);layer('kneeR',.68*right+brakePose*.19);
+   layer('armL',-.12*twist+brakePose*.17,0,-.10*pivot);layer('armR',.12*twist+brakePose*.17,0,.10*pivot);
   }
+  turnDebug.rate=turnRate;turnDebug.pivot=pivot;turnDebug.left=left;turnDebug.right=right;turnDebug.lean=bank;turnDebug.look=twist;
   return contact;
  }};
 }

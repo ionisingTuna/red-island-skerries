@@ -1,6 +1,8 @@
 # Red Island, Skerries
 
-Version 0.16.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+The hiker steps around when turning in place with Keyboard steering, and leans into turns while walking or running. Movement and camera controls are unchanged.
+
+Version 0.17.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
