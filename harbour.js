@@ -56,9 +56,18 @@ function surface(ring,style,material){const xy=ring.map(p=>new T.Vector2(...p)),
  return meshArrays(P,U,material);
 }
 const std=(color,params={})=>new T.MeshStandardMaterial({color,roughness:.88,...params});
+// Gulls circle the pier and boats, alternating short flap bursts with glides.
+// Pure and exported so the flight path and wing timing stay testable.
+export function gullPose(t,i){
+ const centre=[[-262,-166],[-286,-148],[-238,-184]][i%3],radius=17+(i%4)*6,speed=.16+(i%3)*.035,angle=t*speed+i*2.39;
+ const burst=Math.max(0,Math.sin(t*.55+i*1.7));
+ return {x:centre[0]+Math.cos(angle)*radius,z:centre[1]+Math.sin(angle)*radius*.72,
+  y:10+(i%4)*2.1+Math.sin(t*.8+i)*1.1,yaw:Math.atan2(-Math.sin(angle),Math.cos(angle)*.72),
+  flap:burst**3,wing:.18+burst**3*Math.sin(t*9+i)*.75};
+}
 export function harbour(scene,pier,maps,grid,approach,nightFeatures){
  const {ring}=pier;if(!ring.length)return {update(){}};
- const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140),rope=std(0x7f7769);
+ const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140,{roughness:.45,metalness:.65}),rope=std(0x7f7769,{roughness:1});
  nightFeatures?.addFloor(top);
  const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
  // Slice at elevation changes so the drawn deck agrees with its movement height.
@@ -77,7 +86,7 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
  if(A.length)scene.add(meshArrays(A,V,top));
  const P=[],U=[], cube=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,8);
  const add=(g,mt,x,y,z,sx,sy,sz,parent=scene)=>{const m=new T.Mesh(g,mt);m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.receiveShadow=true;parent.add(m);return m;};
- const fixtureMaterial=std(0xffffff,{vertexColors:true}),fixtureBins=new Map(),fixtureColor=new T.Color();
+ const fixtureMaterial=std(0xffffff,{vertexColors:true,roughness:.8,metalness:.06}),fixtureBins=new Map(),fixtureColor=new T.Color();
  const tyre=new T.TorusGeometry(.39,.082,6,12);
  function fixture(geo,tint,x,y,z,sx,sy,sz,yaw=0){
   const k=Math.floor(x/32)+','+Math.floor(z/32),g=geo.index?geo.toNonIndexed():geo.clone();
@@ -126,11 +135,11 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   if(g){g.computeBoundingSphere();const m=new T.Mesh(g,fixtureMaterial);m.receiveShadow=true;scene.add(m);}
  }
  tyre.dispose();
- const boat=[];
+ const boat=[],capGeo=new T.SphereGeometry(1,9,6);
  for(const [i,[x,z,heading]] of [[-242,-162,.24],[-266,-160,.38],[-282,-155,.6],[-253,-189,-.32],[-305,-139,1.1]].entries()){
   if(grid.sample(x,z,1)>-3.4)continue;
   const root=new T.Group();root.position.set(x,WATER,z);root.rotation.y=heading;scene.add(root);
-  const c=[0x325969,0x934738,0x445b4b,0x8a4135,0x514247][i],hull=std(c),wood=std(0x887969),white=std(0xd5d1ba),window=std(0x35474c);
+  const c=[0x325969,0x934738,0x445b4b,0x8a4135,0x514247][i],hull=std(c,{roughness:.42,metalness:.05}),wood=std(0x887969,{roughness:.82}),white=std(0xd5d1ba,{roughness:.58}),window=std(0x35474c,{roughness:.18,metalness:.35});
   const size=3.12+i*.17,w=.67+i*.09;
   const shape=new T.Shape();shape.moveTo(0,size/2);shape.bezierCurveTo(w,size*.29,w,-size*.19,w*.61,-size*.50);shape.lineTo(-w*.61,-size*.50);shape.bezierCurveTo(-w,-size*.19,-w,size*.29,0,size/2);
   const outer=new T.ExtrudeGeometry(shape,{depth:.32,steps:1,curveSegments:5,bevelEnabled:true,bevelThickness:.13,bevelSize:.09,bevelSegments:1});outer.rotateX(Math.PI/2);
@@ -139,9 +148,68 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   add(cube,white,0,.441,-.46,w*1.22,.17,1.1,root);
   if(i%2===1){add(cube,white,0,.72,-.37,w*1.06,.50,.82,root);add(cube,window,0,.79,.05,w*.87,.18,.028,root);add(cube,white,0,1.01,-.37,w*1.23,.08,1.01,root);add(cyl,iron,.24,1.17,-.57,.017,.28,.017,root);}
   for(const j of [-1,1])add(cyl,rope,w*.89*j,.25,-.10,.056,.25,.056,root);
-  boat.push({root,x,z,heading});
+  if(i%2===0||i===3){
+   add(cyl,wood,0,1.35,.18,.028,2.15,.028,root);
+   const boom=add(cyl,wood,0,.72,-.48,.022,1.55,.022,root);boom.rotation.x=Math.PI/2-.08;
+   add(cube,white,0,.82,-.48,w*.72,.13,1.34,root);
+  }
+  add(cyl,wood,.02,1.85,.18,.014,.95,.014,root);
+  const flag=add(cube,std([0xb5563c,0xd0a94e,0x4e7d8a,0x7d9b76,0xd5d1ba][i],{side:T.DoubleSide}),.17,2.28,.18,.34,.20,.012,root);
+  for(const j of [-1,1])add(capGeo,std(0x303332),w*.98*j,.22,-.28,.09,.16,.09,root);
+  if(i%2===0)add(cube,wood,-w*.34,.52,-.78,w*.55,.24,.42,root);
+  boat.push({root,x,z,heading,flag});
  }
- return {update(t){for(const b of boat){b.root.position.y=WATER+.071*Math.sin(t*1.61+b.z);b.root.rotation.set(.021*Math.sin(t*1.20+b.x),b.heading+Math.sin(t*.88+b.z)*.027,.035*Math.sin(t*1.46-b.z));}}};
+ const rings=[];
+ const ringGeo=new T.RingGeometry(.82,1,28);ringGeo.rotateX(-Math.PI/2);
+ function wake(x,z,scale,phase){
+  const m=new T.Mesh(ringGeo,new T.MeshBasicMaterial({color:0xd9e6dd,transparent:true,opacity:.12,depthWrite:false}));
+  m.position.set(x,WATER+.035,z);m.renderOrder=41;scene.add(m);rings.push({m,scale,phase});
+ }
+ for(const b of boat){wake(b.x,b.z,2.6,b.x*.1);wake(b.x,b.z,3.8,b.x*.1+.45);}
+ const buoys=[];
+ for(const [i,[x,z]] of [[-236,-174],[-258,-148],[-292,-166],[-272,-196],[-318,-132]].entries()){
+  if(grid.sample(x,z,1)>-3.2)continue;
+  const root=new T.Group();root.position.set(x,WATER,z);scene.add(root);
+  const paint=std(i%2?0x2e6b4f:0xa83c32);
+  add(capGeo,paint,0,.10,0,.34,.28,.34,root);
+  add(cyl,iron,0,.48,0,.035,.55,.035,root);
+  add(capGeo,paint,0,.82,0,.13,.16,.13,root);
+  buoys.push({root,x,z,i});wake(x,z,1.15,i*.7);
+ }
+ const gulls=[],gullWhite=std(0xe8e6dc,{roughness:.95}),gullGrey=std(0xb9c0c2,{roughness:.95}),beak=std(0xd08a2e,{roughness:.6});
+ for(let i=0;i<6;i++){
+  const root=new T.Group();scene.add(root);
+  add(capGeo,gullWhite,0,0,0,.16,.13,.42,root);
+  add(capGeo,gullWhite,0,.09,.42,.11,.11,.13,root);
+  const bill=add(new T.ConeGeometry(.045,.24,6),beak,0,.07,.62,1,1,1,root);bill.rotation.x=Math.PI/2;
+  const wings=[];
+  for(const side of [-1,1]){
+   const pivot=new T.Group();pivot.position.set(side*.10,.06,.02);root.add(pivot);
+   const wing=add(cube,i%2?gullGrey:gullWhite,side*.62,0,-.05,1.18,.025,.30,pivot);
+   wing.rotation.y=side*-.16;wings.push({pivot,side});
+  }
+  gulls.push({root,wings,i});
+ }
+ return {update(t){
+  for(const b of boat){
+   b.root.position.y=WATER+.071*Math.sin(t*1.61+b.z);
+   b.root.rotation.set(.021*Math.sin(t*1.20+b.x),b.heading+Math.sin(t*.88+b.z)*.027,.035*Math.sin(t*1.46-b.z));
+   b.flag.rotation.y=Math.sin(t*5.2+b.x)*.38;b.flag.scale.x=1+Math.sin(t*7.1+b.z)*.12;
+  }
+  for(const b of buoys){
+   b.root.position.y=WATER+.09*Math.sin(t*1.45+b.i*1.9);
+   b.root.rotation.set(.10*Math.sin(t*1.2+b.i),b.i,.13*Math.sin(t*1.05-b.i));
+  }
+  for(const r of rings){
+   const k=((t*.16+r.phase)%1+1)%1;
+   r.m.scale.setScalar(r.scale*(.65+k*.75));r.m.material.opacity=.12*(1-k);
+  }
+  for(const g of gulls){
+   const pose=gullPose(t,g.i);
+   g.root.position.set(pose.x,WATER+pose.y,pose.z);g.root.rotation.set(0,pose.yaw,.16);
+   for(const w of g.wings)w.pivot.rotation.z=w.side*pose.wing;
+  }
+ },debug:()=>({boats:boat.length,buoys:buoys.length,gulls:gulls.length,rings:rings.length})};
 }
 const schools=[[218,-215,3.1],[202,-226,3.0],[226,-202,2.8],[186,-21,3.1],[-239,-162,2.9],[-274,-159,3.2],[-285,-151,2.5]];
 export function shoals(scene,grid,compact){
