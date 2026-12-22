@@ -47,9 +47,35 @@ function coverMask(quality){
  for(const [,kind,rings] of cover){k.beginPath();for(const r of rings){r.forEach(([x,z],i)=>i?k.lineTo(x,z):k.moveTo(x,z));k.closePath();}k.fillStyle=colours[kind];k.fill('evenodd');}
  const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=quality?8:2;return tex;
 }
+// Share the original indexed grid's normals across tile edges. Whole off-screen
+// tiles can be skipped without lowering the resolution of the land in view.
+function terrainTiles(group,grid,material,columns,rows,tile){
+ for(let z0=0;z0<rows;z0+=tile)for(let x0=0;x0<columns;x0+=tile){
+  const h=Math.min(tile,rows-z0),w=Math.min(tile,columns-x0);
+  let dry=false;
+  for(let z=0;z<=h&&!dry;z++)for(let x=0;x<=w;x++)if(grid.attributes.position.getY((z+z0)*(columns+1)+x+x0)>WATER){dry=true;break;}
+  if(!dry)continue; // Opaque water completely covers tiles that never breach sea level.
+  const g=new T.BufferGeometry();
+  for(const [name,src] of Object.entries(grid.attributes)){
+   const n=src.itemSize,out=new Float32Array((w+1)*(h+1)*n);
+   for(let z=0;z<=h;z++){
+    const start=((z+z0)*(columns+1)+x0)*n;
+    out.set(src.array.subarray(start,start+(w+1)*n),z*(w+1)*n);
+   }
+   g.setAttribute(name,new T.BufferAttribute(out,n));
+  }
+  const indices=new Uint16Array(w*h*6);let i=0;
+  for(let z=0;z<h;z++)for(let x=0;x<w;x++){
+   const a=z*(w+1)+x,b=a+w+1;
+   indices[i++]=a;indices[i++]=b;indices[i++]=a+1;
+   indices[i++]=b;indices[i++]=b+1;indices[i++]=a+1;
+  }
+  g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();mesh(group,g,material,0,0,0,false);
+ }
+}
 function terrain(group,grid,maps,data,quality){
- const {x0,x1,z0,z1,width,height,step}=BOUNDS;
- const stagger=quality?1:2;const geo=new T.PlaneGeometry(x1-x0,z1-z0,(width-1)/stagger,(height-1)/stagger);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
+ const {x0,x1,z0,z1,width,height}=BOUNDS;
+ const stagger=quality?1:2,columns=(width-1)/stagger,rows=(height-1)/stagger;const geo=new T.PlaneGeometry(x1-x0,z1-z0,columns,rows);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
  const p=geo.attributes.position, attr=new Float32Array(p.count);
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,grid.terrain(x,z));attr[i]=grid.sample(x,z,1);}
  geo.setAttribute('coastDistance',new T.BufferAttribute(attr,1));geo.computeVertexNormals();
@@ -90,7 +116,7 @@ function terrain(group,grid,maps,data,quality){
   diffuseColor.rgb=mix(base,safety,play);
   `);
  };
- mesh(group,geo,mat,0,0,0,false);
+ terrainTiles(group,geo,mat,columns,rows,32/stagger);geo.dispose();
 }
 function geomPathClipped(pad){return ([x,z])=>x>=BOUNDS.x0-pad&&x<=BOUNDS.x1+pad&&z>=BOUNDS.z0-pad&&z<=BOUNDS.z1+pad;}
 function pathEdges(data){
@@ -220,10 +246,23 @@ function rockGeo(seed,detail=1){
  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const s=1+.1*Math.sin(x*15+y*3)*Math.cos(z*11)+.12*Math.cos(z*8+x*5);p.setXYZ(i,x*s,y*s,z*s);u.setXY(i,u.getX(i)*.8+r()*.005,u.getY(i)*.8+r()*.005);}
  g.computeVertexNormals();return g;
 }
+function chunkInstances(group,geometry,material,size,castShadow=false){
+ const bins=new Map();
+ return {add(x,z,matrix,color){
+  const key=Math.floor(x/size)+','+Math.floor(z/size);
+  if(!bins.has(key))bins.set(key,[]);bins.get(key).push([matrix.clone(),color.clone()]);
+ },finish(){
+  for(const rows of bins.values()){
+   const mesh=new T.InstancedMesh(geometry,material,rows.length);
+   rows.forEach(([matrix,color],i)=>{mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,color);});
+   mesh.castShadow=castShadow;mesh.receiveShadow=true;mesh.computeBoundingSphere();group.add(mesh);
+  }
+ }};
+}
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
- const rockCount=quality?1960:680, stone=new T.InstancedMesh(rockGeo(22,quality?1:0),rockMat,rockCount);
+ const rockCount=quality?1960:680, stone=chunkInstances(group,rockGeo(22,quality?1:0),rockMat,40);
  let count=0, attempts=0;
  while(count<rockCount && attempts++<34000){
   const x=-228+r()*478,z=-286+r()*302,d=grid.sample(x,z,1);if(x<-78&&r()<.68 || d < -3.8 || d > 23 || walkway(x,z)||blocks(x,z))continue;
@@ -231,10 +270,10 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   const bed=.25+.75*Math.pow(Math.sin(x*.59-z*.24+.8*Math.sin(z*.16)),4);if(r()>bed+.19)continue;
   const b=Math.pow(r(),2.25)*(d<10?1.68:.72)+.08;
   const y=grid.terrain(x,z),knob=d<5?.52:.34;
-  o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.24,.41+(r()-.5)*1.1,(r()-.5)*.25);o.scale.set(b*(1.1+r()*1.1),b*(knob+r()*.34),b*(.55+r()*.62));o.updateMatrix();stone.setMatrixAt(count,o.matrix);
-  color.setHSL(.07+r()*.10,.035+r()*.095,(d<2?.39:.51)+r()*.23);stone.setColorAt(count++,color);
+  o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.24,.41+(r()-.5)*1.1,(r()-.5)*.25);o.scale.set(b*(1.1+r()*1.1),b*(knob+r()*.34),b*(.55+r()*.62));o.updateMatrix();
+  color.setHSL(.07+r()*.10,.035+r()*.095,(d<2?.39:.51)+r()*.23);stone.add(x,z,o.matrix,color);count++;
  }
- stone.count=count;stone.receiveShadow=true;group.add(stone);
+ stone.finish();
  // World-anchored tufts have stable transforms; only the far, already-faded tiles stream out.
  const blade=[];const rr=seeded(1234);
  for(let i=0;i<(quality?7:4);i++){
@@ -294,23 +333,23 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
  const leafMat=standard(0x87918a,maps[0]),trunkMat=standard(0x4b4234),leafGeo=rockGeo(12,quality?2:2),trunk=new T.CylinderGeometry(.095,.155,1,7);
  const lp=leafGeo.attributes.position,ln=leafGeo.attributes.normal;
  for(let i=0;i<lp.count;i++){const a=new T.Vector3(lp.getX(i),lp.getY(i),lp.getZ(i)).normalize();ln.setXYZ(i,a.x,a.y,a.z);}
- const [trees,shrubs]=[new T.InstancedMesh(leafGeo,leafMat,360), new T.InstancedMesh(leafGeo,leafMat,650)];
+ const trees=chunkInstances(group,leafGeo,leafMat,48,true),shrubs=chunkInstances(group,leafGeo,leafMat,34);
  let lt=0,ls=0;
- const leaf=(inst,k,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();inst.setMatrixAt(k,o.matrix);color.setHSL(.17+r()*.11,.21+r()*.18,.25+r()*.22);inst.setColorAt(k,color);};
+ const leaf=(inst,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();color.setHSL(.17+r()*.11,.21+r()*.18,.25+r()*.22);inst.add(x,z,o.matrix,color);};
  for(const [,type,[x,z]] of data.props){
   if(type!=='tree'||lt>=350||grid.sample(x,z,1)<4)continue;
   const y=grid.terrain(x,z),h=3.7+r()*2.1;
   const stem=mesh(group,trunk,trunkMat,x,y+h*.38,z);stem.scale.set(1,h*.76,1);stem.rotation.z=(r()-.5)*.16;
-  for(let i=0;i<7;i++){const a=i*2.39996,spread=i===0?0:1.44;leaf(trees,lt++,x+Math.cos(a)*spread,y+h*(.77+r()*.17),z+Math.sin(a)*spread,1.2+r()*1.1,1.1+r()*.9,1.2+r()*1.2);}
+  for(let i=0;i<7;i++){const a=i*2.39996,spread=i===0?0:1.44;lt++;leaf(trees,x+Math.cos(a)*spread,y+h*(.77+r()*.17),z+Math.sin(a)*spread,1.2+r()*1.1,1.1+r()*.9,1.2+r()*1.2);}
  }
  for(let j=0;j<9600&&ls<510;j++){
   const x=-98+r()*312,z=-257+r()*207,d=grid.sample(x,z,1);
   if(d<9||d>28||r()<.48||walkway(x,z)||blocks(x,z)||x>22&&x<91&&z<-105&&z>-213)continue;
   const hasPatch=Math.sin(x*.12+z*.18)*Math.cos(z*.41+x*.07);if(hasPatch<.25)continue;
-  const y=grid.terrain(x,z),s=.22+r()*.52;leaf(shrubs,ls++,x,y+s*.28,z,s*(1.0+r()*.5),s*(.42+r()*.34),s*(1.0+r()*.5));
-  if(ls<649&&r()<.93)leaf(shrubs,ls++,x+s*.58,y+s*.19,z-s*.35,s*.61,s*.69,s*.76);
+  const y=grid.terrain(x,z),s=.22+r()*.52;ls++;leaf(shrubs,x,y+s*.28,z,s*(1.0+r()*.5),s*(.42+r()*.34),s*(1.0+r()*.5));
+  if(ls<649&&r()<.93){ls++;leaf(shrubs,x+s*.58,y+s*.19,z-s*.35,s*.61,s*.69,s*.76);}
  }
- trees.count=lt;shrubs.count=ls;trees.castShadow=true;trees.receiveShadow=true;shrubs.receiveShadow=true;group.add(trees,shrubs);
+ trees.finish();shrubs.finish();
  return {update,inspectGrass};
 }
 function smallDetails(group,grid,data,c){
@@ -419,8 +458,13 @@ export function makeWorld(scene,grid,data,maps,quality,sites){
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
- const blocks=(x,z)=>build.blockers.some(b=>occupied(b,x,z));
- const vaultable=(x,z)=>{const hit=build.blockers.filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
+ const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
+ for(const b of build.blockers)for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
+  const key=ix+','+iz;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(b);
+ }
+ const locals=(x,z)=>buckets.get(cell(x,z))||none;
+ const blocks=(x,z)=>locals(x,z).some(b=>occupied(b,x,z));
+ const vaultable=(x,z)=>{const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges);
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
