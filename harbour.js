@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER,clamp,mix,pointInPolygon } from './geography.js';
 const PIER=299252824;
 const section=-333.5, pierTop=1.22;
@@ -57,7 +58,7 @@ function surface(ring,style,material){const xy=ring.map(p=>new T.Vector2(...p)),
 const std=(color,params={})=>new T.MeshStandardMaterial({color,roughness:.88,...params});
 export function harbour(scene,pier,maps,grid,approach){
  const {ring}=pier;if(!ring.length)return {update(){}};
- const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),cap=std(0xa49c8d),iron=std(0x3a4140),rust=std(0x625148),rope=std(0x7f7769);
+ const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140),rope=std(0x7f7769);
  const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
  // Slice at elevation changes so the drawn deck agrees with its movement height.
  const bounds=[-237,-221];
@@ -75,33 +76,60 @@ export function harbour(scene,pier,maps,grid,approach){
  if(A.length)scene.add(meshArrays(A,V,top));
  const P=[],U=[], cube=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,8);
  const add=(g,mt,x,y,z,sx,sy,sz,parent=scene)=>{const m=new T.Mesh(g,mt);m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.receiveShadow=true;parent.add(m);return m;};
+ const fixtureMaterial=std(0xffffff,{vertexColors:true}),fixtureBins=new Map(),fixtureColor=new T.Color();
+ const tyre=new T.TorusGeometry(.39,.082,6,12);
+ function fixture(geo,tint,x,y,z,sx,sy,sz,yaw=0){
+  const k=Math.floor(x/32)+','+Math.floor(z/32),g=geo.index?geo.toNonIndexed():geo.clone();
+  g.scale(sx,sy,sz);g.rotateY(yaw);g.translate(x,y,z);fixtureColor.setHex(tint);
+  const attr=new Float32Array(g.attributes.position.count*3);for(let i=0;i<attr.length;i+=3){attr[i]=fixtureColor.r;attr[i+1]=fixtureColor.g;attr[i+2]=fixtureColor.b;}
+  g.setAttribute('color',new T.BufferAttribute(attr,3));if(!fixtureBins.has(k))fixtureBins.set(k,[]);fixtureBins.get(k).push(g);
+ }
  function retaining(a,b,lowA,lowB,highA,highB){
   const l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l<.01)return;
   for(const [v,y,m] of [[a,lowA,0],[b,lowB,l],[b,highB,l],[a,lowA,0],[b,highB,l],[a,highA,0]]){P.push(v[0],y,v[1]);U.push(m*.22,y*.37);}
  }
- function edge(a,b,posts){
+ function edge(a,b,posts,index){
   const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.2)return;
   retaining(a,b,-2.2,-2.2,height(a[0]),height(b[0]));
-  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=height(x),lip=add(cube,cap,x,y+.008,z,l,.13,.235);lip.rotation.y=-Math.atan2(dz,dx);
-  if(posts)for(let d=3;d<l-1;d+=12){const px=a[0]+dx*d/l,pz=a[1]+dz*d/l;add(cyl,iron,px,height(px)+.20,pz,.103,.44,.103);add(cyl,rust,px,height(px)+.40,pz,.148,.10,.148);}
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=height(x),ux=dx/l,uz=dz/l,heading=-Math.atan2(dz,dx);
+  fixture(cube,0xa49c8d,x,y+.008,z,l,.13,.235,heading);
+  let nx=uz,nz=-ux;if(pointInPolygon(x+nx*.7,z+nz*.7,ring)){nx=-nx;nz=-nz;}
+  if(posts)for(let d=3;d<l-1;d+=12){const px=a[0]+ux*d,pz=a[1]+uz*d;fixture(cyl,0x3a4140,px,height(px)+.20,pz,.103,.44,.103);fixture(cyl,0x625148,px,height(px)+.40,pz,.148,.10,.148);}
+  // Fixed berth ladders and hanging tyre fenders are documented at Skerries.
+  // Exact positions are illustrative and stay outside the walking deck.
+  if(index===undefined||l<9||x<-324||nz<.52)return;
+  const along=(d,out)=>[a[0]+ux*d+nx*out,a[1]+uz*d+nz*out];
+  const ladder=along(l*.56,.145),ly=height(ladder[0]);
+  for(const side of [-1,1])fixture(cube,0x636763,ladder[0]+ux*side*.24,ly-.49,ladder[1]+uz*side*.24,.068,1.59,.064,heading);
+  for(let k=0;k<5;k++)fixture(cube,0x7f8580,ladder[0],ly-.06-k*.27,ladder[1],.51,.05,.05,heading);
+  for(const t of [.23,.84]){
+   const [px,pz]=along(l*t,.12),h=height(px);
+   fixture(cube,0x575a54,px,h-.11,pz,.052,.34,.049,heading);
+   fixture(tyre,0x303332,px+nx*.05,h-.56,pz,1,1.08,1,Math.atan2(nx,nz));
+  }
  }
  for(let i=0;i<ring.length;i++){
   const a=ring[i],b=ring[(i+1)%ring.length];
   if(a===approach.front){
    const at=z=>[mix(a[0],b[0],(z-a[1])/(b[1]-a[1])),z];
    edge(a,at(approach.opening[0]),false);edge(at(approach.opening[1]),b,false);
-  }else edge(a,b,i%2===1);
+  }else edge(a,b,i%2===1,i);
  }
  for(let i=1;i<approach.rows.length;i++)for(const side of [0,2]){
   const [x,y,z]=approach.rows[i-1][side],[xx,yy,zz]=approach.rows[i][side];
   retaining([x,z],[xx,zz],-.20,-.20,y+.012,yy+.012);
  }
  if(P.length)scene.add(meshArrays(P,U,wall));
+ for(const parts of fixtureBins.values()){
+  const g=mergeGeometries(parts);for(const p of parts)p.dispose();
+  if(g){g.computeBoundingSphere();const m=new T.Mesh(g,fixtureMaterial);m.receiveShadow=true;scene.add(m);}
+ }
+ tyre.dispose();
  const boat=[];
  for(const [i,[x,z,heading]] of [[-242,-162,.24],[-266,-160,.38],[-282,-155,.6],[-253,-189,-.32],[-305,-139,1.1]].entries()){
   if(grid.sample(x,z,1)>-3.4)continue;
   const root=new T.Group();root.position.set(x,WATER,z);root.rotation.y=heading;scene.add(root);
-  const c=[0x263f45,0x503327,0x445b4b,0x666f65,0x453745][i],hull=std(c),wood=std(0x887969),white=std(0xd5d1ba),window=std(0x35474c);
+  const c=[0x325969,0x934738,0x445b4b,0x8a4135,0x514247][i],hull=std(c),wood=std(0x887969),white=std(0xd5d1ba),window=std(0x35474c);
   const size=3.12+i*.17,w=.67+i*.09;
   const shape=new T.Shape();shape.moveTo(0,size/2);shape.bezierCurveTo(w,size*.29,w,-size*.19,w*.61,-size*.50);shape.lineTo(-w*.61,-size*.50);shape.bezierCurveTo(-w,-size*.19,-w,size*.29,0,size/2);
   const outer=new T.ExtrudeGeometry(shape,{depth:.32,steps:1,curveSegments:5,bevelEnabled:true,bevelThickness:.13,bevelSize:.09,bevelSegments:1});outer.rotateX(Math.PI/2);

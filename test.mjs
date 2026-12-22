@@ -223,3 +223,15 @@ test('free jump stops short of ordinary collision and leaves stationary input st
  assert.equal(pickHop(0,0,Math.PI/2,0,grid,world).x,0);
  const forward=pickHop(0,0,Math.PI/2,8,grid,world);assert.ok(forward.x>0&&forward.x<.78);assert.equal(forward.y,2);
 });
+
+test('short fences require explicit aligned jump with clear ground across them',()=>{
+ const open={terrain:()=>2,sample:()=>12},fence=(x)=>x>.8&&x<1.84,heading=Math.PI/2;
+ const world={blocks:fence,vaultContact:()=>false,fenceContact:(x,z,dx)=>dx>.75?1.17:0};
+ const plan=pickVault(0,0,heading,open,world,true);assert.equal(plan.kind,'fence');assert.ok(plan.x>1.84&&plan.arc>1.35);
+ assert.equal(pickVault(0,0,heading,open,world),null);
+ assert.equal(autoVaultPlan(.6,0,3,0,3,0,open,world,.86,0),null);
+ assert.equal(pickVault(0,0,heading,{...open,sample:x=>x>1.85?0:12},world,true),null);
+ assert.equal(pickVault(0,0,heading,open,{...world,fenceContact:()=>1.62},true),null);
+ assert.equal(pickVault(0,0,heading,open,{...world,blocks:(x,z)=>fence(x)||x>1.84&&z>.26},true),null);
+ assert.equal(pickVault(0,0,.7,open,world,true),null);
+});

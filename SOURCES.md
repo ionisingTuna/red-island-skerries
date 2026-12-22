@@ -52,3 +52,7 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 ## Harbour path junction (v0.12)
 
 - The opening uses the node shared by the OSM Harbour footway (103171681) and wall (1363522586). Railing shapes, dimensions and the modeled opening are game approximations. Safety checks apply to gameplay; they do not describe current access or safe crossings in Skerries.
+
+## Harbour equipment (v0.16)
+
+- The [2022 structural assessment](https://www.fingal.ie/sites/default/files/2024-03/skerries-pier-structural-assessment-2022.pdf) documents mooring bollards and hanging fenders or tyres. The [2021 underwater survey](https://www.fingal.ie/sites/default/files/2024-03/underwater-survey-report-2021.pdf) documents fixed berth ladders. In-game types are based on these references; positions, quantities and hardware are approximations, not a current survey or access advice. The objects were modelled with original geometry. Boat paint takes cues from [Colin Park’s harbour photograph](https://www.geograph.ie/photo/7673412), used as a visual reference only; no image pixels are embedded.

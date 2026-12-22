@@ -87,19 +87,19 @@ export function rideStep(speed, thrust, ground, dt) {
  if(target>speed)return Math.min(target,speed+dt*ground.push);
  return Math.max(target,speed-dt*ground.roll);
 }
-export function pickVault(x,z,yaw,grid,world){
+export function pickVault(x,z,yaw,grid,world,fenceOnly=false){
  const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z);
  let crossing=null;
  for(let d=.25;d<3.7;d+=.19){
   const a=x+vx*d,b=z+vz*d;if(a<=BOUNDS.x0+9||a>=BOUNDS.x1-9||b<=BOUNDS.z0+9||b>=BOUNDS.z1-9||grid.sample(a,b,1)<3)return null;
-  const wall=world.vaultable?.(a,b)??0, solid=world.blocks(a,b),step=grid.terrain(a,b)-y;
+  const wall=(fenceOnly?world.fenceContact?.(a,b,vx,vz):world.vaultable?.(a,b))??0, solid=world.blocks(a,b),step=grid.terrain(a,b)-y;
   if(solid&&!wall)return null;
-  if(!crossing&&((wall&&wall<=1.25)||(step>.39&&step<1.24))){if(d>1.60)return null;crossing={d,high:Math.max(wall,step),stepped:!wall};}
+  if(!crossing&&((wall&&wall<=1.25)||(!fenceOnly&&step>.39&&step<1.24))){if(d>1.60)return null;crossing={d,high:Math.max(wall,step),stepped:!wall};}
   if(crossing&&wall)crossing.high=Math.max(wall,crossing.high);
   if(crossing&&d>crossing.d+.64&&!solid&&step<1.24&&step>-.57&&grid.terrain(a,b)>WATER+.35){
    // Reserve an actual standing buffer, not merely a free point on a collider edge.
    const safe=[[-.28,.17],[.28,.17],[0,.34]].every(([u,v])=>gamePassable(grid,a+vz*u+vx*v,b-vx*u+vz*v,world.blocks));
-   if(safe)return {x:a,z:b,y:y+step,arc:clamp(crossing.high+.35,.69,1.48),duration:crossing.stepped?.59:.48,climb:crossing.stepped||step>.36};
+   if(safe&&(!fenceOnly||[-.27,.27].every(u=>!world.blocks(a+vz*u,b-vx*u))))return {x:a,z:b,y:y+step,arc:clamp(crossing.high+.35,.69,1.48),duration:fenceOnly?.61:crossing.stepped?.59:.48,climb:!fenceOnly&&(crossing.stepped||step>.36),kind:fenceOnly?'fence':undefined};
   }
  }
  return null;

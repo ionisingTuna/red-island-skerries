@@ -43,12 +43,13 @@ export function sky(scene,lighting,quality=true){
 }
 export function sea(scene,grid,bounds,lighting,quality=true){
  const w=bounds.width,h=bounds.height;
- const data=new Uint8Array(w*h*4);
+ // Shore distance is a single normalized byte; no unused colour channels.
+ const data=new Uint8Array(w*h);
  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
-  const a=4*(j*w+i), x=bounds.x0+i*bounds.step,z=bounds.z0+j*bounds.step,d=grid.sample(x,z,1);
-  data[a]=Math.min(255,Math.max(0,Math.round(128+d*4)));data[a+3]=255;
+  const a=j*w+i, x=bounds.x0+i*bounds.step,z=bounds.z0+j*bounds.step,d=grid.sample(x,z,1);
+  data[a]=Math.min(255,Math.max(0,Math.round(128+d*4)));
  }
- const coast=new T.DataTexture(data,w,h,T.RGBAFormat);coast.minFilter=coast.magFilter=T.LinearFilter;coast.needsUpdate=true;
+ const coast=new T.DataTexture(data,w,h,T.RedFormat);coast.minFilter=coast.magFilter=T.LinearFilter;coast.needsUpdate=true;
  const waterNormal=`
  vec2 a=vec2(.39,.77),b=vec2(-1.1,.51),c0=vec2(.72,1.43),s0=vec2(2.9,2.1);
  vec2 grad=a*(.17*cos(dot(p,a)+uTime*1.7))+b*(.075*cos(dot(p,b)+uTime*1.45));
