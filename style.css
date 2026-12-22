@@ -69,3 +69,18 @@
  .red-walk:not(.using-touch) #compass{top:calc(195px + env(safe-area-inset-top))}
  .red-walk:not(.using-touch) #target{top:calc(230px + env(safe-area-inset-top))}
 }
+.one-thumb #viewPad{display:none}
+.one-thumb #touchActions{bottom:calc(48px + env(safe-area-inset-bottom))}
+.one-thumb #notice{bottom:calc(146px + env(safe-area-inset-bottom))}
+@media(max-height:475px) and (orientation:landscape){.one-thumb #touchActions{bottom:calc(33px + env(safe-area-inset-bottom))}.one-thumb #notice{bottom:calc(49px + env(safe-area-inset-bottom))}}
+#touchOptions{margin:14px 0 19px;padding:11px 12px 12px;min-width:0;border:1px solid var(--line);border-radius:10px;background:#203832}
+#touchOptions legend{padding:0 5px;font-size:13px;font-weight:750;color:#f5dcaf}
+#touchOptions .touch-choice{display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-size:13px;line-height:1.35}
+#touchOptions .touch-choice input{margin:2px 0 0;inline-size:18px;block-size:18px;flex:none;accent-color:#ddbf87}
+#touchOptions small{display:block;margin-top:4px;color:#c5d5cb;font-size:11px}
+#touchOptions .touch-sliders{display:grid;gap:6px 14px;margin-top:9px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+#touchOptions .touch-sliders label>span{display:flex;justify-content:space-between;gap:6px;font-size:11px;font-weight:620}
+#touchOptions output{font-variant-numeric:tabular-nums;color:#f5dcaf}
+#touchOptions input[type=range]{display:block;width:100%;height:26px;margin:2px 0 0;accent-color:#ddbf87}
+#touchDeadHelp{margin:4px 0 8px;font-size:11px}
+#resetTouch{padding:6px 10px;min-height:38px;font-size:11px;font-weight:700}

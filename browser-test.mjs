@@ -22,7 +22,7 @@ const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-i
  const scenery=p=>p.evaluate(()=>window.__grassState());
  function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
  const grassFixture=async p=>{await p.evaluate(()=>{const candidates=[[72,-131,Math.PI/2],[97,-128,Math.PI/2],[101,-144,Math.PI/2],[97,-103,Math.PI/2]];for(const f of candidates)try{window.__setWalkFixture(...f);return;}catch{}throw new Error('No scenery fixture is on playable ground');});await frame(p);};
-const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus',skateOnly=process.env.TEST_GROUP==='skate';
+const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus',skateOnly=process.env.TEST_GROUP==='skate',touchOptionsOnly=process.env.TEST_GROUP==='touch-options';
 async function verifyFocusAndGait(p){
  const press=key=>p.keyboard.press(key),sound=p.locator('#soundButton'),steer=p.locator('#steerButton');
  const active=()=>p.evaluate(()=>document.activeElement?.tagName+':'+document.activeElement?.id);
@@ -88,7 +88,7 @@ try{
  if(shotDir)await mkdir(shotDir,{recursive:true});
  const exe=process.env.CHROME_PATH;
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
- if(process.env.TEST_GROUP!=='mobile'){
+ if(process.env.TEST_GROUP!=='mobile'&&!touchOptionsOnly){
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);await visibleFps(p);
  if(skateOnly){await verifySkateSurfaces(p);}
  else if(focusOnly){await verifyFocusAndGait(p);}
@@ -192,7 +192,34 @@ try{
   const center=await point(id);const hit=await m.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('button')?.id,center);assert.equal(hit,id,'button is not covered: '+id);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[...ps,{...center,id:3}]});
  }
- if(harbourOnly){await crossPier(m,{move:()=>twoSticks(0,0),stop:end},{suffix:"phone"});label('simulated phone joystick walks the Harbour Road approach and onto the pier');}
+ if(touchOptionsOnly){
+  const settings=async()=>{await m.locator('#helpButton').tap();await m.waitForFunction(()=>document.getElementById('helpDialog').open);};
+  const done=async()=>{await m.locator('#closeHelp').tap();await m.waitForFunction(()=>!document.getElementById('helpDialog').open);};
+  const touch=(id,x,y,type='touchStart')=>point(id,x,y).then(p=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:[{...p,id:1}]}));
+  await m.evaluate(()=>window.__setWalkFixture(65,-140,0,.28));await frame(m);
+  await touch('movePad',.70,.5);const normal=await frame(m,3);assert.ok(normal.stickMove[0]>.45&&normal.stickMove[0]<.65);await end();
+  await settings();assert.ok(await m.locator('#touchOptions').isVisible());await take(m,'phone-controls');
+  await m.locator('#touchMove').press('Home');await m.locator('#touchLook').press('End');await m.locator('#touchDead').press('End');assert.equal(await m.locator('#touchMoveValue').textContent(),'50%');await done();
+  await touch('movePad',.58,.5);const dead=await frame(m,3);assert.deepEqual(dead.stickMove,[0,0]);await end();
+  await touch('movePad',.70,.5);const quiet=await frame(m,3);assert.ok(quiet.stickMove[0]<normal.stickMove[0]*.50&&quiet.stickMove[0]>.12);await end();
+  await touch('viewPad',.70,.5);const responsive=await frame(m,3);assert.ok(responsive.stickLook[0]>.55);await end();
+  await m.reload();await settle(m);await frame(m);assert.deepEqual((await state(m)).touchOptions,{move:50,look:150,dead:35,oneThumb:false});
+  label('move and look sensitivity and dead zone apply to real sticks and survive reload');
+  await settings();await m.locator('#resetTouch').tap();assert.equal(await m.locator('#touchMoveValue').textContent(),'100%');
+  await m.locator('#oneThumb').tap();assert.equal(await m.locator('#oneThumb').isChecked(),true);await done();
+  await m.evaluate(()=>window.__setWalkFixture(65,-140,0,.28));const begin=await frame(m);
+  assert.ok(begin.oneThumb&&!await m.locator('#viewPad').isVisible());
+  await touch('movePad',.8,.30);await m.waitForFunction(a=>window.__walk.yaw>a.yaw+.45&&window.__walk.displayYaw>a.yaw+.34&&Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>.8,begin);
+  await take(m,'one-thumb-ground');await end();await m.waitForFunction(()=>window.__walk.speed<.14);
+  const beforeFly=await state(m);await m.locator('#flyButton').tap();await m.waitForFunction(()=>window.__walk.flying&&!window.__walk.oneThumb);assert.ok(await m.locator('#viewPad').isVisible());
+  await m.locator('#flyButton').tap();await m.waitForFunction(()=>!window.__walk.flying&&window.__walk.oneThumb);assert.ok(!await m.locator('#viewPad').isVisible());assert.ok(Math.abs((await state(m)).x-beforeFly.x)<.04);
+  await m.evaluate(()=>window.__setWalkFixture(65,-140,0,.28));await m.locator('#skateButton').tap();
+  await touch('movePad',.5,.17);await m.waitForFunction(()=>window.__walk.skating&&window.__walk.boardSpeed>1.6);
+  await touch('movePad',.5,.83,'touchMove');await m.waitForFunction(()=>window.__walk.boardBrake>.34);await m.waitForFunction(()=>window.__walk.boardSpeed<.07);await end();
+  await m.setViewportSize({width:760,height:390});await frame(m,2);await take(m,'one-thumb-landscape');assert.ok(await m.locator('#movePad').isVisible()&&!await m.locator('#viewPad').isVisible());
+  await settings();await m.locator('#resetTouch').tap();await done();assert.ok(await m.locator('#viewPad').isVisible());assert.equal((await state(m)).oneThumb,false);
+  label('one-thumb guides camera while walking, brakes a skateboard, keeps two flight sticks and resets in landscape');
+ }else if(harbourOnly){await crossPier(m,{move:()=>twoSticks(0,0),stop:end},{suffix:"phone"});label('simulated phone joystick walks the Harbour Road approach and onto the pier');}
  else {
  const from=await state(m);assert.equal(from.audio.enabled,false);
  await twoSticks(1,0);await m.waitForFunction(a=>window.__walk.yaw>a.yaw+.17&&Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>.20,from);await end();
