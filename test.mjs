@@ -328,3 +328,12 @@ test('north roadside house waypoint stops on Old Coach Road outside the mapped c
  assert.equal(manowarSurface(4,-101),'gravel'); assert.ok(!manowarBlocked(13.8,-102));
  assert.ok(manowarBlocked(17,-101)); assert.ok(Math.hypot(x,z)>99&&Math.hypot(x,z)<103);
 });
+
+// The pub waypoint must be reachable from the public lane, not inside the building.
+test('Man O’War waypoint is on passable roadside ground',async()=>{
+ const {manowarMarker,manowarOffset,toManowar,manowarBlocked,manowarSurface}=await import('./manowar-layout.js');
+ const [x,z]=toManowar(manowarMarker.x,manowarMarker.z);
+ assert.equal(manowarBlocked(x,z),false);
+ assert.equal(manowarSurface(x,z),'asphalt');
+ assert.ok(Math.hypot(x-6.4,z+7)<8,'roadside target stays near pub frontage');
+});

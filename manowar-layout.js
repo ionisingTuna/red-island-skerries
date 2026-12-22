@@ -8,7 +8,7 @@ export const toManowar=(x,z)=>[x-ox,z-oz];
 export const manowarMap={x0:ox-104,x1:ox+163,z0:oz-159,z1:oz+133};
 export const inManowar=(x,z,pad=0)=>x>=x0+ox+pad&&x<=x1+ox-pad&&z>=z0+oz+pad&&z<=z1+oz-pad;
 export const manowarStart={x:ox+30.7,z:oz-2.65,yaw:-1.34};
-export const manowarMarker={id:'manowar',name:"Man O'War pub",note:'Old Coach Road, Courtlough',x:ox+6.4,z:oz-7};
+export const manowarMarker={id:'manowar',name:"Man O'War pub",note:'Public roadside in front of the pub, Old Coach Road',x:ox+13,z:oz-7};
 export const manowarJunction={id:'coach-junction',name:'Old Coach Road junction',note:'The lane east of the pub',x:ox+18.8,z:oz-2.1};
 // First standalone north house. Keep the target on the public road rather than at a door.
 export const northHouseId=1225663222;
