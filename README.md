@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.4.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.5.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -16,9 +16,10 @@ Version 0.4.0. A third-person browser walk around the headland in Skerries, Co. 
 
 Keyboard shortcuts follow the physical positions of the QWERTY keys in the table, so Dvorak works without setup. Arrow keys are available on any layout. Where a browser exposes key labels, the Controls panel uses them.
 
-The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Tap the music note to hear generated waves, wind and surface-sensitive footsteps. Audio is off at launch.
+The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
 ## What's new
+- Grass tufts stay in place and taper away gradually with distance. Player contact shadows follow the terrain. Fence rails connect across slopes, and the playground includes updated equipment and open mapped entrances.
 
 - Desktop keyboard steering is optional. It lets you walk, sprint, skate and fly without a mouse. The default mouse and phone controls are unchanged.
 

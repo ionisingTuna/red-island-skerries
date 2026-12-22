@@ -15,14 +15,20 @@ async function frame(p,steps=2){const a=await state(p);await p.waitForFunction(n
 const settle=p=>p.waitForFunction(()=>window.__walk?.draws>0,undefined,{timeout:45000});
 const open=async(p,url)=>{p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});await p.goto(url+query);await settle(p);};
 const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-island-${name}.png`,timeout:55000});};
+ const scenery=p=>p.evaluate(()=>window.__grassState());
+ function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
+ const grassFixture=async p=>{await p.evaluate(()=>{const candidates=[[72,-131,Math.PI/2],[97,-128,Math.PI/2],[101,-144,Math.PI/2],[97,-103,Math.PI/2]];for(const f of candidates)try{window.__setWalkFixture(...f);return;}catch{}throw new Error('No scenery fixture is on playable ground');});await frame(p);};
 try{
  for(let i=0;i<44;i++){try{if((await fetch(addr)).ok)break;}catch{}await new Promise(r=>setTimeout(r,140));}
  if(shotDir)await mkdir(shotDir,{recursive:true});
  const exe=process.env.CHROME_PATH;
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
+ if(process.env.TEST_GROUP!=='mobile'){
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);
  assert.equal((await state(p)).x,45);assert.equal((await state(p)).model,'rigged');assert.ok((await state(p)).routes>=3);await take(p,'tower');label('desktop production build and character spawn');
- await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.x<43.75&&window.__walk.speed>2.8,undefined,{timeout:43000});await p.keyboard.up('w');const moved=await frame(p);assert.ok(moved.z>-125);label('real W key walks the 3D character');
+ assert.equal((await state(p)).audio.enabled,false);
+ await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.audio.enabled&&window.__walk.audio.status==='running');
+ await p.waitForFunction(()=>window.__walk.x<43.75&&window.__walk.speed>2.8,undefined,{timeout:43000});await p.keyboard.up('w');const moved=await frame(p);assert.ok(moved.z>-125);label('real W key walks the 3D character');
  await p.keyboard.down('Shift');await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.speed>7.75,undefined,{timeout:43000});await p.keyboard.up('w');await p.keyboard.up('Shift');label('Shift increases walk speed');
  const before=await state(p);await p.mouse.move(420,310);await p.mouse.down();await p.mouse.move(260,345);await p.mouse.up();const turned=await frame(p);
  assert.ok(Math.abs(turned.yaw-before.yaw)>.35&&turned.pitch>before.pitch+.04);await p.mouse.wheel(0,-124);await frame(p);assert.ok((await state(p)).zoom<before.zoom);label('mouse drag changes yaw and pitch, wheel changes distance');
@@ -38,6 +44,16 @@ try{
  await p.getByRole('button',{name:'Land at walking position'}).click();const landed=await frame(p);assert.ok(!landed.flying&&landed.x===foot.x&&landed.z===foot.z);label('Fly crosses the coast quickly; Land restores the saved walking spot');
  await p.evaluate(()=>window.__setWalkFixture(-254,-174,Math.PI,.45));await frame(p,3);await take(p,'harbour');assert.ok((await state(p)).y>1);
  await p.evaluate(()=>window.__setWalkFixture(212,-211,1.28,.52));await frame(p,3);assert.ok((await state(p)).fishCount>0);await take(p,'fish');label('mapped harbour deck supports walking and near-shore fish render');
+ await grassFixture(p);const g0=await scenery(p),gStart=await state(p);
+ await p.keyboard.down('Shift');await p.keyboard.down('w');await p.waitForFunction(x=>Math.floor(window.__walk.x/7)!==x,Math.floor(gStart.x/7),{timeout:35000});await p.keyboard.up('w');await p.keyboard.up('Shift');await frame(p,1);
+ const g1=await scenery(p);matchTufts(g0,g1);await take(p,'grass-desktop');label('desktop sprint crosses a grass tile seam without changing retained tuft transforms or their colours');
+ const f=await p.evaluate(()=>[window.__sceneProbe(36.76,-179.54),window.__sceneProbe(32.10,-216.90),window.__sceneProbe(48.07,-203.91)]);
+ assert.ok(f[0].blocked&&f[0].vaultable===0&&!f[1].blocked&&!f[2].blocked);
+ await p.evaluate(()=>window.__setWalkFixture(32.5,-219.7,-3.01,.21));await frame(p,3);await take(p,'fence-entrance');
+ await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.z>-215);await p.keyboard.up('w');
+ await p.evaluate(()=>window.__setWalkFixture(35.4,-208.8,3.01,.30));await frame(p,3);await take(p,'playground');
+ await p.evaluate(()=>window.__setWalkFixture(44.8,-125,-1.96,.43));await frame(p,3);await take(p,'grounded-shadow');
+ label('playground fence joints block movement; mapped path connections remain open; playground and contact shadow captured');
  const keySession=await p.context().newCDPSession(p);
  const key=(type,code,key)=>keySession.send('Input.dispatchKeyEvent',{type,code,key});
  await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));await frame(p);
@@ -84,7 +100,8 @@ try{
  const dvDown=async s=>keySession.send('Input.dispatchKeyEvent',{type:'keyDown',code:dvKeys[s][0],key:dvKeys[s][1],modifiers:s==='Shift'?8:0});
  const dvUp=s=>keySession.send('Input.dispatchKeyEvent',{type:'keyUp',code:dvKeys[s][0],key:dvKeys[s][1]});
  await sequence(dvDown,dvUp,async s=>{await dvDown(s);await dvUp(s);},'Dvorak');
- await p.close();
+ await p.close();}
+ if(process.env.TEST_GROUP!=='desktop'){
  const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);
  assert.ok(!await m.locator('#steerButton').isVisible());
  const cdp=await m.context().newCDPSession(m);
@@ -106,12 +123,14 @@ try{
   const center=await point(id);const hit=await m.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('button')?.id,center);assert.equal(hit,id,'button is not covered: '+id);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[...ps,{...center,id:3}]});
  }
- const from=await state(m);
+ const from=await state(m);assert.equal(from.audio.enabled,false);
  await twoSticks(1,0);await m.waitForFunction(a=>window.__walk.yaw>a.yaw+.17&&Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>.20,from);await end();
  const hold=await state(m);await twoSticks(-1,0,false);await m.waitForFunction(a=>window.__walk.yaw<a-.15,hold.yaw);await end();
  const lookFrom=await state(m);await twoSticks(0,-1,false);await m.waitForFunction(a=>window.__walk.pitch<a-.12,lookFrom.pitch);await end();
  label('portrait multitouch turns right while walking; left and up look as expected');
  await m.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));
+ await m.waitForFunction(()=>window.__walk.audio.enabled&&window.__walk.audio.status==='running');
+ await add('soundButton');await live();await end();await m.waitForFunction(()=>!window.__walk.audio.enabled);
  await add('soundButton');await live();await end();await m.waitForFunction(()=>window.__walk.audio.enabled&&window.__walk.audio.status==='running');
  await add('runButton');await m.waitForFunction(()=>window.__walk.speed>7.55&&window.__walk.audio.steps>0);await live();await end();
  await m.waitForFunction(()=>window.__walk.speed<.04);const stopped=await state(m),again=await frame(m,3);assert.ok(Math.hypot(again.x-stopped.x,again.z-stopped.z)<.025);label('concurrent touch Audio and Sprint work; faster sprint emits steps and releasing stops');
@@ -134,9 +153,12 @@ try{
   await add(id);await m.waitForFunction(()=>window.__walk.modal&&window.__walk.joysticks.every(v=>!v));const paused=await state(m);const later=await frame(m,3);assert.equal(later.x,paused.x);assert.equal(later.z,paused.z);await end();await m.locator('#'+close).tap();await m.waitForFunction(()=>!window.__walk.modal);await twoSticks(0,0);await m.waitForFunction(()=>window.__walk.joysticks[0]);await end();
  }
  label('Map, Controls and Terrain & credits intentionally pause both sticks, close, and accept a new stick touch');
+ await grassFixture(m);const mobileGrass=await scenery(m),mobileStart=await state(m);await add('runButton',{look:false});
+ await m.waitForFunction(x=>Math.floor(window.__walk.x/7)!==x,Math.floor(mobileStart.x/7),{timeout:35000});await end();matchTufts(mobileGrass,await scenery(m));await take(m,'grass-phone');
+ await m.evaluate(()=>window.__setWalkFixture(35.4,-208.8,3.01,.30));await frame(m,3);await take(m,'playground-phone');
  await take(m,'phone');await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
  const boxes=await m.evaluate(()=>Object.fromEntries(['mapButton','flyButton','movePad','viewPad','runButton','skateButton','vaultButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
- await m.close();
+ await m.close();}
  if(process.env.OFFLINE_HTML){
   const c=await browser.newContext({offline:true,viewport:{width:700,height:460},deviceScaleFactor:1});const f=await c.newPage();const remote=[];f.on('request',r=>{if(/^https?:/i.test(r.url()))remote.push(r.url());});
   await open(f,pathToFileURL(process.env.OFFLINE_HTML).href);await f.keyboard.down('w');await f.waitForFunction(()=>window.__walk.x<44.5,undefined,{timeout:43000});await f.keyboard.up('w');assert.deepEqual(remote,[]);await c.close();label('standalone HTML runs from disk offline, with keyboard play and zero HTTP requests');

@@ -1,6 +1,6 @@
-// All sounds are synthesised locally. Audio only starts after an explicit tap.
+// All sounds are synthesised locally. Audio starts with the first play gesture.
 export function coastAudio(button, notice, isActive) {
-  let context, master, ambience, bus, grit, swell, windGain, enabled=false, steps=0;
+  let context, master, ambience, bus, grit, swell, windGain, enabled=false, preferred=true, requested=false, steps=0;
   function boot() {
     const Audio=window.AudioContext||window.webkitAudioContext;
     if(!Audio)throw new Error('Web Audio is unavailable');
@@ -23,15 +23,24 @@ export function coastAudio(button, notice, isActive) {
     windGain=layer(makeNoise(3,true),830,'bandpass',.28);
   }
   function state(){button.setAttribute('aria-pressed',String(enabled));button.title=enabled?'Mute audio':'Enable audio';button.setAttribute('aria-label',button.title);button.querySelector('[aria-hidden]').textContent=enabled?'♫':'♪';}
-  async function toggle(){
-    if(!isActive())return;
+  function show(active){enabled=Boolean(active);if(context)master.gain.setTargetAtTime(enabled?.88:0,context.currentTime,.045);state();}
+  async function start(){
+    if(!isActive()||document.hidden||!preferred)return;
+    requested=true;
     try{
-      if(!context)boot();const turnOn=!enabled;
-      if(turnOn)await context.resume();
-      enabled=turnOn&&isActive();master.gain.setTargetAtTime(enabled?.88:0,context.currentTime,.045);state();
+      if(!context)boot();
+      // Call resume before yielding, while the Play or first input gesture is active.
+      if(context.state!=='running')await context.resume();
+      if(context.state==='running'&&preferred&&isActive()&&!document.hidden)show(true);
     }catch{notice('Audio is not available in this browser');}
   }
-  function stop(){if(!enabled)return;enabled=false;master.gain.setTargetAtTime(0,context.currentTime,.045);state();}
+  function firstGesture(){if(!requested)void start();}
+  function toggle(){
+    if(!isActive())return;
+    preferred=!enabled;requested=true;
+    if(preferred)void start();else show(false);
+  }
+  function stop(){if(enabled)show(false);}
   function update(time,shore,fly){if(!enabled)return;const t=context.currentTime;
     if(context.state!=='running')return;
     const nearness=Math.max(0,Math.min(1,1-Math.max(0,shore)/44));
@@ -46,5 +55,5 @@ export function coastAudio(button, notice, isActive) {
     src.connect(filter).connect(gain).connect(bus);gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(volume,t+.014);gain.gain.exponentialRampToValueAtTime(.001,t+(hard?.17:.12));src.start(t);src.stop(t+.19);
     const thud=context.createOscillator(),low=context.createGain();thud.type='triangle';thud.frequency.setValueAtTime(hard?124:88,t);thud.frequency.exponentialRampToValueAtTime(46,t+.06);low.gain.setValueAtTime(volume*.26,t);low.gain.exponentialRampToValueAtTime(.001,t+.07);thud.connect(low).connect(bus);thud.start(t);thud.stop(t+.08);steps++;
   }
-  return {update,foot,stop,toggle,debug:()=>({enabled,steps,status:context?.state||'inactive'})};
+  return {update,foot,stop,toggle,start,firstGesture,debug:()=>({enabled,steps,status:context?.state||'inactive'})};
 }

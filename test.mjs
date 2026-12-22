@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BOUNDS, WATER, angleDifference, gamePassable, makeGrid, places, pointInPolygon, segmentDistance } from './geography.js';
+import { BOUNDS, WATER, angleDifference, fenceSpan, gamePassable, renderedGround, makeGrid, places, playgroundEdges, pointInPolygon, segmentDistance } from './geography.js';
 const geo=JSON.parse(fs.readFileSync(new URL('./osm-red-island.json',import.meta.url)));
 const bin=fs.readFileSync(new URL('./red-island-height.bin',import.meta.url));
 const grid=makeGrid(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength));
@@ -44,4 +44,26 @@ test('parkour verifies a low wall and rejects deep water or a tall collision',()
 test('Skerries Pier uses the mapped footprint and does not extend beyond the terrain edge',()=>{
  const deck=pierSurface({areas:[[299252824,[[-365,0],[-300,0],[-300,10],[-365,10],[-365,0]]]]});
  assert.equal(deck.height(-350,5),null);assert.ok(deck.height(-322,5)>1);assert.equal(deck.height(-320,20),null);
+});
+
+test('fence rails share the exact ground height at each join and preserve independent way ends',()=>{
+ const terrain=(x,z)=>4+x*.2+z*.067;
+ const a=fenceSpan([-.03,1],[3,2],terrain),b=fenceSpan([3,2],[4,-.2],terrain);
+ assert.deepEqual(a.at(-1),b[0]);assert.equal(a.length,3);assert.equal(a[0][1],terrain(-.03,1));
+ const mapped=geo.barriers.filter(f=>f[2]==='fence');assert.equal(mapped.length,3);
+ for(const [,way] of mapped){const points=way.slice(1).map((p,i)=>fenceSpan(way[i],p,grid.terrain)).filter(s=>s.length);for(let i=1;i<points.length;i++)assert.deepEqual(points[i-1].at(-1),points[i][0]);}
+ assert.ok(Math.hypot(...mapped[1][1].at(-1).map((v,i)=>v-mapped[2][1][0][i]))>12);
+});
+test('shadow receiver samples the actual indexed terrain triangle, including phone mesh spacing',()=>{
+ const heights=(x,z)=>x*x*.25+z*.5+3;
+ for(const quality of [false,true]){
+  const s=quality?2:4,{x0,z0}=BOUNDS;const x=x0+s*.25,z=z0+s*.50;
+  assert.equal(renderedGround(heights,x,z,quality),heights(x0,z0)*.25+heights(x0+s,z0)*.25+heights(x0,z0+s)*.50);
+ }
+});
+
+test('playground fence surrounds the mapped footprint without blocking the two mapped connections',()=>{
+ const edges=playgroundEdges(geo),dist=(x,z)=>Math.min(...edges.map(([a,b])=>segmentDistance(x,z,a,b)));
+ assert.equal(edges.length,13);assert.ok(dist(32.1,-216.9)>1.05);assert.ok(dist(48.07,-203.91)>1.05);
+ assert.ok(dist(36.76,-179.54)<.001);assert.ok(dist(27.61,-186.88)<.001);
 });
