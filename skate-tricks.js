@@ -1,5 +1,8 @@
 import {angleDifference,clamp,gamePassable,mix,smooth} from './geography.js';
 
+export const OLLIE_HEIGHT=1.45;
+const OLLIE_AIR_TIME=.76;
+
 // Tracks come from the same points as the visible rails and wall tops.
 export function skateTrack(kind,points,owner){
  const [x,,z]=points[0],end=points.at(-1),length=Math.hypot(end[0]-x,end[2]-z);
@@ -43,22 +46,38 @@ export function planSkateTrick(from,yaw,speed,grid,world){
   if(!best||cost<best.cost)best={track,start,ride,dir,from,take,leave,land,yaw,heading,side,cost};
  }
  if(best)return {...best,pop:.45,slide:Math.min(1.52,best.ride/Math.max(2.0,speed*.9)),out:.35,kind:best.track.kind,speed};
- let distance=0;
- const limit=Math.min(3.0,speed*.59);
- for(let d=.16;d<=limit;d+=.16){const a=x+vx*d,b=z+vz*d;if(!dry(a,b)||Math.abs(y-grid.terrain(a,b))>.31)break;distance=d;}
- const a=x+vx*distance,b=z+vz*distance;
- return {kind:'ollie',from,land:[a,grid.terrain(a,b),b],heading:yaw,yaw,pop:.61,slide:0,out:.13,speed:distance<limit*.6?0:speed};
+ const pop=OLLIE_AIR_TIME,out=.17,limit=speed*(pop+out),count=Math.ceil(limit/.16),step=count?limit/count:0;
+ // Sweep the whole forward path before takeoff, including the ground roll during landing.
+ // A clear ollie keeps its horizontal velocity. A hazard truncates travel and stops the board.
+ const heights=[y];
+ for(let i=1;i<=count;i++){
+  const a=x+vx*step*i,b=z+vz*step*i;if(!dry(a,b))break;
+  const h=grid.terrain(a,b);if(Math.abs(h-heights.at(-1))>.16||Math.abs(h-y)>1.25)break;
+  heights.push(h);
+ }
+ const d=step*(heights.length-1),path={vx,vz,d,step,heights,speed};
+ const plan={kind:'ollie',from,heading:yaw,yaw,pop,slide:0,out,path,speed:heights.length===count+1?speed:0};
+ return {...plan,land:olliePoint(plan,pop)};
+}
+function olliePoint(p,time){
+ const {vx,vz,d,step,heights,speed}=p.path,travel=Math.min(d,Math.max(0,time)*speed),idx=step?travel/step:0;
+ const k=Math.min(heights.length-1,Math.floor(idx)),y=mix(heights[k],heights[k+1]??heights[k],idx-k);
+ return [p.from[0]+vx*travel,y,p.from[2]+vz*travel];
 }
 export function skateTrickPose(p,t){
- if(t<p.pop){
-  const k=clamp(t/p.pop,0,1),q=p.take?smooth(.25,1,k):smooth(0,1,k),end=p.take||p.land;
-  const height=p.take?.[1]??p.land[1],arc=Math.sin(Math.PI*k)*(p.take ? .46 : .49);
-  return {phase:k,mode:'ollie',x:mix(p.from[0],end[0],q),y:mix(p.from[1],height,p.take?smooth(0,.62,k):q)+arc,z:mix(p.from[2],end[2],q),yaw:p.yaw+angleDifference(p.yaw,p.heading)*q,pitch:-.22*Math.sin(Math.PI*2*k),deckTurn:p.track?p.side*.82*smooth(.42,1,k):0};
+ if(!p.track){
+  const [x,y,z]=olliePoint(p,Math.min(t,p.pop+p.out)),air=t<p.pop,k=air?clamp(t/p.pop,0,1):clamp((t-p.pop)/p.out,0,1);
+  return {phase:k,mode:air?'ollie':'skate-land',x,y:y+(air?Math.sin(Math.PI*k)*OLLIE_HEIGHT:0),z,yaw:p.yaw,pitch:air?-.22*Math.sin(Math.PI*2*k):.12*Math.sin(Math.PI*k),deckTurn:0};
  }
- if(p.track&&t<p.pop+p.slide){
+ if(t<p.pop){
+  const k=clamp(t/p.pop,0,1),q=smooth(.25,1,k),end=p.take;
+  const height=p.take[1],arc=Math.sin(Math.PI*k)*.46;
+  return {phase:k,mode:'ollie',x:mix(p.from[0],end[0],q),y:mix(p.from[1],height,smooth(0,.62,k))+arc,z:mix(p.from[2],end[2],q),yaw:p.yaw+angleDifference(p.yaw,p.heading)*q,pitch:-.22*Math.sin(Math.PI*2*k),deckTurn:p.side*.82*smooth(.42,1,k)};
+ }
+ if(t<p.pop+p.slide){
   const k=clamp((t-p.pop)/p.slide,0,1),[x,y,z]=point(p.track,p.start+p.dir*p.ride*k);
   return {phase:k,mode:'grind',x,y,z,yaw:p.heading,pitch:0,deckTurn:p.side*.82};
  }
- const k=clamp((t-p.pop-p.slide)/p.out,0,1),a=p.leave||p.land,b=p.land,q=smooth(0,1,k);
- return {phase:k,mode:'skate-land',x:mix(a[0],b[0],q),y:mix(a[1],b[1],p.track?smooth(.34,1,k):q)+Math.sin(Math.PI*k)*(p.track ? .19 : 0),z:mix(a[2],b[2],q),yaw:p.heading,pitch:.12*Math.sin(Math.PI*k),deckTurn:p.track?p.side*.82*(1-q):0};
+ const k=clamp((t-p.pop-p.slide)/p.out,0,1),a=p.leave,b=p.land,q=smooth(0,1,k);
+ return {phase:k,mode:'skate-land',x:mix(a[0],b[0],q),y:mix(a[1],b[1],smooth(.34,1,k))+Math.sin(Math.PI*k)*.19,z:mix(a[2],b[2],q),yaw:p.heading,pitch:.12*Math.sin(Math.PI*k),deckTurn:p.side*.82*(1-q)};
 }
