@@ -51,9 +51,13 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  const coast=new T.DataTexture(data,w,h,T.RGBAFormat);coast.minFilter=coast.magFilter=T.LinearFilter;coast.needsUpdate=true;
  const waterNormal=`
  vec2 a=vec2(.39,.77),b=vec2(-1.1,.51),c0=vec2(.72,1.43),s0=vec2(2.9,2.1);
- vec2 grad=a*(.17*cos(dot(p,a)+uTime*1.7))+b*(.075*cos(dot(p,b)+uTime*1.45))+c0*(.075*cos(dot(p,c0)+uTime*2.05))+s0*(.024*cos(dot(p,s0)+uTime*2.8));
+ vec2 grad=a*(.17*cos(dot(p,a)+uTime*1.7))+b*(.075*cos(dot(p,b)+uTime*1.45));
+ // Wavelengths smaller than the pixel footprint wash into the surface at distance.
+ float detail=1.-smoothstep(.22,1.55,length(vec2(length(dFdx(p)),length(dFdy(p)))));
+ if(uLite<.5&&detail>.015)grad+=detail*(c0*(.075*cos(dot(p,c0)+uTime*2.05))+s0*(.024*cos(dot(p,s0)+uTime*2.8)));
+ grad*=mix(.26,1.,detail);
  vec3 n=normalize(vec3(-${quality?'.19':'.16'}*grad.x,.58,-${quality?'.19':'.16'}*grad.y));`;
- const material=new T.ShaderMaterial({uniforms:{...lighting,uCoast:{value:coast},uTime:{value:0},uBounds:{value:new T.Vector4(bounds.x0,bounds.z0,bounds.x1-bounds.x0,bounds.z1-bounds.z0)}},vertexShader:`varying vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,fragmentShader:`varying vec3 vWorld;uniform sampler2D uCoast;uniform vec3 uSun;uniform vec4 uBounds;uniform float uTime,uFog;${common}
+ const material=new T.ShaderMaterial({uniforms:{...lighting,uCoast:{value:coast},uLite:{value:0},uTime:{value:0},uBounds:{value:new T.Vector4(bounds.x0,bounds.z0,bounds.x1-bounds.x0,bounds.z1-bounds.z0)}},vertexShader:`varying vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,fragmentShader:`varying vec3 vWorld;uniform sampler2D uCoast;uniform vec3 uSun;uniform vec4 uBounds;uniform float uTime,uFog,uLite;${common}
 
  void main(){vec2 p=vWorld.xz;vec2 uv=(p-uBounds.xy)/uBounds.zw;float d=-36.;if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.))))d=(texture2D(uCoast,uv).r*255.-128.)*.25;
  ${waterNormal}vec3 eye=normalize(cameraPosition-vWorld);float fres=pow(1.-max(dot(n,eye),0.),4.);

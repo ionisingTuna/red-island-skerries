@@ -348,7 +348,8 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   blade.push(bx-dx,0,bz-dz,bx+dx,0,bz+dz,bx+dx*.58+tx*.38,h*.62,bz+dz*.58+tz*.38,bx-dx,0,bz-dz,bx+dx*.58+tx*.38,h*.62,bz+dz*.58+tz*.38,bx-dx*.58+tx*.38,h*.62,bz-dz*.58+tz*.38,bx-dx*.58+tx*.38,h*.62,bz-dz*.58+tz*.38,bx+dx*.58+tx*.38,h*.62,bz+dz*.58+tz*.38,bx+tx,h,bz+tz);
  }
  const bladeGeo=new T.BufferGeometry();bladeGeo.setAttribute('position',new T.Float32BufferAttribute(blade,3));bladeGeo.computeVertexNormals();
- const range=quality?3:2, nPer=quality?240:110, tile=7, max=(range*2+1)**2*nPer;
+ const fullRange=quality?3:2,nPer=quality?240:110,tile=7,max=(fullRange*2+1)**2*nPer;
+ let range=fullRange,lite=false;
  const grassMat=standard(0x9eb38d,null,{side:T.DoubleSide,vertexColors:false});
  const grassTime={value:0},grassCentre={value:new T.Vector2()},grassFade={value:quality?new T.Vector2(11.5,20.7):new T.Vector2(8.5,13.7)};
  grassMat.onBeforeCompile=s=>{
@@ -385,6 +386,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   for(let a=ix-range;a<=ix+range;a++)for(let b=iz-range;b<=iz+range;b++){
    const key=a+','+b;visible.add(key);if(!cells.has(key))cells.set(key,tileTufts(a,b));
    for(const [xx,y,zz,yaw,sx,v,sz,hue,sat,light] of cells.get(key)){
+    if(lite&&hue>.21)continue;
     o.position.set(xx,y,zz);o.rotation.set(0,yaw,0);o.scale.set(sx,v,sz);o.updateMatrix();blades.setMatrixAt(k,o.matrix);
     color.setHSL(hue,sat,light);blades.setColorAt(k++,color);
    }
@@ -417,7 +419,10 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   if(ls<649&&r()<.93){ls++;leaf(shrubs,x+s*.58,y+s*.19,z-s*.35,s*.61,s*.69,s*.76);}
  }
  trees.finish();shrubs.finish();
- return {update,inspectGrass};
+ return {update,inspectGrass,grassCount:()=>blades.count,setLite(active){
+  if(lite===active)return;lite=active;range=active?2:fullRange;prevX=Infinity;prevZ=Infinity;
+  grassFade.value.set(active?6.7:quality?11.5:8.5,active?11.7:quality?20.7:13.7);
+ }};
 }
 function smallDetails(group,grid,data,c){
  const {addBox,metal,wood}=c;

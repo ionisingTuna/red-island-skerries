@@ -182,3 +182,21 @@ test('solar clock is metre-frame aligned and preset hedges retain daylight, rain
  assert.ok(lightPreset('rain').wetness>.5&&lightPreset('rain').fog>lightPreset('noon').fog);
  assert.equal(lightPreset('constructor'),lightPreset('noon'));
 });
+
+test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>{
+ const {qualityId,baseRatio,adaptiveResolution}=await import('./graphics.js');
+ assert.equal(qualityId('constructor'),'auto');
+ assert.equal(baseRatio('auto',true,3),1.15);
+ assert.equal(baseRatio('fast',true,3),.64);
+ assert.equal(baseRatio('fast',false,2),.70);
+ assert.equal(baseRatio('auto',false,1,true),.70);
+ assert.ok(baseRatio('high',true,3)>baseRatio('auto',true,3));
+ const a=adaptiveResolution();a.reset(0);
+ assert.equal(a.sample(850),false);for(let i=0;i<100;i++)assert.equal(a.sample(16.6),false);
+ a.reset(0);assert.equal(a.sample(1900),false);
+ for(let i=0;i<13;i++)assert.equal(a.sample(120),false);
+ assert.equal(a.sample(160),true);
+ for(let i=0;i<7;i++)assert.equal(a.sample(170),false);
+ a.reset(0);for(let i=0;i<3;i++)assert.equal(a.sample(440),false);
+ assert.equal(a.sample(480),false);assert.equal(a.sample(200),true);
+});

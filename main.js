@@ -5,6 +5,7 @@ import { lighting, surfaces, makeWorld } from './world.js';
 import { sky, sea, environmentUniforms, horizonColour } from './atmosphere.js';
 import { lightPresets, lightPreset, solarDirection } from './light-cycle.js';
 import { drizzle } from './drizzle.js';
+import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { walkers } from './visitors.js';
@@ -17,7 +18,7 @@ import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
 
-export function mountWalk(root, {isActive=()=>true,audio:externalAudio,spawn:initialSpawn}={}) {
+export function mountWalk(root, {isActive=()=>true,audio:externalAudio,spawn:initialSpawn,quality:initialGraphics,onQualityChange=()=>{}}={}) {
 const $=(id)=>root.querySelector('#'+id);
 const host=$('world');
 const mapDialog=$('mapDialog'),help=$('helpDialog'),loading=$('loading'),status=$('loadingStatus');
@@ -90,7 +91,7 @@ function wireTargets(position){
  }
 }
 function setWaypointDistance(pos){if(!target)return;const d=Math.round(Math.hypot(pos.x-target.x,pos.z-target.z));$('targetDistance').textContent=d<8?'Here':`${d} m`;}
-let pause=()=>{},restart=()=>false;
+let pause=()=>{},restart=()=>false,changeGraphics=()=>false;
 async function loadTerrain(){
  const src=terrainAsset;
  if(src.startsWith('data:')){const raw=atob(src.slice(src.indexOf(',')+1));return Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer;}
@@ -102,6 +103,8 @@ async function start(){
  const compact=touch||host.clientWidth<750;
  root.classList.toggle('using-touch',touch);
  const low=debug&&query.has('software');
+ let rememberedQuality='auto';try{if(!debug)rememberedQuality=localStorage.getItem(QUALITY_STORAGE_KEY)??'auto';}catch{}
+ const startQuality=qualityId(initialGraphics??query.get('graphics')??rememberedQuality);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  let renderer;
  try{renderer=new T.WebGLRenderer({antialias:!compact&&!low,powerPreference:'high-performance',alpha:false});}
@@ -260,14 +263,34 @@ async function start(){
  }
  stick($('movePad'),$('stick'),move,'move');stick($('viewPad'),$('viewStick'),look,'look');
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();loading.hidden=false;status.textContent='The 3D graphics context was lost. Reload this page to restart.';renderer.setAnimationLoop(null);});
- let ratio=low?.7:Math.min(devicePixelRatio,compact?1.15:1.5),average=20,warm=0,ignore=0;
+ let graphicsMode=startQuality,ratio=baseRatio(graphicsMode,compact,devicePixelRatio,low),adapt=adaptiveResolution(),adaptiveStep=0,frameInactive=true;
  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=compact&&w<h?65:56;camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
  let sceneKind='noon',lit=lightPresets.noon;
  const up=new T.Vector3(0,1,0),lightRight=new T.Vector3(),lightUp=new T.Vector3(),shadowDue=new T.Vector3();
- const shadowToggle=$('sceneShadows'),rainToggle=$('sceneRain');shadowToggle.checked=quality;shadowToggle.disabled=!quality;
+ const shadowToggle=$('sceneShadows'),rainToggle=$('sceneRain'),graphicsStatus=$('graphicsStatus');shadowToggle.checked=quality;
+ const shadowAvailable=()=>quality&&graphicsMode!=='fast'&&adaptiveStep===0;
+ function syncGraphics(){
+  const lighter=graphicsMode==='fast'||adaptiveStep>1;
+  shadowToggle.disabled=!shadowAvailable();renderer.shadowMap.enabled=shadowAvailable()&&shadowToggle.checked&&lit.direct>.4;
+  forceShadow=true;world.plants.setLite(lighter);water.uniforms.uLite.value=lighter?1:0;
+  graphicsStatus.textContent=`${Math.round(ratio*100)}% render scale${graphicsMode==='auto'&&adaptiveStep?' (Auto reduced it)':''}. Light and weather settings stay the same.`;
+  for(const b of $('graphicsChoices').children)b.setAttribute('aria-pressed',String(b.dataset.graphics===graphicsMode));
+ }
+ function setGraphics(id){
+  graphicsMode=qualityId(id);adaptiveStep=0;ratio=baseRatio(graphicsMode,compact,devicePixelRatio,low);adapt.reset();syncGraphics();resize();
+  try{if(!debug)localStorage.setItem(QUALITY_STORAGE_KEY,graphicsMode);}catch{}
+  onQualityChange(graphicsMode);
+  return true;
+ }
+ changeGraphics=setGraphics;
+ for(const {value,label} of qualityChoices){
+  const b=document.createElement('button');b.type='button';b.textContent=label;b.dataset.graphics=value;
+  b.addEventListener('click',()=>{setGraphics(value);help.close();canvas.focus({preventScroll:true});toast('Graphics: '+label);});$('graphicsChoices').append(b);
+ }
+ syncGraphics();onQualityChange(graphicsMode);
  function shiftShadow(){
   const pixel=2*sun.shadow.camera.right/sun.shadow.mapSize.x;
   shadowDue.copy(pos);
@@ -281,7 +304,7 @@ async function start(){
   sun.intensity=lit.direct;sun.color.setHex(lit.colour);fill.intensity=lit.fill;
   fill.color.setHex(lit.night?0xa4b9df:lit.overcast>.7?0xcfdce6:0xdde5ee);
   fill.groundColor.setHex(lit.night?0x64685e:0xa59d8d);
-  renderer.toneMappingExposure=lit.exposure;renderer.shadowMap.enabled=quality&&shadowToggle.checked&&lit.direct>.4;
+  renderer.toneMappingExposure=lit.exposure;renderer.shadowMap.enabled=shadowAvailable()&&shadowToggle.checked&&lit.direct>.4;
   airState.uOvercast.value=lit.overcast;airState.uNight.value=lit.night;airState.uLowSun.value=1-T.MathUtils.smoothstep(sunDir.y,.08,.44);airState.uFog.value=lit.fog;
   wetness.value=lit.wetness;horizonColour(scene.fog.color,lit.overcast,lit.night);scene.fog.density=lit.fog;
   contactShadow.setLight(sunDir,lit.direct,lit.night);shiftShadow();forceShadow=true;
@@ -295,15 +318,20 @@ async function start(){
  setLight(query.get('scene'));
  const fpsLabel=$('fps');let fpsValue=-1;
  function update(ms){
-  const frame=(ms-old)/1000,dt=clamp(frame,0,.105);old=ms;if(!isActive()||document.hidden){fpsStart=0;fpsFrames=0;return;}clock+=dt;frames++;
+  const frame=(ms-old)/1000,dt=clamp(frame,0,.105);old=ms;
+  if(!isActive()||document.hidden){fpsStart=0;fpsFrames=0;frameInactive=true;return;}clock+=dt;frames++;
   if(!fpsStart){fpsStart=ms;fpsFrames=0;fpsLabel.textContent='… FPS';fpsValue=-1;}
   else if(++fpsFrames&&ms-fpsStart>=500){
    const next=Math.round(fpsFrames*1000/(ms-fpsStart));if(next!==fpsValue){fpsLabel.textContent=next+' FPS';fpsValue=next;}
    fpsStart=ms;fpsFrames=0;
   }
-  if(compact&&!low&&ratio>.70&&frame<.40&&ms>ignore){average=average*.96+frame*40;if(++warm>65&&average>28){ratio=Math.max(.70,ratio*.85);resize();ignore=ms+2100;warm=0;average=20;}}
-  let dx=0,dz=0,intentX=0,intentZ=0;const stopped=blocked();
-  if(!blocked()){
+  const stopped=blocked();
+  if(stopped){frameInactive=true;}else if(frameInactive){adapt.reset();frameInactive=false;}
+  else if(graphicsMode==='auto'&&!low&&ratio>.55&&adapt.sample(frame*1000)){
+   adaptiveStep++;ratio=Math.max(.55,ratio*.81);syncGraphics();resize();
+  }
+  let dx=0,dz=0,intentX=0,intentZ=0;
+  if(!stopped){
    const steer=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
    if(keyboardSteering){if(!skating)yaw+=steer*1.9*dt;}
    else if(!oneThumb())yaw+=(((keys.has('e')?1:0)-(keys.has('q')?1:0))*1.6+look.x*2.25)*dt;
@@ -388,14 +416,14 @@ async function start(){
   cameraDistance=Math.min(distance,T.MathUtils.damp(cameraDistance,distance,9,dt));
   ideal.set(aim.x-sy*cp*cameraDistance,aim.y+sp*cameraDistance,aim.z+cy*cp*cameraDistance);camera.position.copy(ideal);camera.lookAt(aim);
   }
-  visitors.update(clock,camera.position);quay.update(clock);const fishCount=fishing.update(clock,camera.position);
+  visitors.update(clock,camera.position);quay.update(clock);const fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2);
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
   rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
   if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{
@@ -424,6 +452,6 @@ async function start(){
  old=performance.now();renderer.render(scene,camera);renderer.setAnimationLoop(update);loading.hidden=true;
 }
 const ready=start().catch(err=>{console.error(err);status.textContent=err.message||'Cannot start the walk in this browser.';throw err;});
-return {ready,pause:()=>pause(),restart:(preset)=>restart(preset)};
+return {ready,pause:()=>pause(),restart:(preset)=>restart(preset),setQuality:id=>changeGraphics(id)};
 }
 if(document.body.classList.contains('red-walk'))mountWalk(document.body).ready.catch(()=>{});
