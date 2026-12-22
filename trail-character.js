@@ -23,7 +23,7 @@ async function loadGLB(){
 }
 export function dustShadow(scene,sun){
  const axis=new T.Vector2(-sun.x,-sun.z).normalize();
- const geometry=new T.PlaneGeometry(3.52,3.52,8,8).rotateX(-Math.PI/2),vertices=geometry.attributes.position;
+ const geometry=new T.PlaneGeometry(3.52,3.52,6,6).rotateX(-Math.PI/2),vertices=geometry.attributes.position;
  const offsets=Array.from({length:vertices.count},(_,i)=>[vertices.getX(i),vertices.getZ(i)]);
  const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{strength:{value:.30},sunAxis:{value:axis},footAxis:{value:new T.Vector2(1,0)}},vertexShader:'varying vec2 p;void main(){p=(uv-.5)*vec2(3.52,-3.52);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
  varying vec2 p;uniform float strength;uniform vec2 sunAxis,footAxis;
@@ -92,7 +92,7 @@ export async function trailCharacter(scene){
   const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0}=extras;
   root.rotation.y+=angleDifference(root.rotation.y,face)*(1-Math.exp(-12*dt));
   let contact=false;
-  const special=mode==='skate'||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump';
+  const special=mode==='skate'||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
   weight=T.MathUtils.damp(weight,special?0:clamp(speed/.8,0,1),13,dt);
   fast=T.MathUtils.damp(fast,clamp((speed-WALK_PACE*.92)/(SPRINT_PACE-WALK_PACE),0,1),8,dt);
   frame.rotation.set(0,0,0);frame.position.set(0,0,0);
@@ -116,6 +116,11 @@ export async function trailCharacter(scene){
     pose('armL',1.84*reach+.52*pull,0,-.16*reach);pose('armR',1.84*reach+.44*pull,0,.16*reach);
     pose('foreL',-.65*pull-.18*reach);pose('foreR',-.70*pull-.16*reach);
     pose('left',-1.45*step,0,.06*pull);pose('right',-.75*pull,0,-.06*pull);pose('kneeL',1.62*step);pose('kneeR',1.10*pull);
+   }else if(mode==='fence'){
+    const window=(a,b)=>Math.sin(Math.PI*clamp((phase-a)/(b-a),0,1)),tuck=window(.06,.92),lead=window(.10,.82),trail=window(.21,.94);
+    frame.rotation.x=.41*tuck;pose('body',.12*tuck);pose('head',-.14*tuck);
+    pose('left',-1.21*lead,0,.12*lead);pose('right',-.96*trail,0,-.08*trail);pose('kneeL',1.60*lead);pose('kneeR',1.38*trail);
+    pose('armL',.72*tuck,0,-.16*tuck);pose('armR',.39*tuck,0,.20*tuck);pose('foreL',-.51*tuck);pose('foreR',-.46*tuck);
    }else if(mode==='jump'){
     const tuck=Math.sin(Math.PI*phase);frame.rotation.x=.10*tuck;
     pose('left',-.62*tuck,0,.04*tuck);pose('right',-.42*tuck,0,-.04*tuck);pose('kneeL',1.04*tuck);pose('kneeR',.86*tuck);

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { BOUNDS, WATER, places, angleDifference, clamp, gamePassable } from './geography.js';
-import { makeGrid, renderedGround, cameraClearance } from './geography.js';
+import { makeGrid, renderedGround, playgroundEdges, cameraClearance } from './geography.js';
 import { lighting, surfaces, makeWorld } from './world.js';
 import { sky, sea, environmentUniforms, horizonColour } from './atmosphere.js';
 import { lightPresets, lightPreset, solarDirection } from './light-cycle.js';
@@ -140,7 +140,7 @@ async function start(){
  let keyboardSteering=false,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,boardSteer=0,boardPush=0,boardBrake=0,boardGround='grass',vx=0,vz=0,parkour=null,lastVault=null,vaultAfter=0,nextVaultProbe=0,jumpQueued=false;
  wireTargets(pos);
  const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
- let phoneInput=touch,followAim=null,settings=touchOptions();
+ let phoneInput=touch,followAim=null,settings=touchOptions(),inspectionAltitude=null;
  try{settings=touchOptions(JSON.parse(localStorage.getItem(TOUCH_STORAGE_KEY)||'null'));}catch{/* Controls still work when storage is unavailable. */}
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
  const halt=()=>{jumpQueued=false;keys.clear();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=null;$('stick').style.transform='';$('viewStick').style.transform='';};
@@ -184,7 +184,7 @@ async function start(){
  tap('soundButton',()=>audio.toggle(),'pointerup');
  const zoomBy=delta=>{if(flying){flyHeight=clamp(flyHeight+delta*9,16,125);return;}zoom=clamp(zoom+delta,2.65,10.5);};
  function flyMode(state){
-  if(state===flying||state&&parkour)return;if(state&&skating)skateMode(false);flying=state;followAim=null;if(move.id!==null)move.anchor=null;refreshTouchMode();parkour=null;vx=vz=0;
+  if(state===flying||state&&parkour)return;if(state&&skating)skateMode(false);flying=state;followAim=null;inspectionAltitude=null;if(move.id!==null)move.anchor=null;refreshTouchMode();parkour=null;vx=vz=0;
   if(state){walkYaw=yaw;walkPitch=pitch;flyHeight=43;flyer.set(pos.x,pos.y+flyHeight,pos.z);pitch=.62;displayPitch=pitch;toast('Fly mode. Use the same controls to explore.');}
   else{yaw=displayYaw=walkYaw;pitch=displayPitch=walkPitch;movement=0;toast('Returned to your walking spot');}
   $('flyButton').textContent=state?'Land':'Fly';$('flyButton').setAttribute('aria-label',state?'Land at walking position':'Fly');$('flyButton').setAttribute('aria-pressed',String(state));
@@ -367,7 +367,7 @@ async function start(){
   if(stopped){vx=vz=boardSpeed=0;boardSteer=boardLean=boardPush=boardBrake=0;}
   if(flying){flyer.x=clamp(flyer.x+dx*dt,-2280,2280);flyer.z=clamp(flyer.z+dz*dt,-2280,2280);
    const floor=Math.max(WATER,inFlightGrid(flyer.x,flyer.z)?grid.terrain(flyer.x,flyer.z):WATER);
-   flyer.y=T.MathUtils.damp(flyer.y,Math.max(18,floor+flyHeight),6,dt);
+   flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(18,floor+flyHeight),6,dt);
   }else{
    prev.copy(pos);
    let vMode=skating?'skate':'walk',vPhase=boardPhase,gaitMetres=0;
@@ -375,7 +375,7 @@ async function start(){
     jumpQueued=false;
     if(!stopped&&!skating&&!parkour&&clock>=vaultAfter){
      const pace=Math.hypot(intentX,intentZ),heading=pace>.7?Math.atan2(intentX,-intentZ):Math.PI-face;
-     beginVault(pickMantle(pos.x,pos.z,heading,grid,world)??pickHop(pos.x,pos.z,heading,pace,grid,world));
+     beginVault(pickMantle(pos.x,pos.z,heading,grid,world)??pickVault(pos.x,pos.z,heading,grid,world,true)??pickHop(pos.x,pos.z,heading,pace,grid,world));
     }
    }
    if(parkour){
@@ -447,6 +447,19 @@ async function start(){
   window.__sceneProbe=(x,z)=>({blocked:world.blocks(x,z),vaultable:world.vaultable(x,z),surface:shadowSurface(x,z),boardGround:boardGroundAt(x,z)});
   window.__grassState=world.plants.inspectGrass;
   window.__vaultPlan=()=>pickVault(pos.x,pos.z,yaw,grid,world);
+  window.__setFlyFixture=(x,z,newYaw,newPitch=.62,alt=18)=>{
+   if(!flying)flyMode(true);inspectionAltitude=alt;flyHeight=16;flyer.set(x,alt,z);yaw=displayYaw=newYaw;pitch=displayPitch=newPitch;
+  };
+  window.__findFenceFixture=()=>{
+   const lines=data.barriers.filter(a=>a[2]==='fence'&&a[3]<=1.25).map(a=>a[1]);
+   for(const line of [...playgroundEdges(data),...lines])for(let i=1;i<line.length;i++){
+    const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.65)continue;
+    for(const t of [.5,.25,.75])for(const side of [-1,1]){const x=a[0]+dx*t+side*dz/l*1.34,z=a[1]+dz*t-side*dx/l*1.34,yaw=Math.atan2(-side*dz,-side*dx);
+     if(gamePassable(grid,x,z,world.blocks)){const plan=pickVault(x,z,yaw,grid,world,true);if(plan)return {fixture:[x,z,yaw],plan};}
+    }
+   }
+   return null;
+  };
   window.__findMantleFixture=()=>{
    const line=data.barriers.find(a=>a[0]===1363522590)[1];
    for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);

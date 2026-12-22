@@ -267,7 +267,7 @@ function buildings(group,grid,data,maps,quality){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(UV,2));g.computeVertexNormals();mesh(group,g,headlandWall);
  }
- for(const [id,ps,kind,hh] of [...data.barriers,...playgroundEdges(data).map(ps=>[0,ps,'fence',1.05]),...rails.map(ps=>[0,ps,'rail',1.03])]){
+ for(const [id,ps,kind,hh] of [...data.barriers,...playgroundEdges(data).map(ps=>[-1,ps,'fence',1.05]),...rails.map(ps=>[0,ps,'rail',1.03])]){
   const localStone=[1363508854,1363508855,1363508856,1363522590].includes(id);
   const isFence=kind==='fence'||kind==='rail',opening=junctions.get(id);
   const h=kind==='retaining_wall'?clamp(hh,.4,1.45):clamp(hh,.36,1.7), thickness=isFence?.07:.53;
@@ -297,7 +297,7 @@ function buildings(group,grid,data,maps,quality){
      const cap=addBox(group,l/n+.065,.081,thickness+.13,topStone,px,y+h+.06,pz);cap.rotation.y=dir;
     }
    }
-   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
+   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
  return {blockers,addBox,metal,wood,trim,glass};
@@ -383,10 +383,16 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   grassTime.value=time;grassCentre.value.set(x,z);
   const ix=Math.floor(x/tile),iz=Math.floor(z/tile);if(ix===prevX&&iz===prevZ)return;prevX=ix;prevZ=iz;
   let k=0;const visible=new Set();
+  const x0=ix*tile,x1=x0+tile,z0=iz*tile,z1=z0+tile;
+  // The shader already shrinks these to zero. Upload only tufts whose fade
+  // radius can touch at least one point in the current player's cell.
+  const reach2=grassFade.value.y**2;
   for(let a=ix-range;a<=ix+range;a++)for(let b=iz-range;b<=iz+range;b++){
    const key=a+','+b;visible.add(key);if(!cells.has(key))cells.set(key,tileTufts(a,b));
    for(const [xx,y,zz,yaw,sx,v,sz,hue,sat,light] of cells.get(key)){
     if(lite&&hue>.21)continue;
+    const dx=Math.max(x0-xx,0,xx-x1),dz=Math.max(z0-zz,0,zz-z1);
+    if(dx*dx+dz*dz>=reach2)continue;
     o.position.set(xx,y,zz);o.rotation.set(0,yaw,0);o.scale.set(sx,v,sz);o.updateMatrix();blades.setMatrixAt(k,o.matrix);
     color.setHSL(hue,sat,light);blades.setColorAt(k++,color);
    }
@@ -541,6 +547,10 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness){
   const hit=locals(x,z).filter(b=>occupied(b,x,z));
   return hit.length&&hit.every(b=>b.vault)&&hit.some(b=>Math.abs(dx*b.nx+dz*b.nz)>.59);
  };
+ const fenceContact=(x,z,dx,dz)=>{
+  const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length||!hit.every(b=>b.fence&&Math.abs(dx*b.nx+dz*b.nz)>.75))return 0;
+  return Math.max(...hit.map(b=>b.fence));
+ };
  const mantleContact=(x,z,dx,dz)=>{
   const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length)return null;
   const {id}=hit[0];if(!hit.every(b=>b.mantle&&b.id===id&&Math.abs(dx*b.nx+dz*b.nz)>.79))return null;
@@ -551,5 +561,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness){
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {blocks,plants,vaultable,vaultContact,mantleContact,hardSurface:walkway};
+ return {blocks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
 }
