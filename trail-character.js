@@ -20,9 +20,30 @@ async function loadGLB(){
  if(hikerAsset.startsWith('data:'))return loader.parseAsync(Uint8Array.from(atob(hikerAsset.slice(hikerAsset.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer,'');
  return loader.loadAsync(hikerAsset);
 }
-export function dustShadow(scene){
- const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{strength:{value:.29}},vertexShader:'varying vec2 p;void main(){p=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec2 p;uniform float strength;void main(){float r=length((p-.5)*2.);gl_FragColor=vec4(.09,.07,.05,(1.-smoothstep(.17,1.,r))*strength);}'});
- const mesh=new T.Mesh(new T.PlaneGeometry(1.06,1.16),mat);mesh.rotation.x=-Math.PI*.5;mesh.renderOrder=1;scene.add(mesh);return mesh;
+export function dustShadow(scene,sun){
+ const axis=new T.Vector2(-sun.x,-sun.z).normalize();
+ const geometry=new T.PlaneGeometry(3.52,3.52,8,8).rotateX(-Math.PI/2),vertices=geometry.attributes.position;
+ const offsets=Array.from({length:vertices.count},(_,i)=>[vertices.getX(i),vertices.getZ(i)]);
+ const material=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{strength:{value:.30},sunAxis:{value:axis},footAxis:{value:new T.Vector2(1,0)}},vertexShader:'varying vec2 p;void main(){p=(uv-.5)*vec2(3.52,-3.52);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
+ varying vec2 p;uniform float strength;uniform vec2 sunAxis,footAxis;
+ void main(){
+  float split=dot(p,footAxis),stride=dot(p,vec2(-footAxis.y,footAxis.x));
+  float feet=exp(-22.*pow(abs(split)-.114,2.)-15.*stride*stride);
+  float along=dot(p,sunAxis),across=dot(p,vec2(-sunAxis.y,sunAxis.x));
+  float castShade=(1.-smoothstep(.27,1.,length(vec2((along-.55)/.98,across/.40))));
+  gl_FragColor=vec4(.055,.055,.043,strength*(.64*feet+.43*castShade));
+ }`});
+ const mesh=new T.Mesh(geometry,material);mesh.renderOrder=1;mesh.frustumCulled=false;scene.add(mesh);
+ let lastX=Infinity,lastZ=Infinity;
+ return {update(x,z,facing,airborne,surface,visible){
+  mesh.visible=visible;if(!visible)return;
+  material.uniforms.footAxis.value.set(Math.cos(facing),-Math.sin(facing));
+  material.uniforms.strength.value=.54/(1+Math.max(0,airborne)*3.6);
+  if(Math.hypot(lastX-x,lastZ-z)<.025)return;lastX=x;lastZ=z;
+  const base=surface(x,z);mesh.position.set(x,base,z);
+  for(let i=0;i<offsets.length;i++){const [dx,dz]=offsets[i];vertices.setY(i,surface(x+dx,z+dz)-base+.022);}
+  vertices.needsUpdate=true;
+ }};
 }
 export async function trailCharacter(scene){
  let asset;

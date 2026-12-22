@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { BOUNDS, WATER, places, clamp, gamePassable } from './geography.js';
-import { makeGrid } from './geography.js';
+import { makeGrid, renderedGround } from './geography.js';
 import { lighting, surfaces, makeWorld } from './world.js';
 import { sky, sea, SUN } from './atmosphere.js';
 import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
@@ -13,13 +13,19 @@ import { shoreSites } from './coast-sites.js';
 import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 
-export function mountWalk(root, {isActive=()=>true}={}) {
+export function mountWalk(root, {isActive=()=>true,audio:externalAudio}={}) {
 const $=(id)=>root.querySelector('#'+id);
 const host=$('world');
 const mapDialog=$('mapDialog'),help=$('helpDialog'),loading=$('loading'),status=$('loadingStatus');
 const mapCanvas=$('mapCanvas'),ctx=mapCanvas.getContext('2d');
 let target=null, toastTimer=0;
 function toast(message){$('notice').textContent=message;$('notice').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notice').classList.remove('show'),1750);}
+const audio=externalAudio??coastAudio($('soundButton'),toast,isActive);
+if(!externalAudio){
+ const firstGesture=e=>{if(e.isTrusted&&isActive()&&!e.target.closest?.('#soundButton'))audio.firstGesture();};
+ addEventListener('pointerdown',firstGesture,true);addEventListener('keydown',firstGesture,true);
+}
+
 function tap(id,fn,phase='pointerdown'){
  const el=$(id);let lastTouch=-Infinity;
  el.addEventListener(phase,e=>{if(e.pointerType!=='touch'||el.disabled)return;lastTouch=performance.now();e.preventDefault();fn(e);});
@@ -97,12 +103,14 @@ async function start(){
  const [raw,maps]=await Promise.all([loadTerrain(),surfaces(!compact&&!low)]);
  const ground=makeGrid(raw),sites=shoreSites(data,ground.terrain),pier=pierSurface(data);
  const grid={...ground,terrain:(x,z)=>sites.surfaces(x,z)??pier.height(x,z)??ground.terrain(x,z),accessible:(x,z)=>sites.surfaces(x,z)!==null||pier.height(x,z)!==null};
+ const shadowSurface=(x,z)=>sites.surfaces(x,z)??pier.height(x,z)??renderedGround(ground.terrain,x,z,!compact&&!low);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
  const atmosphere=sky(scene),water=sea(scene,grid,BOUNDS),sun=lighting(scene,!compact&&!low);
  const world=makeWorld(scene,ground,data,maps,!compact&&!low,sites),character=await trailCharacter(scene);
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground);
- const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene);
- let bg=null;const audio=coastAudio($('soundButton'),toast,isActive);
+ const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,SUN);
+ for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+ let bg=null;
  let startPoint=debug?places[0]:chooseSpawn(routes);
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);
  let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25;
@@ -179,7 +187,7 @@ async function start(){
   if(k==='+'||k==='-'){e.preventDefault();zoomBy(k==='+'?-1.2:1.2);return;}
   if(k==='f'&&!e.repeat){flyMode(!flying);return;}if(k==='b'&&!e.repeat){skateMode(!skating);return;}if(k===' '&&!e.repeat){e.preventDefault();vault();return;}if(k==='r'&&!e.repeat){reset();return;}if(!valid.has(k))return;e.preventDefault();keys.add(k);
  });
- addEventListener('keyup',e=>keys.delete(gameKey(e)));addEventListener('blur',halt);document.addEventListener('visibilitychange',()=>{halt();if(document.hidden)audio.stop();});
+ addEventListener('keyup',e=>keys.delete(gameKey(e)));addEventListener('blur',halt);document.addEventListener('visibilitychange',()=>{halt();if(document.hidden)audio.stop();else if(isActive())void audio.start();});
  const invalidate=(e)=>{if(e.pointerId===pointer.id)pointer.id=null;};
  canvas.addEventListener('pointerdown',e=>{
   if(blocked()||keyboardSteering||pointer.id!==null||e.pointerType==='mouse'&&e.button!==0)return;
@@ -252,12 +260,11 @@ async function start(){
     else if(change>.0003)face=Math.atan2(pos.x-prev.x,pos.z-prev.z);
     movement=T.MathUtils.damp(movement,dt?change/dt:0,9,dt);pos.y=T.MathUtils.damp(pos.y,grid.terrain(pos.x,pos.z),18,dt);
    }
-   character.root.position.copy(pos);
+   character.root.position.copy(pos);character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
    if(character.update(dt,movement,face,{mode:vMode,lean:boardLean,phase:vPhase}))audio.foot(grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
    if(skating){deck.position.copy(pos);deck.position.y=grid.terrain(pos.x,pos.z);deck.rotation.set(0,Math.PI-boardYaw,boardLean*.09);}
   }
-  contactShadow.visible=!flying&&(!renderer.shadowMap.enabled||skating||!!parkour);contactShadow.position.set(pos.x,grid.terrain(pos.x,pos.z)+.083,pos.z);
-  contactShadow.material.uniforms.strength.value=parkour?.22:.35;
+  contactShadow.update(pos.x,pos.z,face,pos.y-grid.terrain(pos.x,pos.z),shadowSurface,!flying);
   audio.update(clock,grid.sample(flying?flyer.x:pos.x,flying?flyer.z:pos.z,1),flying);
   displayYaw=T.MathUtils.damp(displayYaw,yaw,18,dt);displayPitch=T.MathUtils.damp(displayPitch,pitch,19,dt);
   const sy=Math.sin(displayYaw),cy=Math.cos(displayYaw),sp=Math.sin(displayPitch),cp=Math.cos(displayPitch);
@@ -286,6 +293,8 @@ async function start(){
    character.root.rotation.y=face;movement=0;zoom=cameraDistance=5.25;forceShadow=true;
  };
  if(debug){
+  window.__sceneProbe=(x,z)=>({blocked:world.blocks(x,z),vaultable:world.vaultable(x,z),surface:shadowSurface(x,z)});
+  window.__grassState=world.plants.inspectGrass;
   window.__vaultPlan=()=>pickVault(pos.x,pos.z,yaw,grid,world);
   window.__findVaultFixture=()=>{
    for(const id of [1363381883,467987149,1363522586]){const line=data.barriers.find(a=>a[0]===id)[1];

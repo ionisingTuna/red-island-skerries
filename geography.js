@@ -31,6 +31,33 @@ export function lineDistance(x,z,points) {
   for(let i=1;i<points.length;i++) d=Math.min(d,segmentDistance(x,z,points[i-1],points[i]));
   return d;
 }
+// One continuous centreline per mapped way. Never bridge across independent ways.
+export function fenceSpan(a,b,terrain,spacing=2.15){
+ const len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.02)return [];
+ const n=Math.ceil(len/spacing);
+ return Array.from({length:n+1},(_,i)=>{
+  const x=i===n?b[0]:mix(a[0],b[0],i/n),z=i===n?b[1]:mix(a[1],b[1],i/n);
+  return [x,terrain(x,z),z];
+ });
+}
+// The boundary is mapped. Open passages at the two nodes shared by the mapped footway.
+export function playgroundEdges(data){
+ const ring=data.areas.find(([id])=>id===23511665)?.[1];
+ const path=data.paths.find(([id])=>id===1363506961)?.[1];
+ if(!ring||!path)return [];
+ const shared=p=>path.some(q=>Math.hypot(q[0]-p[0],q[1]-p[1])<.03);
+ return ring.slice(1).flatMap((b,i)=>{
+  const a=ring[i],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.03)return [];
+  const d0=shared(a)?Math.min(.48,1.22/l):0,d1=shared(b)?Math.min(.48,1.22/l):0;
+  const cut=t=>[mix(a[0],b[0],t),mix(a[1],b[1],t)];
+  return [[cut(d0),cut(1-d1)]];
+ });
+}
+export function renderedGround(terrain,x,z,quality){
+ const step=BOUNDS.step*(quality?1:2),ix=clamp(Math.floor((x-BOUNDS.x0)/step),0,(BOUNDS.x1-BOUNDS.x0)/step-1)*step+BOUNDS.x0,iz=clamp(Math.floor((z-BOUNDS.z0)/step),0,(BOUNDS.z1-BOUNDS.z0)/step-1)*step+BOUNDS.z0;
+ const u=clamp((x-ix)/step,0,1),v=clamp((z-iz)/step,0,1),ne=terrain(ix+step,iz),sw=terrain(ix,iz+step);
+ return u+v<=1?(1-u-v)*terrain(ix,iz)+u*ne+v*sw:(u+v-1)*terrain(ix+step,iz+step)+(1-v)*ne+(1-u)*sw;
+}
 export function makeGrid(buffer) {
   const {x0,z0,width,height,step}=BOUNDS;
   if(buffer.byteLength!==width*height*4) throw new Error('Unexpected terrain data size');
