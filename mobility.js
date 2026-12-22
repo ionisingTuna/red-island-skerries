@@ -1,4 +1,4 @@
-import {BOUNDS, WATER, clamp, gamePassable, pointInPolygon, segmentDistance} from './geography.js';
+import {BOUNDS, WATER, angleDifference, clamp, gamePassable, pointInPolygon, segmentDistance} from './geography.js';
 export const WALK_PACE=3.45, SPRINT_PACE=8.25, BOARD_TOP=10.25;
 
 // Advance the visual gait by distance that survived collision, not time or input.
@@ -6,6 +6,12 @@ export function advanceGait(phase, metres, runBlend){
  const stride=2.05+(3.15-2.05)*clamp(runBlend,0,1);
  const next=phase+metres/stride;
  return {phase:((next%1)+1)%1,contact:metres!==0&&Math.floor(next*2)!==Math.floor(phase*2)};
+}
+
+// Keep visual rotation on the shortest arc without a one-frame about-face.
+export function turnStep(current, target, dt, maxRadians=8.5){
+ const gap=angleDifference(current,target), factor=-Math.expm1(-13*dt);
+ return clamp(gap*factor,-maxRadians*dt,maxRadians*dt);
 }
 
 // Sampling real path lines gives reachable, varied starts and keeps visitors off roads.

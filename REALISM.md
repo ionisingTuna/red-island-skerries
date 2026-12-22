@@ -31,3 +31,5 @@ The playable area is still Red Island and Skerries Harbour. It is not the whole 
 - v0.15 adds distinct jump, reach, pull and landing poses to the rigged hiker. Wall release checks enforce clear landings; no new scenery or draw calls. Grab posing is procedural, not exact hand IK.
 
 - v0.16 adds fixed berth ladders and hanging tyre fenders of the kind documented at Skerries Harbour. Their exact placement is illustrative. Existing dock coping and bollards use the same spatial batches, not individual draws. Fully faded tufts no longer get submitted from distant corners of the player's grass cell. Coast distance uses the same values in a single-channel map. The ground shadow still follows the terrain with a 6×6 grid rather than 8×8. Full world streaming and disposal remain open.
+
+- v0.17 layers short pivot steps, torso/head anticipation, banking and slowing poses on the existing distance-driven walk/run rig, with no added geometry, textures or draws. The feet are posed procedurally; this is not full foot locking or inverse kinematics. Controls, collision and camera remain separate from the visual turn.
