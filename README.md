@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.7.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.8.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -19,6 +19,9 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
 ## What's new
+- Mouse clicks on game toggles return focus to the scene, so Space vaults instead of repeating the toggle. Tab to a control and use Space or Enter to activate it from the keyboard.
+- Walk/run clips share a stride phase that advances with actual movement. The walk/run blend keeps its footing better during speed changes, and keyboard backpedalling reverses the gait. This is not slope-aware foot planting.
+
 - A live FPS readout sits beside the compass. A more precise camera obstruction check and a softer outward return reduce camera jumps near railings and walls. The renderer skips off-screen land and vegetation in smaller batches and uses simpler wave and cloud shading in compact mode.
 
 - The road now slopes continuously onto the playable Skerries Pier deck. The raised approach follows the mapped road's bend and keeps the water off either side non-walkable.
@@ -50,3 +53,5 @@ npm run offline -- Red-Island-Skerries.html
 ## Repeatable turn benchmark
 
 Run `CHROME_PATH=/path/to/chromium node performance-test.mjs /absolute/older/dist /absolute/newer/dist` on two production builds. It uses the same scripted 360° touch-look input at the playground, coast and harbour; add `PERF_DESKTOP=1` to test keyboard steering. Two runs alternate build order. JSON lines report frames sampled, median and 95th-percentile frame times, median triangles and draw calls, and camera distance changes during turns. This is a local Chromium SwiftShader comparison, not a physical-device FPS test.
+
+For an average FPS check with movement, run `CHROME_PATH=/path/to/chromium node route-test.mjs /absolute/older/dist /absolute/newer/dist`. It drives three separately started four-second path legs with real touch inputs and a camera tilt (or use `ROUTE_DESKTOP=1` for mouse and keyboard). Average FPS is rendered frames divided by total elapsed seconds, not an average of the compass's rounded numbers. These are software-rendered tests at 0.7 pixel ratio, not physical-device results.

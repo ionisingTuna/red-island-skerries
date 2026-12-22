@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {angleDifference,clamp} from './geography.js';
-import {WALK_PACE,SPRINT_PACE} from './mobility.js';
+import {WALK_PACE,SPRINT_PACE,advanceGait} from './mobility.js';
 import {hiker} from './hiker.js';
 import hikerAsset from './red-hiker.glb?url';
 
@@ -75,10 +75,11 @@ export async function trailCharacter(scene){
  const geometryNames=['Hips.position'];
  // Keep mocap vertical weight shift, but prevent residual horizontal root drift.
  for(const a of [walk,run])for(const tr of a.getClip().tracks)if(geometryNames.some(n=>tr.name.endsWith(n))){const x=tr.values[0],z=tr.values[2];for(let i=0;i<tr.values.length;i+=3){tr.values[i]=x;tr.values[i+2]=z;}}
- let weight=0,fast=0,beat=0,stepIndex=0;
- return {root,model:'rigged',update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0}=extras;
+ let weight=0,fast=0,gait=0;
+ return {root,model:'rigged',gaitPhase:()=>gait,update(dt,speed,face,extras={}){
+  const {mode='walk',lean=0,phase=0,metres=0}=extras;
   root.rotation.y+=angleDifference(root.rotation.y,face)*(1-Math.exp(-12*dt));
+  let contact=false;
   const special=mode==='skate'||mode==='vault'||mode==='climb';
   weight=T.MathUtils.damp(weight,special?0:clamp(speed/.8,0,1),13,dt);
   fast=T.MathUtils.damp(fast,clamp((speed-WALK_PACE*.92)/(SPRINT_PACE-WALK_PACE),0,1),8,dt);
@@ -95,12 +96,13 @@ export async function trailCharacter(scene){
     pose('left',-1.03*arc);pose('right',-.70*arc);pose('kneeL',1.35*arc);pose('kneeR',1.21*arc);pose('armL',-1.09*arc);pose('armR',-1.14*arc);pose('foreL',-.30*arc);pose('foreR',-.31*arc);
    }
   } else {
-   walk.setEffectiveWeight(weight*(1-fast)).setEffectiveTimeScale(.60+speed*.225);
-   run.setEffectiveWeight(weight*fast).setEffectiveTimeScale(.68+speed*.087);
-   mixer.update(dt);
-   if(weight<.10)frame.rotation.x=Math.sin(beat*.65)*.008;
+   const step=advanceGait(gait,metres,fast);gait=step.phase;contact=step.contact&&speed>.55;
+   // Align the two clips at left-foot touchdown before blending their poses.
+   const cycle=(gait+5/24)%1;
+   walk.time=cycle*walk.getClip().duration;run.time=cycle*run.getClip().duration;
+   walk.setEffectiveWeight(weight*(1-fast));run.setEffectiveWeight(weight*fast);mixer.update(0);
   }
-  beat+=dt*(special?0:clamp((speed-.42)*1.02+.85,0,7.1));const ix=Math.floor(beat);const contact=!special&&speed>.55&&ix!==stepIndex;stepIndex=ix;return contact;
+  return contact;
  }};
 }
 export function skateDeck(scene){
