@@ -11,7 +11,7 @@
 </head>
 <body class="red-walk">
   <main id="world" aria-label="Third-person 3D coastal walk"></main>
-  <header id="location" class="glass"><div class="eyebrow"><span class="dot"></span> SKERRIES <span class="divider"></span> V0.13.0</div><span class="title">Red Island</span><span class="irish" lang="ga">An tOileán Rua</span></header>
+  <header id="location" class="glass"><div class="eyebrow"><span class="dot"></span> SKERRIES <span class="divider"></span> V0.14.0</div><span class="title">Red Island</span><span class="irish" lang="ga">An tOileán Rua</span></header>
   <div id="compass" class="glass"><span class="camera-bearing" aria-label="Camera heading"><span id="rose">N</span><span id="heading">000°</span></span><span id="fps" title="Frames per second">… FPS</span></div>
   <nav class="tools" aria-label="Walk options">
     <button id="mapButton" class="glass" type="button" title="Open the field map"><span aria-hidden="true">◇</span> Map</button>
@@ -27,6 +27,7 @@
   <dialog id="mapDialog" aria-labelledby="mapTitle"><div class="panel-head"><div><span class="eyebrow">HEADLAND FIELD MAP</span><h1 id="mapTitle">Find your bearings</h1></div><button type="button" id="closeMap" class="quiet" aria-label="Close map">×</button></div><canvas id="mapCanvas" width="640" height="395" aria-label="Red Island map with north up"></canvas><div class="field-legend"><span class="legend-grass">Grassland</span><span class="legend-rock">Rock</span><span class="legend-sand">Coastal sediment</span><span class="legend-path">Walking path</span></div><p class="map-note">2 m contour intervals from broad elevation. Not for navigation.</p><div class="map-actions" id="mapActions" aria-label="Set a waypoint"></div><details class="spawn-picker"><summary>Start somewhere else</summary><div class="panel-actions" id="spawnActions" aria-label="Starting point"></div></details></dialog>
   <dialog id="helpDialog" aria-labelledby="helpTitle"><div class="panel-head"><div><span class="eyebrow">RED ISLAND · WALKING PROTOTYPE</span><h1 id="helpTitle">Out on the headland</h1></div><button type="button" id="closeHelp" class="quiet" aria-label="Close help">×</button></div>
     <p>Explore the grass headland and coastal paths in third person. There are no objectives, timers or enemies.</p>
+    <details class="scene-options"><summary>Graphics</summary><div class="panel-actions scene-presets" id="graphicsChoices" role="group" aria-label="Graphics quality"></div><p>Auto lowers detail if the game stays slow. Fast uses fewer effects. High prioritizes sharpness.</p><p id="graphicsStatus" aria-live="polite"></p></details>
     <details class="scene-options"><summary>Light and weather</summary><div class="panel-actions scene-presets" id="scenePresets" role="group" aria-label="Light and weather preset"></div><label class="scene-toggle"><input id="sceneRain" type="checkbox" checked> Show falling rain</label><label class="scene-toggle"><input id="sceneShadows" type="checkbox"> Detailed shadows (desktop)</label></details>
     <fieldset id="touchOptions"><legend>Phone controls</legend>
       <label class="touch-choice"><input type="checkbox" id="oneThumb"> <span><strong>One-thumb ground mode</strong><small>The camera follows the direction you move. On a board, pull straight back to brake. Fly keeps both sticks.</small></span></label>

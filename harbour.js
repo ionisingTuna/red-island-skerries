@@ -121,7 +121,7 @@ export function shoals(scene,grid,compact){
  const pool=schools.map(([x,z,r],i)=>({x,z,r,i,fish:Array.from({length:compact?5:8},(_,j)=>{
   const group=new T.Group(),silver=new T.Mesh(body,material),fin=new T.Mesh(tail,material);silver.scale.set(.035,.043,.186);silver.rotation.y=j*.11;fin.position.z=-.146;group.add(silver,fin);scene.add(group);return {group,fin};
  })}));
- function update(t,eye){let live=0;for(const school of pool){const {x,z,r,i,fish}=school,show=(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32;
+ function update(t,eye,enabled=true){let live=0;for(const school of pool){const {x,z,r,i,fish}=school,show=enabled&&(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32;
   for(let j=0;j<fish.length;j++){
    const {group,fin}=fish[j];group.visible=false;if(!show)continue;
    const a=t*(.61+i*.035)+i+j*.231,dd=r+(j%3)*.62,xx=x+Math.sin(a)*dd+.21*j,zz=z+Math.cos(a)*dd*.79+(j%2)*.42;
