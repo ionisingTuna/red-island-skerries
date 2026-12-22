@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {angleDifference,clamp} from './geography.js';
 import {WALK_PACE,SPRINT_PACE,advanceGait,turnStep} from './mobility.js';
@@ -78,6 +79,9 @@ export async function trailCharacter(scene,nightFeatures){
   upper.quaternion.premultiply(parent.clone().invert().multiply(rot).multiply(parent));
   model.updateMatrixWorld(true);
  }
+ // The board rests vertically in the backpack's carry straps, and follows the torso's sway.
+ const packSocket=new T.Group();packSocket.position.set(.018,1.20,-.413);packSocket.rotation.set(Math.PI/2,0,-.15,'YXZ');
+ frame.add(packSocket);root.updateMatrixWorld(true);(bones.body??frame).attach(packSocket);
  const standing=Object.fromEntries(Object.entries(bones).filter(([,b])=>b).map(([key,b])=>[key,b.quaternion.clone()]));
  const idx=new T.Vector3(1,0,0), idy=new T.Vector3(0,1,0), idz=new T.Vector3(0,0,1), turn=new T.Quaternion();
  const pose=(name,r,p=0,y=0)=>{const bone=bones[name];if(!bone)return;bone.quaternion.copy(standing[name]).multiply(turn.setFromAxisAngle(idx,r)).multiply(turn.setFromAxisAngle(idy,p)).multiply(turn.setFromAxisAngle(idz,y));};
@@ -93,8 +97,8 @@ export async function trailCharacter(scene,nightFeatures){
  const neutralHips=bones.hips.position.clone(),turnDebug={rate:0,pivot:0,left:0,right:0,lean:0,look:0};
  let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
  const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
- return {root,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0}=extras;
+ return {root,packSocket,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
+  const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='grind'||mode==='skate-land';
   const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
@@ -179,18 +183,30 @@ export async function trailCharacter(scene,nightFeatures){
    layer('kneeL',.68*left+brakePose*.19);layer('kneeR',.68*right+brakePose*.19);
    layer('armL',-.12*twist+brakePose*.17,0,-.10*pivot);layer('armR',.12*twist+brakePose*.17,0,.10*pivot);
   }
+  if(packGesture>.005){layer('armR',.58*packGesture,.22*packGesture,.41*packGesture);layer('foreR',-.76*packGesture);layer('body',0,-.115*packGesture);}
   turnDebug.rate=turnRate;turnDebug.pivot=pivot;turnDebug.left=left;turnDebug.right=right;turnDebug.lean=bank;turnDebug.look=twist;
   return contact;
  }};
 }
 export function skateDeck(scene){
- const group=new T.Group();scene.add(group);group.visible=false;
- function box(w,h,d,x,y,z,c){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:c,roughness:.82}));m.position.set(x,y,z);m.castShadow=true;group.add(m);return m;}
- box(.235,.022,.70,0,.096,0,0x48392d);box(.222,.012,.70,0,.111,0,0x252829);
+ const group=new T.Group(),parts=[];group.name='Skateboard';scene.add(group);
+ function paint(g,c,x,y,z,rx=0,rz=0){
+  const geo=g.index?g.toNonIndexed():g;if(geo!==g)g.dispose();geo.rotateX(rx);geo.rotateZ(rz);geo.translate(x,y,z);
+  const color=new T.Color(c),n=geo.attributes.position.count,colors=new Float32Array(n*3);
+  for(let i=0;i<n;i++)color.toArray(colors,i*3);geo.setAttribute('color',new T.BufferAttribute(colors,3));parts.push(geo);
+ }
+ const box=(w,h,d,x,y,z,c,rx)=>paint(new T.BoxGeometry(w,h,d),c,x,y,z,rx);
+ box(.235,.022,.70,0,.096,0,0x694633);box(.222,.012,.70,0,.111,0,0x252829);
  box(.208,.002,.014,0,.118,-.217,0xba5b43);box(.203,.002,.007,0,.118,-.190,0xbdb09a);
- box(.095,.012,.23,0,.077,0,0x7a3929);
+ box(.159,.007,.25,0,.082,0,0xa25a45);box(.141,.004,.035,0,.077,.035,0xcab080);
  for(const z of [-.24,.24])box(.237,.018,.058,0,.056,z,0x879095);
- for(const z of [-.34,.34]){const a=box(.235,.035,.13,0,.109,z,0x4f4031);a.rotation.x=Math.sign(z)*-.23;}
- for(const z of [-.24,.24])for(const x of [-.115,.115]){const m=new T.Mesh(new T.CylinderGeometry(.033,.033,.045,11),new T.MeshStandardMaterial({color:0xd8cabb,roughness:.63}));m.rotation.z=Math.PI/2;m.position.set(x,.039,z);group.add(m);}
+ for(const z of [-.34,.34])box(.235,.035,.13,0,.109,z,0x4f4031,Math.sign(z)*-.23);
+ for(const z of [-.24,.24])for(const x of [-.115,.115])paint(new T.CylinderGeometry(.033,.033,.045,11),0xd8cabb,x,.039,z,0,Math.PI/2);
+ const mesh=new T.Mesh(mergeGeometries(parts),new T.MeshStandardMaterial({vertexColors:true,roughness:.80}));for(const g of parts)g.dispose();group.add(mesh);return group;
+}
+export function boardCarryStraps(socket){
+ const group=new T.Group();group.name='Backpack skateboard straps';socket.add(group);
+ const material=new T.MeshStandardMaterial({color:0x26282b,roughness:1});
+ for(const z of [-.12,.13]){const band=new T.Mesh(new T.BoxGeometry(.26,.019,.041),material);band.position.set(0,.055,z);group.add(band);}
  return group;
 }
