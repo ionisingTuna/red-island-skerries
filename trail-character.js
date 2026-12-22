@@ -35,11 +35,11 @@ export function dustShadow(scene,sun){
   gl_FragColor=vec4(.055,.055,.043,strength*(.64*feet+.43*castShade));
  }`});
  const mesh=new T.Mesh(geometry,material);mesh.renderOrder=1;mesh.frustumCulled=false;scene.add(mesh);
- let lastX=Infinity,lastZ=Infinity;
- return {update(x,z,facing,airborne,surface,visible){
+ let lastX=Infinity,lastZ=Infinity,lightScale=1;
+ return {setLight(dir,direct,night){axis.set(-dir.x,-dir.z).normalize();lightScale=night?.61:direct<.4?.72:1;},update(x,z,facing,airborne,surface,visible){
   mesh.visible=visible;if(!visible)return;
   material.uniforms.footAxis.value.set(Math.cos(facing),-Math.sin(facing));
-  material.uniforms.strength.value=.54/(1+Math.max(0,airborne)*3.6);
+  material.uniforms.strength.value=.54*lightScale/(1+Math.max(0,airborne)*3.6);
   if(Math.hypot(lastX-x,lastZ-z)<.025)return;lastX=x;lastZ=z;
   const base=surface(x,z);mesh.position.set(x,base,z);
   for(let i=0;i<offsets.length;i++){const [dx,dz]=offsets[i];vertices.setY(i,surface(x+dx,z+dz)-base+.022);}

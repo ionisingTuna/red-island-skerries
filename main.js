@@ -2,9 +2,11 @@ import * as T from 'three';
 import { BOUNDS, WATER, places, angleDifference, clamp, gamePassable } from './geography.js';
 import { makeGrid, renderedGround, cameraClearance } from './geography.js';
 import { lighting, surfaces, makeWorld } from './world.js';
-import { sky, sea, SUN } from './atmosphere.js';
+import { sky, sea, environmentUniforms, horizonColour } from './atmosphere.js';
+import { lightPresets, lightPreset, solarDirection } from './light-cycle.js';
+import { drizzle } from './drizzle.js';
 import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
-import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault, autoVaultPlan, makeSkateSurface, boardSurfaces } from './mobility.js';
+import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { walkers } from './visitors.js';
 import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
 import data from './osm-red-island.json';
@@ -12,9 +14,10 @@ import cover from './red-island-cover.json';
 import { shoreSites } from './coast-sites.js';
 import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
+import {spawnChoices,startingSpot} from './spawn-places.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
 
-export function mountWalk(root, {isActive=()=>true,audio:externalAudio}={}) {
+export function mountWalk(root, {isActive=()=>true,audio:externalAudio,spawn:initialSpawn}={}) {
 const $=(id)=>root.querySelector('#'+id);
 const host=$('world');
 const mapDialog=$('mapDialog'),help=$('helpDialog'),loading=$('loading'),status=$('loadingStatus');
@@ -87,7 +90,7 @@ function wireTargets(position){
  }
 }
 function setWaypointDistance(pos){if(!target)return;const d=Math.round(Math.hypot(pos.x-target.x,pos.z-target.z));$('targetDistance').textContent=d<8?'Here':`${d} m`;}
-let pause=()=>{};
+let pause=()=>{},restart=()=>false;
 async function loadTerrain(){
  const src=terrainAsset;
  if(src.startsWith('data:')){const raw=atob(src.slice(src.indexOf(',')+1));return Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer;}
@@ -116,15 +119,19 @@ async function start(){
  const grid={...ground,terrain:(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z)),accessible:(x,z)=>newSurface(x,z)!==null};
  const shadowSurface=(x,z)=>newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
- const atmosphere=sky(scene,quality),water=sea(scene,grid,BOUNDS,quality),sun=lighting(scene,!compact&&!low);
- const world=makeWorld(scene,ground,data,maps,!compact&&!low,sites),character=await trailCharacter(scene);
+ const sunDir=new T.Vector3(),airState=environmentUniforms(sunDir),wetness={value:0};
+ const atmosphere=sky(scene,airState,quality),water=sea(scene,grid,BOUNDS,airState,quality),{sun,fill}=lighting(scene,quality);
+ const world=makeWorld(scene,ground,data,maps,quality,sites,wetness),character=await trailCharacter(scene);
+ const rain=drizzle(scene,!reduced);
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach);
- const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,SUN);
+ const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,sunDir);
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  const classifyBoardGround=makeSkateSurface(data,cover);
  const boardGroundAt=(x,z)=>grid.accessible(x,z)?'concrete':classifyBoardGround(x,z);
  let bg=null;
- let startPoint=debug?places[0]:chooseSpawn(routes);
+ const requested=initialSpawn??query.get('start');
+ const askedStart=requested===null?null:spawnChoices.some(choice=>choice.value===requested)?requested:'random';
+ let startPoint=debug&&askedStart===null?{...places[0],id:'fixture'}:startingSpot(askedStart,routes,grid,world.blocks);
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);
  let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25,shoulderOffset=compact?.42:.80;
  let keyboardSteering=false,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,boardSteer=0,boardPush=0,boardBrake=0,boardGround='grass',vx=0,vz=0,parkour=null,lastVault=null,vaultAfter=0,nextVaultProbe=0;
@@ -154,12 +161,20 @@ async function start(){
  }
  $('oneThumb').addEventListener('change',()=>{settings=touchOptions({...settings,oneThumb:$('oneThumb').checked});halt();syncOptions();saveOptions();});
  tap('resetTouch',()=>{settings=touchOptions();halt();syncOptions();saveOptions();});syncOptions();
- function reset(){
+ function reset(preset='random'){
   if(flying)flyMode(false);if(skating)skateMode(false);parkour=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=null;
   if(move.id!==null)move.anchor=null;
-  startPoint=chooseSpawn(routes,{x:pos.x,z:pos.z});pos.set(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);
-  yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;zoom=cameraDistance=5.25;movement=0;forceShadow=true;toast('New starting spot');
+  startPoint=startingSpot(preset,routes,grid,world.blocks,{x:pos.x,z:pos.z});pos.set(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);
+  setWaypointDistance(pos);yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;zoom=cameraDistance=5.25;movement=0;forceShadow=true;
+  toast(startPoint.id==='random'?(preset==='random'?'New starting spot':'That spot is blocked. Started somewhere else.'):('Start: '+spawnChoices.find(o=>o.value===startPoint.id).label));
+  return startPoint.id===preset;
  }
+ restart=reset;
+ for(const choice of spawnChoices){
+  const button=document.createElement('button');button.type='button';button.textContent=choice.label;button.dataset.spawn=choice.value;
+  button.addEventListener('click',()=>{mapDialog.close();halt();reset(choice.value);canvas.focus({preventScroll:true});});$('spawnActions').append(button);
+ }
+ if(askedStart&&askedStart!=='random'&&startPoint.id!==askedStart)toast('That spot is blocked. Started somewhere else.');
  function open(dialog){if(!dialog.open&&isActive()){halt();if(dialog===mapDialog){if(!bg)bg=makeFieldMap(grid);mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);}dialog.showModal();}}
  tap('closeMap',()=>mapDialog.close());tap('closeHelp',()=>help.close());
  tap('runButton',()=>{running=!running;$('runButton').setAttribute('aria-pressed',String(running));});
@@ -250,6 +265,34 @@ async function start(){
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
+ let sceneKind='noon',lit=lightPresets.noon;
+ const up=new T.Vector3(0,1,0),lightRight=new T.Vector3(),lightUp=new T.Vector3(),shadowDue=new T.Vector3();
+ const shadowToggle=$('sceneShadows'),rainToggle=$('sceneRain');shadowToggle.checked=quality;shadowToggle.disabled=!quality;
+ function shiftShadow(){
+  const pixel=2*sun.shadow.camera.right/sun.shadow.mapSize.x;
+  shadowDue.copy(pos);
+  const ax=shadowDue.dot(lightRight),ay=shadowDue.dot(lightUp);
+  shadowDue.addScaledVector(lightRight,Math.round(ax/pixel)*pixel-ax).addScaledVector(lightUp,Math.round(ay/pixel)*pixel-ay);
+  sun.target.position.copy(shadowDue);sun.position.copy(shadowDue).addScaledVector(sunDir,175);renderer.shadowMap.needsUpdate=true;
+ }
+ function setLight(id){
+  sceneKind=Object.hasOwn(lightPresets,id)?id:'noon';lit=lightPreset(sceneKind);
+  sunDir.fromArray(solarDirection(lit.hour));lightRight.crossVectors(up,sunDir).normalize();lightUp.crossVectors(sunDir,lightRight).normalize();
+  sun.intensity=lit.direct;sun.color.setHex(lit.colour);fill.intensity=lit.fill;
+  fill.color.setHex(lit.night?0xa4b9df:lit.overcast>.7?0xcfdce6:0xdde5ee);
+  fill.groundColor.setHex(lit.night?0x64685e:0xa59d8d);
+  renderer.toneMappingExposure=lit.exposure;renderer.shadowMap.enabled=quality&&shadowToggle.checked&&lit.direct>.4;
+  airState.uOvercast.value=lit.overcast;airState.uNight.value=lit.night;airState.uLowSun.value=1-T.MathUtils.smoothstep(sunDir.y,.08,.44);airState.uFog.value=lit.fog;
+  wetness.value=lit.wetness;horizonColour(scene.fog.color,lit.overcast,lit.night);scene.fog.density=lit.fog;
+  contactShadow.setLight(sunDir,lit.direct,lit.night);shiftShadow();forceShadow=true;
+  for(const b of $('scenePresets').children)b.setAttribute('aria-pressed',String(b.dataset.scene===sceneKind));
+ }
+ for(const [id,preset] of Object.entries(lightPresets)){
+  const b=document.createElement('button');b.type='button';b.textContent=preset.name;b.dataset.scene=id;
+  b.addEventListener('click',()=>{setLight(id);help.close();canvas.focus({preventScroll:true});toast(preset.name);});$('scenePresets').append(b);
+ }
+ shadowToggle.addEventListener('change',()=>setLight(sceneKind));
+ setLight(query.get('scene'));
  const fpsLabel=$('fps');let fpsValue=-1;
  function update(ms){
   const frame=(ms-old)/1000,dt=clamp(frame,0,.105);old=ms;if(!isActive()||document.hidden){fpsStart=0;fpsFrames=0;return;}clock+=dt;frames++;
@@ -346,12 +389,13 @@ async function start(){
   ideal.set(aim.x-sy*cp*cameraDistance,aim.y+sp*cameraDistance,aim.z+cy*cp*cameraDistance);camera.position.copy(ideal);camera.lookAt(aim);
   }
   visitors.update(clock,camera.position);quay.update(clock);const fishCount=fishing.update(clock,camera.position);
-  if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>4||Math.abs(pos.z-sun.target.position.z)>4)){forceShadow=false;sun.target.position.set(Math.round(pos.x/4)*4,Math.round(pos.y*2)/2,Math.round(pos.z/4)*4);sun.position.copy(sun.target.position).addScaledVector(SUN,175);renderer.shadowMap.needsUpdate=true;}
+  if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
+  rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
   if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{
@@ -376,9 +420,10 @@ async function start(){
   };
  }
 
- renderer.render(scene,camera);renderer.setAnimationLoop(update);loading.hidden=true;
+ if(!low){camera.position.set(pos.x,pos.y+1.7,pos.z);camera.lookAt(pos.x+Math.sin(yaw),pos.y+1.5,pos.z-Math.cos(yaw));await renderer.compileAsync(scene,camera);}
+ old=performance.now();renderer.render(scene,camera);renderer.setAnimationLoop(update);loading.hidden=true;
 }
 const ready=start().catch(err=>{console.error(err);status.textContent=err.message||'Cannot start the walk in this browser.';throw err;});
-return {ready, pause:()=>pause()};
+return {ready,pause:()=>pause(),restart:(preset)=>restart(preset)};
 }
 if(document.body.classList.contains('red-walk'))mountWalk(document.body).ready.catch(()=>{});

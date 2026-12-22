@@ -5,7 +5,6 @@ import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges } from './geography.js';
-import { SUN } from './atmosphere.js';
 import atlas from './surfaces.webp?url';
 export function seeded(seed){return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};}
 const rgb=(hex)=>new T.Color(hex);
@@ -18,11 +17,11 @@ function standard(hex,map=null,options={}){return new T.MeshStandardMaterial({co
 const diffuse=(source,repeat=1)=>{const tx=source.clone();tx.repeat.setScalar(repeat);tx.needsUpdate=true;return tx;};
 function mesh(group, geo, mat, x=0,y=0,z=0, shadows=true){const m=new T.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=shadows;m.receiveShadow=true;group.add(m);return m;}
 export function lighting(scene,quality){
- scene.add(new T.HemisphereLight(0xd7e2ed,0x969586,2.17));
- const sun=new T.DirectionalLight(0xffe7cb,2.27);sun.position.copy(SUN).multiplyScalar(175);sun.castShadow=true;
+ const fill=new T.HemisphereLight(0xd7e2ed,0x999486,1.95);
+ const sun=new T.DirectionalLight(0xffe7cb,2.27);sun.castShadow=true;
  const near=quality?47:32;Object.assign(sun.shadow.camera,{left:-near,right:near,top:near,bottom:-near,near:10,far:280});
- const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.16;sun.shadow.bias=-.0002;sun.shadow.intensity=.61;
- scene.add(sun,sun.target);return sun;
+ const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.59;
+ scene.add(fill,sun,sun.target);return {sun,fill};
 }
 function groundMask(data,quality) {
  const sz=quality?1536:1024,c=document.createElement('canvas');c.width=c.height=sz;const k=c.getContext('2d');
@@ -74,17 +73,17 @@ function terrainTiles(group,grid,material,columns,rows,tile){
   g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();mesh(group,g,material,0,0,0,false);
  }
 }
-function terrain(group,grid,maps,data,quality){
+function terrain(group,grid,maps,data,quality,wetness){
  const {x0,x1,z0,z1,width,height}=BOUNDS;
  const stagger=quality?1:2,columns=(width-1)/stagger,rows=(height-1)/stagger;const geo=new T.PlaneGeometry(x1-x0,z1-z0,columns,rows);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
  const p=geo.attributes.position, attr=new Float32Array(p.count);
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,grid.terrain(x,z));attr[i]=grid.sample(x,z,1);}
  geo.setAttribute('coastDistance',new T.BufferAttribute(attr,1));geo.computeVertexNormals();
- const mat=standard(0xffffff),mask=groundMask(data,quality),coverTex=coverMask(quality);
+ const mat=standard(0xf4f2eb),mask=groundMask(data,quality),coverTex=coverMask(quality);
  mat.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uCover:{value:coverTex},uConcrete:{value:maps[3]}});
+  Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uCover:{value:coverTex},uConcrete:{value:maps[3]},uWetness:wetness});
   s.vertexShader=`attribute float coastDistance;varying vec3 vGround;varying float vShore;\n`+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vShore=coastDistance;');
-  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying float vShore;\n`+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying float vShore;uniform float uWetness;\n`+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 p=vGround.xz; vec3 lawnA=texture2D(uGrass,p*.31).rgb;vec3 lawnB=texture2D(uGrass,mat2(.8,.6,-.6,.8)*p*.087+vec2(.32,.17)).rgb;
   vec3 lawn=(lawnA*.72+lawnB*.28)*vec3(.67,.93,.60);
   float bands=sin(p.x*.09+sin(p.y*.082)*2.)*sin(p.y*.055-p.x*.033)*.5+.5;
@@ -114,7 +113,9 @@ function terrain(group,grid,maps,data,quality){
   base=mix(base,concrete,smoothstep(.085,.66,paths.b)*weather);
   float play=smoothstep(.29,.50,paths.r)*smoothstep(.54,.74,paths.b);
   vec3 safety=texture2D(uGravel,p*.95).rgb*vec3(.55,.78,.72);
-  diffuseColor.rgb=mix(base,safety,play);
+  diffuseColor.rgb*=mix(base,safety,play)*(1.-uWetness*.19);
+  `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
+  roughnessFactor=max(.53,roughnessFactor-uWetness*.32);
   `);
  };
  terrainTiles(group,geo,mat,columns,rows,32/stagger);geo.dispose();
@@ -520,8 +521,8 @@ function bathingPlaces(group,sites,grid,maps){
  const s=sites.spring;for(const i of [1,2,3,4,6,8])edge(s[i],s[i+1],sites.sprY,.87);
  for(let i=0;i<5;i++)block(162.3+.08*i,-24.9+.39*i,.12,3.1,1.1-i*.18,.47,-.24,concrete);
 }
-export function makeWorld(scene,grid,data,maps,quality,sites){
- const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality);offshore(group,data,maps);
+export function makeWorld(scene,grid,data,maps,quality,sites,wetness){
+ const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];

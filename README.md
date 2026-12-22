@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.12.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.13.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -19,6 +19,9 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
 ## What's new
+- Choose Tower, Harbour, Green or Random on the play page. In the game, Map → Start somewhere else does the same; the existing waypoint buttons and one-tap random Spawn again still work. A standalone URL can start at `?start=tower`, `?start=harbour` or `?start=green`.
+- Broken sea foam now follows the shore between incoming wave crests. Controls → Light and weather offers noon, golden hour, rain and night. These are fixed reference scenes, not live weather or a predicted tide.
+
 - Walk or run into a low wall or ledge to vault automatically if there is room on the other side. Fences, tall walls and unsafe drops stop you. Auto-vault is off while skating or flying. The mapped Harbour path has an open gap in its wall with short rails on both sides.
 
 - The Martello Tower has a revised tapered profile, a corbelled projection and hand-made grey stonework with rain marks. Mapped walls around the path have a matching coastal stone palette. The hiker’s nose is less red, without recolouring the coat.
