@@ -22,7 +22,32 @@ const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-i
  const scenery=p=>p.evaluate(()=>window.__grassState());
  function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
  const grassFixture=async p=>{await p.evaluate(()=>{const candidates=[[72,-131,Math.PI/2],[97,-128,Math.PI/2],[101,-144,Math.PI/2],[97,-103,Math.PI/2]];for(const f of candidates)try{window.__setWalkFixture(...f);return;}catch{}throw new Error('No scenery fixture is on playable ground');});await frame(p);};
-const harbourOnly=process.env.TEST_GROUP==='harbour';
+const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus';
+async function verifyFocusAndGait(p){
+ const press=key=>p.keyboard.press(key),sound=p.locator('#soundButton'),steer=p.locator('#steerButton');
+ const active=()=>p.evaluate(()=>document.activeElement?.tagName+':'+document.activeElement?.id);
+ const wall=await p.evaluate(()=>window.__findVaultFixture());assert.ok(wall);
+ await p.evaluate(f=>window.__setWalkFixture(...f),wall);await frame(p);
+ await sound.click();assert.equal(await active(),'CANVAS:');const muted=await sound.getAttribute('aria-pressed');
+ await press('Space');await p.waitForFunction(()=>window.__walk.parkour);assert.equal(await sound.getAttribute('aria-pressed'),muted);
+ await p.waitForFunction(()=>!window.__walk.parkour);label('mouse click returns focus to game; Space vaults without retoggling audio');
+ await steer.click();assert.equal(await active(),'CANVAS:');assert.equal(await steer.getAttribute('aria-pressed'),'true');
+ await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'true');
+ await steer.focus();await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'false');assert.equal(await active(),'BUTTON:steerButton');
+ await press('Enter');assert.equal(await steer.getAttribute('aria-pressed'),'true');assert.equal(await active(),'BUTTON:steerButton');
+ label('mouse steering toggle releases focus; keyboard Space and Enter still activate it and keep focus');
+ for(const [id,state] of [['#flyButton','flying'],['#skateButton','skating']]){
+  const b=p.locator(id);await b.click();assert.equal(await active(),'CANVAS:');await p.waitForFunction(s=>window.__walk[s],state);
+  await press('Space');assert.equal(await b.getAttribute('aria-pressed'),'true');await b.click();
+ }
+ await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));const start=await frame(p);
+ await p.keyboard.down('w');await p.waitForFunction(x=>window.__walk.x<x-.9,start.x);const moving=await state(p);
+ await p.keyboard.up('w');await p.waitForFunction(()=>window.__walk.speed<.03);const idle=await frame(p);
+ assert.notEqual(start.gait,moving.gait);const settled=await frame(p,6);assert.equal(idle.gait,settled.gait);
+ await p.keyboard.down('s');await p.waitForFunction(x=>window.__walk.x>x+.45,idle.x);const back=await state(p);await p.keyboard.up('s');
+ assert.ok((idle.gait-back.gait+1)%1>.1&&(idle.gait-back.gait+1)%1<.4,'turntable reverse gait while backpedalling');
+ label('real forward and backward movement drives the visual cycle; phase stops at rest');await take(p,'focus-and-gait');
+}
 async function crossPier(p,{move,stop},{suffix,edge=false}={}){
  await p.evaluate(()=>window.__setWalkFixture(-200.0,-180.41,-1.835,.30));await frame(p,2);
  if(suffix)await take(p,'harbour-approach-'+suffix);
@@ -42,7 +67,8 @@ try{
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
  if(process.env.TEST_GROUP!=='mobile'){
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);await visibleFps(p);
- if(harbourOnly){await crossPier(p,{move:()=>p.keyboard.down('w'),stop:()=>p.keyboard.up('w')},{suffix:"desktop",edge:true});label('desktop keyboard walks from Harbour Road onto the pier and cannot walk into the sea');}
+ if(focusOnly){await verifyFocusAndGait(p);}
+ else if(harbourOnly){await crossPier(p,{move:()=>p.keyboard.down('w'),stop:()=>p.keyboard.up('w')},{suffix:"desktop",edge:true});label('desktop keyboard walks from Harbour Road onto the pier and cannot walk into the sea');}
  else {
  assert.equal((await state(p)).x,45);assert.equal((await state(p)).model,'rigged');assert.ok((await state(p)).routes>=3);await take(p,'tower');label('desktop production build and character spawn');
  assert.equal((await state(p)).audio.enabled,false);
@@ -120,7 +146,7 @@ try{
  const dvUp=s=>keySession.send('Input.dispatchKeyEvent',{type:'keyUp',code:dvKeys[s][0],key:dvKeys[s][1]});
  await sequence(dvDown,dvUp,async s=>{await dvDown(s);await dvUp(s);},'Dvorak');
  }await p.close();}
- if(process.env.TEST_GROUP!=='desktop'){
+ if(process.env.TEST_GROUP!=='desktop'&&!focusOnly){
  const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);await visibleFps(m);
  assert.ok(!await m.locator('#steerButton').isVisible());
  const cdp=await m.context().newCDPSession(m);

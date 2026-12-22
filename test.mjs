@@ -23,13 +23,21 @@ test('walk geometry handles horizontal and degenerate segments',()=>{
  assert.equal(segmentDistance(2,2,[0,0],[3,0]),2);assert.equal(segmentDistance(2,0,[0,0],[0,0]),2);assert.ok(Math.abs(angleDifference(Math.PI-.1,-Math.PI+.1)-.2)<1e-9);
 });
 
-import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault } from './mobility.js';
+import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault, advanceGait } from './mobility.js';
 import { pierApproach, pierSurface } from './harbour.js';
 test('walk speed is preserved, sprint is faster and skating accelerates, coasts, and brakes',()=>{
  assert.equal(WALK_PACE,3.45);assert.equal(SPRINT_PACE,8.25);
  const roll=rideStep(0,1,true,.5);assert.ok(roll>0&&roll<BOARD_TOP);
  const coast=rideStep(roll,0,true,.2),grass=rideStep(roll,0,false,.2),brake=rideStep(roll,-1,true,.2);
  assert.ok(roll>coast&&coast>grass&&grass>brake);assert.equal(rideStep(roll,-1,true,2),0);
+});
+test('gait tracks actual travel, shares phase across walk and sprint, and reverses for backing up',()=>{
+ const still=advanceGait(.28,0,0);assert.ok(Math.abs(still.phase-.28)<1e-9);assert.ok(!still.contact);
+ const walk=advanceGait(.28,.50,0),run=advanceGait(.28,.50,1);
+ assert.ok(walk.contact&&!run.contact&&walk.phase>run.phase);
+ assert.ok(Math.abs(advanceGait(walk.phase,-.50,0).phase-.28)<1e-9);
+ const boundary=advanceGait(.98,.11,0);assert.ok(boundary.contact&&boundary.phase<.04);
+ const a=advanceGait(.22,.30,.4),b=advanceGait(advanceGait(.22,.12,.4).phase,.18,.4);assert.ok(Math.abs(a.phase-b.phase)<1e-9);
 });
 test('walkable spawns exclude the prior 22 m when a mapped alternative exists',()=>{
  const d={paths:[[23511530,[[-190,-110],[-155,-110],[-120,-110]]]]},g={terrain:()=>2,sample:()=>12};

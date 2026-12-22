@@ -27,9 +27,14 @@ if(!externalAudio){
 }
 
 function tap(id,fn,phase='pointerdown'){
- const el=$(id);let lastTouch=-Infinity;
+ const el=$(id),returnToGame=el.hasAttribute('aria-pressed')||['vaultButton','resetButton','zoomIn','zoomOut'].includes(id);let lastTouch=-Infinity;
  el.addEventListener(phase,e=>{if(e.pointerType!=='touch'||el.disabled)return;lastTouch=performance.now();e.preventDefault();fn(e);});
- el.addEventListener('click',e=>{if(e.pointerType==='touch'||e.detail>0&&performance.now()-lastTouch<560)return;fn(e);});
+ el.addEventListener('click',e=>{
+  if(e.pointerType==='touch'||e.detail>0&&performance.now()-lastTouch<560)return;
+  // Pointer actions hand keys back to the game; Tab/Space/Enter and AT clicks keep native focus.
+  if(returnToGame&&e.detail>0)host.querySelector('canvas')?.focus({preventScroll:true});
+  fn(e);
+ });
 }
 function compass(yaw){
  const deg=(Math.round(yaw*180/Math.PI)+360)%360;
@@ -251,7 +256,7 @@ async function start(){
    flyer.y=T.MathUtils.damp(flyer.y,Math.max(18,floor+flyHeight),6,dt);
   }else{
    prev.copy(pos);
-   let vMode=skating?'skate':'walk',vPhase=boardPhase;
+   let vMode=skating?'skate':'walk',vPhase=boardPhase,gaitMetres=0;
    if(parkour){
     if(!stopped)parkour.t=Math.min(1,parkour.t+dt/parkour.duration);
     const t=parkour.t,progress=t*t*(3-2*t);pos.x=T.MathUtils.lerp(parkour.fromX,parkour.x,progress);pos.z=T.MathUtils.lerp(parkour.fromZ,parkour.z,progress);
@@ -269,10 +274,11 @@ async function start(){
     if(skating)face=Math.PI-boardYaw;
     else if(keyboardSteering)face=Math.PI-yaw;
     else if(change>.0003)face=Math.atan2(pos.x-prev.x,pos.z-prev.z);
+    if(!skating&&change>.0003){const forward=(pos.x-prev.x)*Math.sin(face)+(pos.z-prev.z)*Math.cos(face);gaitMetres=forward<0?-change:change;}
     movement=T.MathUtils.damp(movement,dt?change/dt:0,9,dt);pos.y=T.MathUtils.damp(pos.y,grid.terrain(pos.x,pos.z),18,dt);
    }
    character.root.position.copy(pos);character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
-   if(character.update(dt,movement,face,{mode:vMode,lean:boardLean,phase:vPhase}))audio.foot(grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
+   if(character.update(dt,movement,face,{mode:vMode,lean:boardLean,phase:vPhase,metres:gaitMetres}))audio.foot(grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
    if(skating){deck.position.copy(pos);deck.position.y=grid.terrain(pos.x,pos.z);deck.rotation.set(0,Math.PI-boardYaw,boardLean*.09);}
   }
   contactShadow.update(pos.x,pos.z,face,pos.y-grid.terrain(pos.x,pos.z),shadowSurface,!flying);
@@ -298,7 +304,7 @@ async function start(){
   if(ms>uiAt){uiAt=ms+95;compass(yaw);$('vaultButton').disabled=flying||skating||!!parkour;if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,face,displayYaw,pitch,zoom,keyboardSteering,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,parkour:!!parkour,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,face,displayYaw,pitch,zoom,keyboardSteering,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,parkour:!!parkour,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{

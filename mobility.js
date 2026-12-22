@@ -1,6 +1,13 @@
 import {BOUNDS, WATER, clamp, gamePassable} from './geography.js';
 export const WALK_PACE=3.45, SPRINT_PACE=8.25, BOARD_TOP=10.25;
 
+// Advance the visual gait by distance that survived collision, not time or input.
+export function advanceGait(phase, metres, runBlend){
+ const stride=2.05+(3.15-2.05)*clamp(runBlend,0,1);
+ const next=phase+metres/stride;
+ return {phase:((next%1)+1)%1,contact:metres!==0&&Math.floor(next*2)!==Math.floor(phase*2)};
+}
+
 // Sampling real path lines gives reachable, varied starts and keeps visitors off roads.
 export function walkRoutes(data,grid,blocks){
  const primary=[23511530,230811579,299487825,1363506961,103171679,300038706];
