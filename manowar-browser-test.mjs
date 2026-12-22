@@ -27,6 +27,11 @@ try{
  const pad=await phone.locator('#movePad').boundingBox();await client.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:pad.x+pad.width*.5,y:pad.y+pad.height*.14,id:1}]});
  await phone.waitForFunction(x=>window.__walk.x<x-1.7,manowarStart.x,{timeout:15000});await client.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
  await phone.locator('#mapButton').tap();await shot(phone,'pub-map-phone');
+ await phone.getByRole('button',{name:"Man O'War pub",exact:true}).tap();
+ assert.equal(await phone.locator('#targetName').textContent(),"Man O'War pub");
+ await phone.evaluate(([x,z])=>window.__setWalkFixture(x+13,z-7,-1.34,.09),[at.x,at.z]);
+ await phone.waitForFunction(()=>document.querySelector('#targetDistance').textContent==='Here');
+ await phone.locator('#mapButton').tap();
  assert.ok(await phone.getByRole('button',{name:'Courtlough',exact:true}).isVisible());assert.equal(await phone.getByRole('button',{name:'Headland',exact:true}).count(),0);
  await phone.getByRole('button',{name:'Old Coach Road junction',exact:true}).tap();assert.equal(await phone.locator('#targetName').textContent(),'Old Coach Road junction');
  await phone.locator('#resetButton').tap();assert.equal(await phone.evaluate(()=>window.__walk.region),'manowar');

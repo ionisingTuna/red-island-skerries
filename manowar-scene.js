@@ -129,6 +129,16 @@ export function makeManowar(scene,quality,lit){
   for(const dx of [-w*.48,0,w*.48])B(frame,x+dx,y,z+.09,.052,h,.07);B(sill,x,y-h*.58,z+.124,w+.18,.081,.22);
  }
  for(const x of [-16.25,-12.32,-4.83,-.92,3.42])window(x,1.42,.04);
+ // Illustrative flower boxes add colour to the roadside face without placing
+ // objects on the narrow walking strip. Pieces share the existing material bins.
+ for(const x of [-16.25,-12.32,-4.83,-.92,3.42]){
+  B(wood,x,.79,.18,.78,.18,.25);
+  for(const dx of [-.25,0,.25]){
+   piece(sphere,green,x+dx,.93,.20,.17,.13,.14);
+   piece(sphere,red,x+dx,.99,.31,.055,.055,.055);
+  }
+ }
+
  for(const x of [5.85,10.85]){window(x,1.34,.045,.62,1.04,mortar);window(x,2.82,.045,.58,.71,mortar);}
  B(wood,-8.45,1.04,.137,.91,2.02,.112);for(let i=0;i<8;i++)B(black,-8.81+i*.102,1.03,.199,.008,1.91,.018);
  for(const side of [-.54,.54])B(plaster,-8.45+side,1.10,.27,.18,2.19,.51);
