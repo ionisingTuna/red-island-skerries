@@ -29,8 +29,9 @@ async function verifyFocusAndGait(p){
  const wall=await p.evaluate(()=>window.__findVaultFixture());assert.ok(wall);
  await p.evaluate(f=>window.__setWalkFixture(...f),wall);await frame(p);
  await sound.click();assert.equal(await active(),'CANVAS:');const muted=await sound.getAttribute('aria-pressed');
- await press('Space');await p.waitForFunction(()=>window.__walk.parkour);assert.equal(await sound.getAttribute('aria-pressed'),muted);
- await p.waitForFunction(()=>!window.__walk.parkour);label('mouse click returns focus to game; Space vaults without retoggling audio');
+ await press('Space');await frame(p,3);assert.equal((await state(p)).parkour,false);assert.equal(await sound.getAttribute('aria-pressed'),muted);
+ await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.parkour);await p.keyboard.up('w');
+ await p.waitForFunction(()=>!window.__walk.parkour);label('mouse click returns focus to game; walking input auto-vaults without retoggling audio');
  await steer.click();assert.equal(await active(),'CANVAS:');assert.equal(await steer.getAttribute('aria-pressed'),'true');
  await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'true');
  await steer.focus();await press('Space');assert.equal(await steer.getAttribute('aria-pressed'),'false');assert.equal(await active(),'BUTTON:steerButton');
@@ -241,8 +242,29 @@ try{
  const roll=await state(m);await frame(m,3);assert.ok((await state(m)).boardSpeed>0&&Math.hypot((await state(m)).x-roll.x,(await state(m)).z-roll.z)>.025);
  const brake=await point('movePad',.5,.83);await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...brake,id:1}]});await m.waitForFunction(()=>window.__walk.boardSpeed<.1);await end();
  await add('skateButton',{move:false});await m.waitForFunction(()=>!window.__walk.skating&&window.__walk.joysticks[1]);await end();label('Skate and Walk work alongside joysticks; board pushes, coasts and brakes');
- const wall=await m.evaluate(()=>window.__findVaultFixture());assert.ok(wall,'known low wall');await m.evaluate(f=>window.__setWalkFixture(...f),wall);await frame(m);const plan=await m.evaluate(()=>window.__vaultPlan());assert.ok(plan);
- await add('vaultButton',{move:false});await m.waitForFunction(()=>window.__walk.parkour&&window.__walk.joysticks[1]);await take(m,'vault');await end();await m.waitForFunction(g=>!window.__walk.parkour&&window.__walk.lastVault===(g.climb?'climb':'vault')&&Math.hypot(window.__walk.x-g.x,window.__walk.z-g.z)<.06,plan);label('Vault works while look is held and lands at the checked target past a mapped low obstacle');
+ assert.equal(await m.locator('#vaultButton').count(),0);
+ const wall=await m.evaluate(()=>window.__findVaultFixture());assert.ok(wall,'known low wall');await m.evaluate(f=>window.__setWalkFixture(...f),wall);await frame(m);
+ const points=[{...await point('movePad',.5,.16),id:1},{...await point('viewPad',.5,.5),id:2}];
+ await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+ await m.waitForFunction(()=>window.__walk.parkour&&window.__walk.joysticks.every(Boolean));
+ await end();await m.waitForFunction(()=>window.__walk.parkour&&window.__walk.vaultProgress>=.30);await take(m,'auto-vault-phone');
+ await m.waitForFunction(()=>!window.__walk.parkour&&window.__walk.lastVault==='vault');
+ const cleared=await state(m);assert.ok(Math.hypot(cleared.x-wall[0],cleared.z-wall[1])>1.8);
+ label('holding real walking and look touches triggers a single vault with a safe landing');
+ // Recreate the screenshot at the mapped Harbour footway, then walk through the fence gap.
+ await m.evaluate(()=>window.__setWalkFixture(-180,-201,159*Math.PI/180,.14));await frame(m,4);await take(m,'road-fences-phone');
+ const passage=await m.evaluate(()=>[window.__sceneProbe(-179.77,-194.65),window.__sceneProbe(-181.24,-194.82),window.__sceneProbe(-178.28,-194.63)]);
+ assert.equal(passage[0].blocked,false);for(const side of passage.slice(1)){assert.equal(side.blocked,true);assert.equal(side.vaultable,0);}
+ const cross=async(dir)=>{
+  const yaw=Math.atan2(-.130378,-.991465)+(dir<0?Math.PI:0);
+  await m.evaluate(([dir,yaw])=>window.__setWalkFixture(-179.77+.130378*4*dir,-194.65-.991465*4*dir,yaw,.14),[dir,yaw]);
+  await twoSticks(0,0);await m.waitForFunction(dir=>(window.__walk.z+194.65)*dir>1.65,dir);await end();
+  assert.equal((await state(m)).lastVault,null,'walk through the gap without vaulting');
+ };
+ await cross(1);await cross(-1);
+ await m.evaluate(()=>window.__setWalkFixture(-181.15,-198,Math.PI,.14));await frame(m);
+ await twoSticks(0,0);const byRail=await frame(m,17);assert.ok(byRail.z< -195.1&&byRail.lastVault===null&&!byRail.parkour);await end();
+ label('phone walks both ways through the mapped Harbour path and cannot auto-vault a guardrail');
  const spawn=await state(m);await add('resetButton');await m.waitForFunction(a=>Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>21,spawn);await live();await end();label('Spawn again relocates to walkable land without dropping the sticks');
  await add('flyButton');await m.waitForFunction(()=>window.__walk.flying&&window.__walk.joysticks.every(Boolean));await end();
  const flyHeight=(await state(m)).cameraY;await add('zoomOut',{move:false});await m.waitForFunction(h=>window.__walk.cameraY>h+1.2&&window.__walk.joysticks[1],flyHeight);await end();
@@ -255,7 +277,7 @@ try{
  await m.waitForFunction(x=>Math.floor(window.__walk.x/7)!==x,Math.floor(mobileStart.x/7),{timeout:35000});await end();matchTufts(mobileGrass,await scenery(m));await take(m,'grass-phone');
  await m.evaluate(()=>window.__setWalkFixture(35.4,-208.8,3.01,.30));await frame(m,3);await take(m,'playground-phone');
  await take(m,'phone');await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
- await visibleFps(m);const boxes=await m.evaluate(()=>Object.fromEntries(['fps','mapButton','flyButton','movePad','viewPad','runButton','skateButton','vaultButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
+ await visibleFps(m);const boxes=await m.evaluate(()=>Object.fromEntries(['fps','mapButton','flyButton','movePad','viewPad','runButton','skateButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
  }await m.close();}
  if(process.env.OFFLINE_HTML){
   const c=await browser.newContext({offline:true,viewport:{width:700,height:460},deviceScaleFactor:1});const f=await c.newPage();const remote=[];f.on('request',r=>{if(/^https?:/i.test(r.url()))remote.push(r.url());});

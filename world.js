@@ -2,6 +2,7 @@ import * as T from 'three';
 import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
+import {roadJunctions} from './road-junctions.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges } from './geography.js';
 import { SUN } from './atmosphere.js';
@@ -241,7 +242,7 @@ function buildings(group,grid,data,maps,quality){
   const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,roof[id%roof.length],0,0,0,near);
   if(near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,base+h+.54,z+.5);chimney.castShadow=true;}
  }
- const fenceLocations=new Set();
+ const fenceLocations=new Set(),{junctions,rails}=roadJunctions(data,grid);
  function rail(a,b,dy,thickness){
   const start=new T.Vector3(a[0],a[1]+dy,a[2]),end=new T.Vector3(b[0],b[1]+dy,b[2]),delta=end.clone().sub(start),c=start.clone().lerp(end,.5);
   const beam=addBox(group,thickness,delta.length()+.05,thickness,metal,c.x,c.y,c.z);beam.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());
@@ -265,17 +266,20 @@ function buildings(group,grid,data,maps,quality){
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(UV,2));g.computeVertexNormals();mesh(group,g,headlandWall);
  }
- for(const [id,ps,kind,hh] of [...data.barriers,...playgroundEdges(data).map(ps=>[0,ps,'fence',1.05])]){
+ for(const [id,ps,kind,hh] of [...data.barriers,...playgroundEdges(data).map(ps=>[0,ps,'fence',1.05]),...rails.map(ps=>[0,ps,'rail',1.03])]){
   const localStone=[1363508854,1363508855,1363508856,1363522590].includes(id);
-  const h=kind==='retaining_wall'?clamp(hh,.4,1.45):clamp(hh,.36,1.7), thickness=kind==='fence'?.07:.53;
+  const isFence=kind==='fence'||kind==='rail',opening=junctions.get(id);
+  const h=kind==='retaining_wall'?clamp(hh,.4,1.45):clamp(hh,.36,1.7), thickness=isFence?.07:.53;
   let wallDistance=0;
   for(let i=1;i<ps.length;i++){
-   const [x,z]=ps[i-1],[ex,ez]=ps[i],xx=(x+ex)/2,zz=(z+ez)/2,l=Math.hypot(ex-x,ez-z);if(l<(kind==='fence'?.02:.19)||!geomPathClipped(20)([xx,zz]))continue;
-   if(kind==='fence'){
-    const points=fenceSpan(ps[i-1],ps[i],grid.terrain);
+   const a=opening?.node===i-1?opening.right:ps[i-1],b=opening?.node===i?opening.left:ps[i];
+   const [x,z]=a,[ex,ez]=b,xx=(x+ex)/2,zz=(z+ez)/2,l=Math.hypot(ex-x,ez-z);if(l<(isFence?.02:.19)||!geomPathClipped(20)([xx,zz]))continue;
+   if(isFence){
+    const points=fenceSpan(a,b,grid.terrain);
     for(const p of points)fencePost(p,h);
     for(let j=1;j<points.length;j++){
      const a=points[j-1],b=points[j];rail(a,b,h,.069);rail(a,b,h*.43,.061);
+     if(kind==='rail')continue;
      const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.56));
      for(let k=1;k<n;k++){
       const t=k/n,fx=T.MathUtils.lerp(a[0],b[0],t),fz=T.MathUtils.lerp(a[2],b[2],t),bottom=grid.terrain(fx,fz)-.037,top=T.MathUtils.lerp(a[1],b[1],t)+h;
@@ -283,7 +287,7 @@ function buildings(group,grid,data,maps,quality){
      }
     }
    }else if(localStone){
-    curvedStoneWall(ps[i-1],ps[i],h,wallDistance);wallDistance+=l;
+    curvedStoneWall(a,b,h,wallDistance);wallDistance+=l;
    }else{
     const dir=-Math.atan2(ez-z,ex-x),n=Math.ceil(l/3.5);
     for(let j=0;j<n;j++){
@@ -292,7 +296,7 @@ function buildings(group,grid,data,maps,quality){
      const cap=addBox(group,l/n+.065,.081,thickness+.13,topStone,px,y+h+.06,pz);cap.rotation.y=dir;
     }
    }
-   if(kind==='fence'||h>.53) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:kind!=='fence'&&hh<=1.28?h:0,test:(xx,zz)=>segmentDistance(xx,zz,ps[i-1],ps[i])<.55});
+   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
  return {blockers,addBox,metal,wood,trim,glass};
@@ -527,10 +531,14 @@ export function makeWorld(scene,grid,data,maps,quality,sites){
  const locals=(x,z)=>buckets.get(cell(x,z))||none;
  const blocks=(x,z)=>locals(x,z).some(b=>occupied(b,x,z));
  const vaultable=(x,z)=>{const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
+ const vaultContact=(x,z,dx,dz)=>{
+  const hit=locals(x,z).filter(b=>occupied(b,x,z));
+  return hit.length&&hit.every(b=>b.vault)&&hit.some(b=>Math.abs(dx*b.nx+dz*b.nz)>.59);
+ };
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges);
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {blocks,plants,vaultable,hardSurface:walkway};
+ return {blocks,plants,vaultable,vaultContact,hardSurface:walkway};
 }

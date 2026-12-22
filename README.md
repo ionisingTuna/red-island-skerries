@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.11.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.12.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -10,22 +10,24 @@ Version 0.11.0. A third-person browser walk around the headland in Skerries, Co.
 
 | Input | Controls |
 | --- | --- |
-| Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; B to skate; Space to vault; R for a new starting spot. |
+| Desktop | WASD or arrows to walk; drag or Q/E to look; Shift to sprint; scroll to zoom; F to fly; M for map; B to skate; R for a new starting spot. |
 | Desktop, keyboard steering on | Toggle with the Keyboard steering button or physical K. A/D or left/right steer the character and follow camera; W/S or up/down move forward/back. On the skateboard, forward pushes and back brakes. Shift sprints, B switches skate/walk, F switches fly/land, and +/− zoom or change flight altitude. |
-| Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. Skate, Vault and Spawn again work while a stick is held. |
+| Touch | Hold the left stick to walk and the right stick to look. Tap Sprint to switch pace, Fly to explore from above, and + or − to change camera distance or flight altitude. Land returns to your walking spot. Skate and Spawn again work while a stick is held. Walk or run into a low obstacle to auto-vault when there is a safe landing. |
 
 Keyboard shortcuts follow the physical positions of the QWERTY keys in the table, so Dvorak works without setup. Arrow keys are available on any layout. Where a browser exposes key labels, the Controls panel uses them.
 
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
 ## What's new
+- Walk or run into a low wall or ledge to vault automatically if there is room on the other side. Fences, tall walls and unsafe drops stop you. Auto-vault is off while skating or flying. The mapped Harbour path has an open gap in its wall with short rails on both sides.
+
 - The Martello Tower has a revised tapered profile, a corbelled projection and hand-made grey stonework with rain marks. Mapped walls around the path have a matching coastal stone palette. The hiker’s nose is less red, without recolouring the coat.
 
 - Open Controls (?) and choose Phone controls to adjust move sensitivity, look sensitivity, and how much stick travel registers around the center. The optional one-thumb ground mode follows the direction you move; pull back to brake on a board. Flight keeps both sticks. Supported browsers remember the settings locally.
 
 - Skate farther on pavement, lose speed on gravel, and push harder through grass. The rider pushes, settles over the deck while coasting, leans into turns and lowers their stance under braking. Untagged surfaces use the map's rendered path type or land cover as an estimate.
 
-- Mouse clicks on game toggles return focus to the scene, so Space vaults instead of repeating the toggle. Tab to a control and use Space or Enter to activate it from the keyboard.
+- Mouse clicks on game toggles return focus to the scene. Tab to a control and use Space or Enter to activate it from the keyboard.
 - Walk/run clips share a stride phase that advances with actual movement. The walk/run blend keeps its footing better during speed changes, and keyboard backpedalling reverses the gait. This is not slope-aware foot planting.
 
 - A live FPS readout sits beside the compass. A more precise camera obstruction check and a softer outward return reduce camera jumps near railings and walls. The renderer skips off-screen land and vegetation in smaller batches and uses simpler wave and cloud shading in compact mode.
@@ -36,7 +38,7 @@ The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, 
 
 - Desktop keyboard steering is optional. It lets you walk, sprint, skate and fly without a mouse. The default mouse and phone controls are unchanged.
 
-- The rigged hiker blends walking and running. Normal walking is still 3.45 m/s; sprint is now 8.25 m/s. Skate over paths, coast or brake, and vault low obstacles where there is a safe landing.
+- The rigged hiker blends walking and running. Normal walking is still 3.45 m/s; sprint is now 8.25 m/s. Skate over paths, coast or brake, and auto-vault low obstacles on foot where there is a safe landing.
 - You start on a randomly selected walkable mapped path. Spawn again picks a different start. Walkers, simulated fish and illustrative boats add movement; the playable harbour deck follows the in-bounds portion of Skerries Pier.
 - The official Tailte Éireann / EPA land cover layer places the exposed rock, coastal sediment, grass and paving where they were mapped in the 2018 survey. The same layer is visible on the field map, alongside walking paths, contour shading and waypoints.
 - The Captains and The Springers now have concrete bathing platforms with pared-back representations of their stairs, walls and railings. The Captains' railed approach follows the mapped path.

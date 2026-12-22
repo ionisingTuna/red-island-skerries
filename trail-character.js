@@ -111,8 +111,10 @@ export async function trailCharacter(scene){
     pose('armL',-.17+push*.22,0,-.19-lean*.14-brake*.15);pose('armR',.19-push*.26,0,.18-lean*.14+brake*.18);
     pose('foreL',-.12-.23*brake);pose('foreR',-.12-.21*brake);
    }else{
-    const arc=Math.sin(phase*Math.PI),climb=mode==='climb';frame.rotation.x=arc*(climb?.31:.24);
-    pose('left',-1.03*arc);pose('right',-.70*arc);pose('kneeL',1.35*arc);pose('kneeR',1.21*arc);pose('armL',-1.09*arc);pose('armR',-1.14*arc);pose('foreL',-.30*arc);pose('foreR',-.31*arc);
+    const arc=Math.sin(phase*Math.PI),climb=mode==='climb',lead=Math.sin(Math.PI*Math.min(1,phase*1.30)),trail=Math.sin(Math.PI*Math.max(0,(phase-.16)/.84));
+    frame.rotation.x=arc*(climb?.36:.34);
+    pose('left',-1.16*lead,0,.08*arc);pose('right',-.72*trail,0,-.08*arc);pose('kneeL',1.42*lead);pose('kneeR',1.19*trail);
+    pose('armL',.61*lead,0,-.23*arc);pose('armR',.47*trail,0,.23*arc);pose('foreL',-.49*lead);pose('foreR',-.43*trail);
    }
   } else {
    const step=advanceGait(gait,metres,fast);gait=step.phase;contact=step.contact&&speed>.55;

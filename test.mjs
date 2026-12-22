@@ -141,3 +141,22 @@ test('hiker nose edit reduces red on face islands without touching the coat, alp
  assert.deepEqual([...t.slice(at(580,455),at(580,455)+4)],[122,65,12,251]);
  const unsupported=new Uint8ClampedArray([207,107,89,255]);assert.equal(softenNoseColour(unsupported,1,1),false);assert.deepEqual([...unsupported],[207,107,89,255]);
 });
+
+import {autoVaultPlan} from './mobility.js';
+import {roadJunctions} from './road-junctions.js';
+test('auto-vault requires fresh aligned input, a low contact and room to land',()=>{
+ const g={terrain:()=>2,sample:()=>12},blocks=x=>x>.51&&x<1.41;
+ const wall={blocks,vaultContact:(x,z,dx)=>dx>.59,vaultable:x=>blocks(x)?.74:0};
+ assert.ok(autoVaultPlan(.40,0,3,0,3,0,g,wall,.54,0)?.x>1.40);
+ assert.equal(autoVaultPlan(.40,0,3,0,0,0,g,wall,.54,0),null);
+ assert.equal(autoVaultPlan(.40,0,3,0,-3,0,g,wall,.54,0),null);
+ assert.equal(autoVaultPlan(.40,0,.8,2.2,.8,2.2,g,wall,.54,.17),null);
+ assert.equal(autoVaultPlan(.40,0,3,0,3,0,g,{...wall,vaultContact:()=>false,vaultable:()=>0},.54,0),null);
+ assert.equal(autoVaultPlan(.40,0,3,0,3,0,{...g,sample:x=>x>1.4?0:12},wall,.54,0),null);
+});
+test('the mapped Harbour crossing has rails either side of an unobstructed route; no gap cut onto submerged ground',()=>{
+ const {junctions,rails}=roadJunctions(geo,grid);const j=junctions.get(1363522586);
+ assert.deepEqual(j.center,[-179.77,-194.65]);assert.equal(j.pathId,103171681);assert.equal(rails.length,4);
+ for(const [a,b] of rails){assert.ok(segmentDistance(...j.center,a,b)>1.35);assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])>2);}
+ assert.equal(roadJunctions(geo,{terrain:()=>1,sample:()=>0}).junctions.size,0);
+});
