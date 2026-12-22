@@ -92,7 +92,7 @@ export async function trailCharacter(scene){
   const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0}=extras;
   root.rotation.y+=angleDifference(root.rotation.y,face)*(1-Math.exp(-12*dt));
   let contact=false;
-  const special=mode==='skate'||mode==='vault'||mode==='climb';
+  const special=mode==='skate'||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump';
   weight=T.MathUtils.damp(weight,special?0:clamp(speed/.8,0,1),13,dt);
   fast=T.MathUtils.damp(fast,clamp((speed-WALK_PACE*.92)/(SPRINT_PACE-WALK_PACE),0,1),8,dt);
   frame.rotation.set(0,0,0);frame.position.set(0,0,0);
@@ -110,6 +110,16 @@ export async function trailCharacter(scene){
     pose('right',-.10+push*.59-returning*.20-brake*.11,.12,-.10-push*.10);pose('kneeR',.32+returning*.59+brake*.30+push*.04);
     pose('armL',-.17+push*.22,0,-.19-lean*.14-brake*.15);pose('armR',.19-push*.26,0,.18-lean*.14+brake*.18);
     pose('foreL',-.12-.23*brake);pose('foreR',-.12-.21*brake);
+   }else if(mode==='mantle'){
+    const ramp=(a,b)=>clamp((phase-a)/(b-a),0,1),reach=ramp(0,.24)*(1-ramp(.60,.83)),pull=ramp(.25,.51)*(1-ramp(.73,.95)),step=ramp(.42,.63)*(1-ramp(.75,.96));
+    frame.rotation.x=.25*pull;pose('body',.18*pull);pose('head',-.21*reach);
+    pose('armL',1.84*reach+.52*pull,0,-.16*reach);pose('armR',1.84*reach+.44*pull,0,.16*reach);
+    pose('foreL',-.65*pull-.18*reach);pose('foreR',-.70*pull-.16*reach);
+    pose('left',-1.45*step,0,.06*pull);pose('right',-.75*pull,0,-.06*pull);pose('kneeL',1.62*step);pose('kneeR',1.10*pull);
+   }else if(mode==='jump'){
+    const tuck=Math.sin(Math.PI*phase);frame.rotation.x=.10*tuck;
+    pose('left',-.62*tuck,0,.04*tuck);pose('right',-.42*tuck,0,-.04*tuck);pose('kneeL',1.04*tuck);pose('kneeR',.86*tuck);
+    pose('armL',.77*tuck,0,-.22*tuck);pose('armR',.69*tuck,0,.22*tuck);pose('foreL',-.37*tuck);pose('foreR',-.35*tuck);
    }else{
     const arc=Math.sin(phase*Math.PI),climb=mode==='climb',lead=Math.sin(Math.PI*Math.min(1,phase*1.30)),trail=Math.sin(Math.PI*Math.max(0,(phase-.16)/.84));
     frame.rotation.x=arc*(climb?.36:.34);

@@ -8,7 +8,8 @@
 #lookPad{right:calc(15px + env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom));font-size:10px;text-align:right}
 #touchActions{display:flex;gap:5px;position:absolute;right:calc(12px + env(safe-area-inset-right));bottom:calc(42px + env(safe-area-inset-bottom))}
 #touchActions button{min-width:44px;min-height:44px;font-weight:700;padding:5px;font-size:18px}
-#touchActions #runButton{font-size:13px;min-width:50px}
+#touchActions :is(#runButton,#jumpButton){font-size:13px;min-width:50px}
+#jumpButton{position:absolute;right:0;bottom:calc(100% + 6px)}
 #runButton[aria-pressed=true]{background:var(--accent);color:var(--dark);border-color:var(--accent)}
 .panel-actions button,.map-actions button{min-height:44px}
 .field-legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:11px;line-height:1.45;color:var(--quiet)}
@@ -36,7 +37,7 @@
 #viewPad>span{position:absolute;bottom:7px;color:#f3e5c6;font-size:9px;font-weight:750;letter-spacing:.13em;pointer-events:none}
 #viewStick{width:40px;height:40px;border:1px solid #f3e2c3a8;background:#223b38d1;border-radius:50%;pointer-events:none}
 #touchActions{right:calc(10px + env(safe-area-inset-right));bottom:calc(149px + env(safe-area-inset-bottom))}
-#touchActions #runButton{min-width:61px}#runButton:disabled{opacity:.42}
+#touchActions :is(#runButton,#jumpButton){min-width:61px}#touchActions button:disabled{opacity:.42}
 #flyButton[aria-pressed=true],#soundButton[aria-pressed=true]{border-color:#ddbf87;background:#384943}
 .tools #helpButton,.tools #soundButton{padding-inline:0}.tools #helpButton span,.tools #soundButton span{margin-inline:0}
 .using-touch #notice{bottom:calc(202px + env(safe-area-inset-bottom))}
@@ -88,3 +89,5 @@
 .spawn-picker{padding-top:0}.spawn-picker summary{min-height:44px;padding:11px 0}.spawn-picker .panel-actions{padding-bottom:1px}.spawn-picker .panel-actions button{flex:1 1 55px}
 
 .scene-options{padding-top:0;margin-bottom:14px}.scene-options summary{min-height:44px;padding:11px 0}.scene-presets button{flex:1 1 94px}.scene-presets button[aria-pressed=true]{background:#ddbf87;color:#162725}.scene-toggle{display:flex;align-items:center;gap:10px;min-height:44px}.scene-toggle input{width:18px;height:18px;accent-color:#ddbf87}
+
+@media(max-width:355px){#location :is(.divider,.hud-version){display:none}}

@@ -1,6 +1,6 @@
 # Red Island, Skerries
 
-Version 0.14.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.15.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
@@ -23,7 +23,7 @@ The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, 
 - Choose Tower, Harbour, Green or Random on the play page. In the game, Map → Start somewhere else does the same; the existing waypoint buttons and one-tap random Spawn again still work. A standalone URL can start at `?start=tower`, `?start=harbour` or `?start=green`.
 - Broken sea foam now follows the shore between incoming wave crests. Controls → Light and weather offers noon, golden hour, rain and night. These are fixed reference scenes, not live weather or a predicted tide.
 
-- Walk or run into a low wall or ledge to vault automatically if there is room on the other side. Fences, tall walls and unsafe drops stop you. Auto-vault is off while skating or flying. The mapped Harbour path has an open gap in its wall with short rails on both sides.
+- Walk or run into a low wall or ledge to vault automatically if there is room on the other side. Press Space or tap Jump while facing a reachable stone wall to grab and pull over it. Choose Stone wall on the play page or in Map → Start somewhere else, walk up to the wall and jump. Only eligible mapped stone walls with a clear landing can be crossed. Fences, buildings, taller seawalls and unsafe drops stay blocked. Jump and auto-vault are off while skating or flying. The mapped Harbour path has an open gap in its wall with short rails on both sides.
 
 - The Martello Tower has a revised tapered profile, a corbelled projection and hand-made grey stonework with rain marks. Mapped walls around the path have a matching coastal stone palette. The hiker’s nose is less red, without recolouring the coat.
 

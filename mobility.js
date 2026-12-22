@@ -115,3 +115,51 @@ export function autoVaultPlan(x,z,dx,dz,intentX,intentZ,grid,world,xx,zz){
  if(!wall&&rise<.39)return null;
  return pickVault(x,z,Math.atan2(dx,-dz),grid,world);
 }
+
+// A short, explicit mantle needs a climbable wall perpendicular to the approach,
+// open takeoff space and a clear standing footprint on the far side.
+export function pickMantle(x,z,yaw,grid,world){
+ const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z),probe=(d,u=0)=>[x+vx*d+vz*u,z+vz*d-vx*u];
+ const land=(a,b)=>gamePassable(grid,a,b,world.blocks)&&grid.sample(a,b,1)>=3;
+ let first=0,wallId,top=-Infinity;
+ for(let n=1;n<=23;n++){
+  const d=n*.13,p=probe(d),hit=world.mantleContact?.(...p,vx,vz),solid=world.blocks(...p);
+  if(grid.sample(...p,1)<3||!Number.isFinite(grid.terrain(...p)))return null;
+  if(!first&&d>1.56)return null;
+  if(solid){
+   if(!hit||hit.top-y<1.24||hit.top-y>2.15||wallId!==undefined&&hit.id!==wallId)return null;
+   if(!first){first=d;wallId=hit.id;}
+   for(const u of [-.25,.25]){const side=probe(d,u);if(world.blocks(...side)){const edge=world.mantleContact?.(...side,vx,vz);if(!edge||edge.id!==wallId||edge.top-y>2.15)return null;top=Math.max(top,edge.top);}}
+   top=Math.max(top,hit.top);continue;
+  }
+  if(!first){if(!land(...p)||Math.abs(grid.terrain(...p)-y)>.43||[-.25,.25].some(u=>!land(...probe(d,u))))return null;continue;}
+  if([-.25,.25].some(u=>{const side=probe(d,u);return world.blocks(...side)&&world.mantleContact?.(...side,vx,vz)?.id!==wallId;}))return null;
+  if(d<first+.76)continue;
+  const [a,b]=p,endY=grid.terrain(a,b);
+  if(endY-y<-.65||endY-y>.7||d-first>1.91)return null;
+  const clear=[[-.30,0],[.30,0],[-.30,.35],[.30,.35],[0,.40]].every(([u,v])=>{const q=probe(d+v,u);return land(...q)&&Math.abs(grid.terrain(...q)-endY)<.34;});
+  if(clear){const [gripX,gripZ]=probe(Math.max(0,first-.22));return {kind:'mantle',x:a,z:b,y:endY,top,gripX,gripZ,yaw,duration:1.13};}
+ }
+ return null;
+}
+const blend=(a,b,t)=>a+(b-a)*t;
+const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+export function mantlePose(p,t){
+ if(t>=1)return {x:p.x,z:p.z,y:p.y,stage:'land'};
+ const a=ease(t/.30),b=ease((t-.30)/.33),c=ease((t-.61)/.24),d=ease((t-.85)/.15);
+ const hold=p.top-1.30,clear=p.top+.19;
+ return {x:blend(blend(p.fromX,p.gripX,a),p.x,c),z:blend(blend(p.fromZ,p.gripZ,a),p.z,c),y:blend(blend(blend(p.fromY,hold,a),clear,b),p.y,d),stage:t<.30?'reach':t<.63?'pull':t<.85?'over':'land'};
+}
+
+// A free jump cannot bypass a fence, building, seawall or slope. Trace the same
+// passable floor as walking, then run the animation only along the verified segment.
+export function pickHop(x,z,yaw,pace,grid,world){
+ const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z),distance=clamp(pace*.43,0,2.1);
+ let a=x,b=z,previous=y;
+ for(let d=.12;d<=distance;d+=.12){
+  const xx=x+vx*d,zz=z+vz*d,next=grid.terrain(xx,zz);
+  if(!gamePassable(grid,xx,zz,world.blocks)||Math.abs(next-y)>.38||Math.abs(next-previous)>.19)break;
+  a=xx;b=zz;previous=next;
+ }
+ return {kind:'jump',x:a,z:b,y:previous,yaw,arc:.63,duration:.54};
+}

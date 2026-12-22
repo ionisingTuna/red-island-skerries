@@ -297,7 +297,7 @@ function buildings(group,grid,data,maps,quality){
      const cap=addBox(group,l/n+.065,.081,thickness+.13,topStone,px,y+h+.06,pz);cap.rotation.y=dir;
     }
    }
-   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
+   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
  return {blockers,addBox,metal,wood,trim,glass};
@@ -541,10 +541,15 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness){
   const hit=locals(x,z).filter(b=>occupied(b,x,z));
   return hit.length&&hit.every(b=>b.vault)&&hit.some(b=>Math.abs(dx*b.nx+dz*b.nz)>.59);
  };
+ const mantleContact=(x,z,dx,dz)=>{
+  const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length)return null;
+  const {id}=hit[0];if(!hit.every(b=>b.mantle&&b.id===id&&Math.abs(dx*b.nx+dz*b.nz)>.79))return null;
+  return {id,top:grid.terrain(x,z)+Math.max(...hit.map(b=>b.mantle+b.topOffset))};
+ };
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges);
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {blocks,plants,vaultable,vaultContact,hardSurface:walkway};
+ return {blocks,plants,vaultable,vaultContact,mantleContact,hardSurface:walkway};
 }
