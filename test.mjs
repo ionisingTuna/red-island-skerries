@@ -24,7 +24,7 @@ test('walk geometry handles horizontal and degenerate segments',()=>{
 });
 
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault } from './mobility.js';
-import { pierSurface } from './harbour.js';
+import { pierApproach, pierSurface } from './harbour.js';
 test('walk speed is preserved, sprint is faster and skating accelerates, coasts, and brakes',()=>{
  assert.equal(WALK_PACE,3.45);assert.equal(SPRINT_PACE,8.25);
  const roll=rideStep(0,1,true,.5);assert.ok(roll>0&&roll<BOARD_TOP);
@@ -44,6 +44,24 @@ test('parkour verifies a low wall and rejects deep water or a tall collision',()
 test('Skerries Pier uses the mapped footprint and does not extend beyond the terrain edge',()=>{
  const deck=pierSurface({areas:[[299252824,[[-365,0],[-300,0],[-300,10],[-365,10],[-365,0]]]]});
  assert.equal(deck.height(-350,5),null);assert.ok(deck.height(-322,5)>1);assert.equal(deck.height(-320,20),null);
+});
+
+test('the mapped road centre crosses the ramp continuously into the pier deck',()=>{
+ const deck=pierSurface(geo),road=geo.paths.find(([id])=>id===23511978)[1];
+ for(const quality of [false,true]){
+  const land=(x,z)=>renderedGround(grid.terrain,x,z,quality),ramp=pierApproach(geo,deck,land);
+  const [start]=road,at=(x,z)=>ramp.height(x,z)??deck.height(x,z)??land(x,z);
+  assert.ok(ramp.rows.length>3);assert.ok(Math.abs(ramp.height(...start)-land(...start))<1e-9);
+  assert.equal(ramp.height(-218,-170),null,'water-side lane is not extended');
+  let last=land(...start);
+  for(let seg=1;seg<=2;seg++){
+   const a=road[seg-1],b=road[seg];for(let i=0;i<=100;i++){
+    const t=i/100,x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t,y=at(x,z);
+    assert.ok(y>1.18&&Math.abs(y-last)<.07,`continuity at ${x},${z}`);last=y;
+   }
+  }
+  assert.equal(ramp.height(...road[2]),null);assert.equal(at(...road[2]),deck.height(...road[2]));
+ }
 });
 
 test('fence rails share the exact ground height at each join and preserve independent way ends',()=>{

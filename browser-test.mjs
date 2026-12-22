@@ -18,6 +18,19 @@ const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-i
  const scenery=p=>p.evaluate(()=>window.__grassState());
  function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
  const grassFixture=async p=>{await p.evaluate(()=>{const candidates=[[72,-131,Math.PI/2],[97,-128,Math.PI/2],[101,-144,Math.PI/2],[97,-103,Math.PI/2]];for(const f of candidates)try{window.__setWalkFixture(...f);return;}catch{}throw new Error('No scenery fixture is on playable ground');});await frame(p);};
+const harbourOnly=process.env.TEST_GROUP==='harbour';
+async function crossPier(p,{move,stop},{suffix,edge=false}={}){
+ await p.evaluate(()=>window.__setWalkFixture(-200.0,-180.41,-1.835,.30));await frame(p,2);
+ if(suffix)await take(p,'harbour-approach-'+suffix);
+ const samples=async(x)=>p.waitForFunction(x=>window.__walk.x<x,x,{timeout:45000});
+ await move();await samples(-208.5);await stop();
+ // A normal turn at the bend, without relocating the walker.
+ await p.evaluate(()=>window.__turnWalkFixture(-1.675));await frame(p,2);
+ await move();await samples(-218);if(suffix)await take(p,'harbour-join-'+suffix);
+ await samples(-227);await stop();const onDeck=await frame(p,3);if(suffix)await take(p,'harbour-deck-'+suffix);
+ assert.ok(onDeck.y>1.2&&onDeck.y<1.5);assert.ok(onDeck.cameraY>onDeck.y+1);
+ if(edge){await p.evaluate(()=>window.__turnWalkFixture(Math.PI));await move();await p.waitForFunction(()=>window.__walk.z>-172.9);const rim=await frame(p,7);await stop();assert.ok(rim.z<-171.5&&rim.y>1.15,'pier edge does not permit entering water');}
+}
 try{
  for(let i=0;i<44;i++){try{if((await fetch(addr)).ok)break;}catch{}await new Promise(r=>setTimeout(r,140));}
  if(shotDir)await mkdir(shotDir,{recursive:true});
@@ -25,6 +38,8 @@ try{
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
  if(process.env.TEST_GROUP!=='mobile'){
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);
+ if(harbourOnly){await crossPier(p,{move:()=>p.keyboard.down('w'),stop:()=>p.keyboard.up('w')},{suffix:"desktop",edge:true});label('desktop keyboard walks from Harbour Road onto the pier and cannot walk into the sea');}
+ else {
  assert.equal((await state(p)).x,45);assert.equal((await state(p)).model,'rigged');assert.ok((await state(p)).routes>=3);await take(p,'tower');label('desktop production build and character spawn');
  assert.equal((await state(p)).audio.enabled,false);
  await p.keyboard.down('w');await p.waitForFunction(()=>window.__walk.audio.enabled&&window.__walk.audio.status==='running');
@@ -100,7 +115,7 @@ try{
  const dvDown=async s=>keySession.send('Input.dispatchKeyEvent',{type:'keyDown',code:dvKeys[s][0],key:dvKeys[s][1],modifiers:s==='Shift'?8:0});
  const dvUp=s=>keySession.send('Input.dispatchKeyEvent',{type:'keyUp',code:dvKeys[s][0],key:dvKeys[s][1]});
  await sequence(dvDown,dvUp,async s=>{await dvDown(s);await dvUp(s);},'Dvorak');
- await p.close();}
+ }await p.close();}
  if(process.env.TEST_GROUP!=='desktop'){
  const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);
  assert.ok(!await m.locator('#steerButton').isVisible());
@@ -123,6 +138,8 @@ try{
   const center=await point(id);const hit=await m.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('button')?.id,center);assert.equal(hit,id,'button is not covered: '+id);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[...ps,{...center,id:3}]});
  }
+ if(harbourOnly){await crossPier(m,{move:()=>twoSticks(0,0),stop:end},{suffix:"phone"});label('simulated phone joystick walks the Harbour Road approach and onto the pier');}
+ else {
  const from=await state(m);assert.equal(from.audio.enabled,false);
  await twoSticks(1,0);await m.waitForFunction(a=>window.__walk.yaw>a.yaw+.17&&Math.hypot(window.__walk.x-a.x,window.__walk.z-a.z)>.20,from);await end();
  const hold=await state(m);await twoSticks(-1,0,false);await m.waitForFunction(a=>window.__walk.yaw<a-.15,hold.yaw);await end();
@@ -158,7 +175,7 @@ try{
  await m.evaluate(()=>window.__setWalkFixture(35.4,-208.8,3.01,.30));await frame(m,3);await take(m,'playground-phone');
  await take(m,'phone');await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
  const boxes=await m.evaluate(()=>Object.fromEntries(['mapButton','flyButton','movePad','viewPad','runButton','skateButton','vaultButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
- await m.close();}
+ }await m.close();}
  if(process.env.OFFLINE_HTML){
   const c=await browser.newContext({offline:true,viewport:{width:700,height:460},deviceScaleFactor:1});const f=await c.newPage();const remote=[];f.on('request',r=>{if(/^https?:/i.test(r.url()))remote.push(r.url());});
   await open(f,pathToFileURL(process.env.OFFLINE_HTML).href);await f.keyboard.down('w');await f.waitForFunction(()=>window.__walk.x<44.5,undefined,{timeout:43000});await f.keyboard.up('w');assert.deepEqual(remote,[]);await c.close();label('standalone HTML runs from disk offline, with keyboard play and zero HTTP requests');

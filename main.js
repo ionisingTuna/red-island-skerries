@@ -6,7 +6,7 @@ import { sky, sea, SUN } from './atmosphere.js';
 import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault } from './mobility.js';
 import { walkers } from './visitors.js';
-import { pierSurface, harbour, shoals } from './harbour.js';
+import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
 import data from './osm-red-island.json';
 import cover from './red-island-cover.json';
 import { shoreSites } from './coast-sites.js';
@@ -101,13 +101,18 @@ async function start(){
  const canvas=renderer.domElement;canvas.setAttribute('aria-label','Drag to look around the 3D scene');canvas.tabIndex=0;$('world').append(canvas);
  const scene=new T.Scene();scene.fog=new T.FogExp2(0xbcc7c5,.00074);
  const [raw,maps]=await Promise.all([loadTerrain(),surfaces(!compact&&!low)]);
- const ground=makeGrid(raw),sites=shoreSites(data,ground.terrain),pier=pierSurface(data);
- const grid={...ground,terrain:(x,z)=>sites.surfaces(x,z)??pier.height(x,z)??ground.terrain(x,z),accessible:(x,z)=>sites.surfaces(x,z)!==null||pier.height(x,z)!==null};
- const shadowSurface=(x,z)=>sites.surfaces(x,z)??pier.height(x,z)??renderedGround(ground.terrain,x,z,!compact&&!low);
+ const ground=makeGrid(raw),quality=!compact&&!low,sites=shoreSites(data,ground.terrain),pier=pierSurface(data);
+ const landView=(x,z)=>renderedGround(ground.terrain,x,z,quality),approach=pierApproach(data,pier,landView);
+ const newSurface=(x,z)=>{
+  const ramp=approach.height(x,z);
+  return sites.surfaces(x,z)??(ramp===null?pier.height(x,z):Math.max(ramp,landView(x,z)));
+ };
+ const grid={...ground,terrain:(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z)),accessible:(x,z)=>newSurface(x,z)!==null};
+ const shadowSurface=(x,z)=>newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
  const atmosphere=sky(scene),water=sea(scene,grid,BOUNDS),sun=lighting(scene,!compact&&!low);
  const world=makeWorld(scene,ground,data,maps,!compact&&!low,sites),character=await trailCharacter(scene);
- const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground);
+ const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,SUN);
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  let bg=null;
@@ -293,6 +298,7 @@ async function start(){
    character.root.rotation.y=face;movement=0;zoom=cameraDistance=5.25;forceShadow=true;
  };
  if(debug){
+  window.__turnWalkFixture=angle=>{halt();vx=vz=0;yaw=displayYaw=angle;face=Math.PI-angle;};
   window.__sceneProbe=(x,z)=>({blocked:world.blocks(x,z),vaultable:world.vaultable(x,z),surface:shadowSurface(x,z)});
   window.__grassState=world.plants.inspectGrass;
   window.__vaultPlan=()=>pickVault(pos.x,pos.z,yaw,grid,world);
