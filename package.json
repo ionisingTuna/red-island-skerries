@@ -1,0 +1,21 @@
+{
+  "name": "red-island-skerries",
+  "version": "0.1.0",
+  "description": "Third-person coastal walk across Red Island, Skerries, Ireland.",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1",
+    "offline": "node offline.mjs",
+    "test:browser": "npm run build && node browser-test.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.1",
+    "vite": "^8.4.5"
+  },
+  "type": "module"
+}

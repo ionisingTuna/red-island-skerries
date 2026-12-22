@@ -1,0 +1,26 @@
+# Map and asset sources
+
+## Map geometry
+
+© OpenStreetMap contributors. [Copyright and attribution](https://www.openstreetmap.org/copyright) · [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+
+`osm-red-island.json` is the independently redistributable, ODbL 1.0 local vector extract used in the game. It preserves OpenStreetMap feature IDs and geometry; it selects local features and transforms their coordinates from WGS84 to a local metric frame. The coastline-distance channel in `red-island-height.bin` is derived from this extract. Both files are shipped, with the build script. Character, game code and original rendering materials are separate from this database. Map and source attribution is visible from the game viewport.
+
+- Snapshot retrieved 22 December 2026 from the [OpenStreetMap map API](https://api.openstreetmap.org/api/0.6/map.json?bbox=-6.1084,53.5796,-6.095,53.5870).
+- The offshore silhouettes use a second [OpenStreetMap map API extract](https://api.openstreetmap.org/api/0.6/map.json?bbox=-6.0947,53.568,-6.073,53.593) for Colt, Saint Patrick’s and Shenick islands. The separate `islands-dem.json` uses cropped Copernicus elevation interpolated to 10 m for their background meshes.
+- [Martello Tower footprint](https://www.openstreetmap.org/way/299254958), [mainland coastline](https://www.openstreetmap.org/way/362767944), [coastal footway](https://www.openstreetmap.org/way/23511530), [The Captain’s](https://www.openstreetmap.org/way/299487824), [The Springboards](https://www.openstreetmap.org/way/299487739).
+- Local X is east, local Z is south, relative to Irish Transverse Mercator (EPSG:2157) easting 725628, northing 760988. The `build-geodata.py` script recreates the extract and raster from the downloaded input files. The 345 × 351 binary grid stores two little-endian signed 16-bit channels per cell, in decimetres: Copernicus elevation and signed distance from the OSM coastline (positive inland). Channel spacing in-game is 2 m; that is an interpolation grid, **not** the source elevation resolution.
+
+## Elevation
+
+Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+
+The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. This independent game is not endorsed by the data providers. Anyone redistributing the elevation data, in modified or original form, must comply with the source terms, including the notices and downstream obligations in Article 6.
+
+- [Copernicus GLO-30 access and dataset documentation](https://registry.opendata.aws/copernicus-dem/) · [GLO-30 licence](https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf) · [Source tile](https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N53_00_W007_00_DEM/Copernicus_DSM_COG_10_N53_00_W007_00_DEM.tif).
+- The source is a roughly 30 m **surface model**, not bare-earth lidar. The game crops and reprojects it, interpolates it into the local grid, and adds a separate shoreline/water treatment and small-scale relief at runtime. Heights around buildings, promontories and cliffs are approximate.
+- [GSI open lidar index](https://data.gov.ie/dataset/open-topographic-lidar-data) was checked; the candidate high-resolution public hillshade services returned no pixel at the headland or did not cover it. [Tailte Éireann's aerial/mapping reproduction terms](https://tailte.ie/map-shop/map-licences-and-copyright/) do not provide a blanket reuse grant. Neither source is bundled. No satellite or local aerial photography is bundled.
+
+## Surfaces and reconstruction
+
+`surfaces.webp` contains resized CC0 diffuse textures from [Poly Haven](https://polyhaven.com/license): [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock), [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry), [Gravel Floor](https://polyhaven.com/a/gravel_floor), [Rough Plaster 03](https://polyhaven.com/a/rough_plaster_03), [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08), and [Rock Wall 08](https://polyhaven.com/a/rock_wall_08). Material images describe generic surfaces, not photographs of their locations in Skerries. The [Skerries News park guide](https://skerriesnews.ie/directory/red-island/) was used as a reference for the headland and tower's appearance; its photos are not shipped. The hiker, buildings, shore rocks, vegetation, sky, water and optional soundscape were built for this game. Buildings are representative renderings over map footprints and are not meant to depict exact current façades.
