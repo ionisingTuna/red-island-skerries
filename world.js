@@ -1,3 +1,4 @@
+import {skateTrack} from './skate-tricks.js';
 import * as T from 'three';
 import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';
@@ -214,7 +215,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
  const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
- let accent=null;const blockers=[],unit=new T.BoxGeometry(1,1,1);
+ let accent=null;const blockers=[],skateTracks=[],unit=new T.BoxGeometry(1,1,1);
  const addBox=(g,w,h,d,mat,x,y,z)=>{const o=mesh(g,unit,mat,x,y,z);o.scale.set(w,h,d);return o;};
  for(const [id,ring,type,levels] of data.buildings){
   const vertices=ring.slice(0,-1);if(vertices.length<3)continue;
@@ -299,6 +300,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
    addBox(group,.66,.11,.62,quayFinishes[0],xx,top+.79,zz);
   }else if(!frontage&&near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;}
  }
+ const addSkate=(kind,points,owner)=>{const t=skateTrack(kind,points,owner);if(t)skateTracks.push(t);};
  const fenceLocations=new Set(),{junctions,rails}=roadJunctions(data,grid);
  function rail(a,b,dy,thickness){
   const start=new T.Vector3(a[0],a[1]+dy,a[2]),end=new T.Vector3(b[0],b[1]+dy,b[2]),delta=end.clone().sub(start),c=start.clone().lerp(end,.5);
@@ -331,8 +333,10 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
   for(let i=1;i<ps.length;i++){
    const a=opening?.node===i-1?opening.right:ps[i-1],b=opening?.node===i?opening.left:ps[i];
    const [x,z]=a,[ex,ez]=b,xx=(x+ex)/2,zz=(z+ez)/2,l=Math.hypot(ex-x,ez-z);if(l<(isFence?.02:.19)||!geomPathClipped(20)([xx,zz]))continue;
+   const owner={};
    if(isFence){
     const points=fenceSpan(a,b,grid.terrain);
+    if(h<=1.15)addSkate('rail',points.map(([x,y,z])=>[x,y+h+.035,z]),owner);
     for(const p of points)fencePost(p,h);
     for(let j=1;j<points.length;j++){
      const a=points[j-1],b=points[j];rail(a,b,h,.069);rail(a,b,h*.43,.061);
@@ -345,18 +349,24 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
     }
    }else if(localStone){
     curvedStoneWall(a,b,h,wallDistance);wallDistance+=l;
+    if(kind==='wall'&&h<=1.18)addSkate('wall',fenceSpan(a,b,grid.terrain,1.65).map(([x,y,z])=>[x,y+h-.03,z]),owner);
    }else{
-    const dir=-Math.atan2(ez-z,ex-x),n=Math.ceil(l/3.5);
+    const dir=-Math.atan2(ez-z,ex-x),n=Math.ceil(l/3.5),tops=[];
     for(let j=0;j<n;j++){
      const t=(j+.5)/n,px=T.MathUtils.lerp(x,ex,t),pz=T.MathUtils.lerp(z,ez,t),y=grid.terrain(px,pz),g=vectorWall(unit,x,z,ex,ez,y,h),ysize=h+.37;
      const o=mesh(group,g,walls,px,y+ysize*.5-.33,pz);o.scale.set(l/n+.04,ysize,thickness);o.rotation.y=dir;
      const cap=addBox(group,l/n+.065,.081,thickness+.13,topStone,px,y+h+.06,pz);cap.rotation.y=dir;
+     tops.push(y+h+.1005);
+    }
+    if(kind==='wall'&&h<=1.18&&tops.every((y,i)=>i===0||Math.abs(y-tops[i-1])<=.10)){
+     const t=skateTrack('wall',Array.from({length:n+1},(_,j)=>[T.MathUtils.lerp(x,ex,j/n),tops[Math.min(n-1,j)],T.MathUtils.lerp(z,ez,j/n)]),owner);
+     if(t)skateTracks.push({...t,tops});
     }
    }
-   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
+   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,skateOwner:owner,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
- return {blockers,addBox,metal,wood,accent};
+ return {blockers,skateTracks,addBox,metal,wood,accent};
 }
 function positionIndex(entries,size=7){
  const buckets=new Map();for(const [a,b,margin] of entries){const x0=Math.floor((Math.min(a[0],b[0])-margin)/size),x1=Math.floor((Math.max(a[0],b[0])+margin)/size),z0=Math.floor((Math.min(a[1],b[1])-margin)/size),z1=Math.floor((Math.max(a[1],b[1])+margin)/size);
@@ -599,6 +609,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  }
  const locals=(x,z)=>buckets.get(cell(x,z))||none;
  const blocks=(x,z)=>locals(x,z).some(b=>occupied(b,x,z));
+ const skateBlocked=(x,z,owner)=>locals(x,z).some(b=>b.skateOwner!==owner&&occupied(b,x,z));
  const vaultable=(x,z)=>{const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
  const vaultContact=(x,z,dx,dz)=>{
   const hit=locals(x,z).filter(b=>occupied(b,x,z));
@@ -618,5 +629,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const walkway=(x,z)=>nearby(x,z)||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {blocks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
+ return {blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
 }

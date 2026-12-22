@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {spawn} from 'node:child_process';
+import {chromium} from 'playwright';
+const port='4197',addr=`http://127.0.0.1:${port}`,shots=process.env.SHOT_DIR;
+const srv=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',port,'--strictPort'],{stdio:'inherit'});
+const err=[];let browser;
+const read=p=>p.evaluate(()=>window.__walk);
+const wait=(p,f,arg)=>p.waitForFunction(f,arg,{timeout:14500});
+try{
+ if(shots)await mkdir(shots,{recursive:true});
+ for(let i=0;i<50;i++){try{if((await fetch(addr)).ok)break;}catch{}await new Promise(r=>setTimeout(r,120));}
+ browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+ const open=async(options)=>{const p=await browser.newPage(options);p.on('pageerror',e=>err.push(e.message));p.on('console',m=>{if(m.type()==='error')err.push(m.text());});await p.goto(addr+'/?test&software');await wait(p,()=>window.__walk?.draws>0);return p;};
+ const p=process.env.MOBILE_ONLY?null:await open({viewport:{width:920,height:600}});
+ const done=q=>wait(q,()=>window.__walk?.skateMode==='skate');
+ const play=async(kind,q=p)=>{
+  const setup=await q.evaluate(k=>window.__findSkateFixture(k),kind);console.log('setup',kind,JSON.stringify(setup.fixture));assert.ok(setup,`found actual ${kind}`);
+  await q.evaluate(f=>window.__setWalkFixture(...f),setup.fixture);return setup;
+ };
+ async function clip(q,kind,setup){
+  await wait(q,()=>window.__walk.skateMode==='grind');
+  const slide=await read(q);assert.equal(slide.skateTrick,kind);assert.ok(Math.abs(slide.deckY-slide.y)<.0001);
+  const x=slide.x-setup.plan.track.x,z=slide.z-setup.plan.track.z;
+  assert.ok(Math.abs(-x*setup.plan.track.uz+z*setup.plan.track.ux)<.001);
+  if(shots)await q.screenshot({path:`${shots}/${kind}-${q.viewportSize().width}.png`});
+  await done(q);const end=await read(q),probe=await q.evaluate(({x,z})=>window.__sceneProbe(x,z),end);
+  assert.ok(!probe.blocked&&end.shore>.8&&Math.abs(end.y-probe.surface)<.32);
+  console.log('PASS',kind,q.viewportSize().width,JSON.stringify({travel:Math.hypot(slide.x-setup.fixture[0],slide.z-setup.fixture[1]),slide:slide.deckY,landing:end.y,draws:slide.draws}));
+ }
+ if(p){
+ const rail=await play('rail');
+ await p.keyboard.press('b');await p.keyboard.down('w');await wait(p,()=>window.__walk.boardSpeed>1.72);await p.keyboard.press('Space');await p.keyboard.up('w');await clip(p,'rail',rail);
+ await p.locator('#helpButton').click();await p.locator('#helpDialog .scene-options').nth(1).locator('summary').click();await p.getByRole('button',{name:'Noon',exact:true}).click();
+ const wall=await play('wall');
+ await p.keyboard.press('b');await p.keyboard.down('w');await wait(p,()=>window.__walk.boardSpeed>1.72);await p.keyboard.press('Space');await p.keyboard.up('w');await clip(p,'wall',wall);
+ await p.evaluate(()=>window.__setWalkFixture(45,-125,-1.96,.23));await p.keyboard.press('b');await p.keyboard.press('Space');
+ await wait(p,()=>window.__walk.skateMode==='ollie'&&window.__walk.deckPitch<-.09);assert.equal((await read(p)).skateTrick,'ollie');await done(p);
+ await p.keyboard.press('b');await p.keyboard.press('Space');await wait(p,()=>window.__walk.parkour);await wait(p,()=>!window.__walk.parkour);console.log('PASS flat-ground ollie and ordinary jump after skating');
+ await p.close();}
+ const m=await open({viewport:{width:390,height:740},hasTouch:true,isMobile:true,deviceScaleFactor:1});const mr=await play('rail',m);
+ await m.locator('#skateButton').tap();const button=m.locator('#jumpButton');assert.equal(await button.textContent(),'Ollie');assert.ok(await button.isEnabled());
+ const c=await m.context().newCDPSession(m),pad=await m.locator('#movePad').boundingBox(),ollie=await button.boundingBox();
+ const stick={x:pad.x+pad.width*.5,y:pad.y+pad.height*.13,id:1},tap={x:ollie.x+ollie.width*.5,y:ollie.y+ollie.height*.5,id:3};
+ assert.equal(await m.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('button')?.id,tap),'jumpButton');
+ await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[stick]});await wait(m,()=>window.__walk.boardSpeed>1.72);
+ await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[stick,tap]});await wait(m,()=>window.__walk.skateMode==='ollie'||window.__walk.skateMode==='grind');await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ await clip(m,'rail',mr);assert.deepEqual(err,[]);
+}finally{await browser?.close();srv.kill();}

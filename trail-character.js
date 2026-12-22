@@ -94,9 +94,10 @@ export async function trailCharacter(scene,nightFeatures){
  let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
  const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
  return {root,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0}=extras;
+  const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0}=extras;
   let contact=false;
-  const special=mode==='skate'||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
+  const board=mode==='skate'||mode==='ollie'||mode==='grind'||mode==='skate-land';
+  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
   const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
   root.rotation.y+=yawDelta;
   const turnRate=dt>0?yawDelta/dt:0,pace=clamp(speed/WALK_PACE,0,1);
@@ -130,6 +131,15 @@ export async function trailCharacter(scene,nightFeatures){
     pose('right',-.10+push*.59-returning*.20-brake*.11,.12,-.10-push*.10);pose('kneeR',.32+returning*.59+brake*.30+push*.04);
     pose('armL',-.17+push*.22,0,-.19-lean*.14-brake*.15);pose('armR',.19-push*.26,0,.18-lean*.14+brake*.18);
     pose('foreL',-.12-.23*brake);pose('foreR',-.12-.21*brake);
+   }else if(board){
+    const tuck=mode==='ollie'?Math.sin(Math.PI*phase):0,grind=mode==='grind'?1:0,hit=mode==='skate-land'?Math.sin(Math.PI*phase):0;
+    const squat=.24+.74*tuck+.44*grind+.76*hit,reach=.57*tuck+.75*grind+.65*hit,rock=grind*Math.sin(phase*Math.PI*3)*.035;
+    frame.rotation.set(.06+.12*hit,deckTurn-.68,rock);frame.position.set(0,.057-.18*squat,0);
+    pose('hips',-.19*squat,.08,.11*rock);pose('body',.13+.18*squat,deckTurn*-.18,.11*rock);pose('head',-.14,.30-deckTurn*.27);
+    pose('left',-.26-.68*squat,0,.12);pose('right',-.14-.57*squat,.12,-.13);
+    pose('kneeL',.38+.92*squat);pose('kneeR',.33+.82*squat);
+    pose('armL',.10+.70*reach,.04,-.27-.62*reach);pose('armR',.20+.45*reach,-.05,.28+.66*reach);
+    pose('foreL',-.20-.18*reach);pose('foreR',-.25-.12*reach);
    }else if(mode==='mantle'){
     const ramp=(a,b)=>clamp((phase-a)/(b-a),0,1),reach=ramp(0,.24)*(1-ramp(.60,.83)),pull=ramp(.25,.51)*(1-ramp(.73,.95)),step=ramp(.42,.63)*(1-ramp(.75,.96));
     frame.rotation.x=.25*pull;pose('body',.18*pull);pose('head',-.21*reach);
@@ -177,6 +187,9 @@ export function skateDeck(scene){
  const group=new T.Group();scene.add(group);group.visible=false;
  function box(w,h,d,x,y,z,c){const m=new T.Mesh(new T.BoxGeometry(w,h,d),new T.MeshStandardMaterial({color:c,roughness:.82}));m.position.set(x,y,z);m.castShadow=true;group.add(m);return m;}
  box(.235,.022,.70,0,.096,0,0x48392d);box(.222,.012,.70,0,.111,0,0x252829);
+ box(.208,.002,.014,0,.118,-.217,0xba5b43);box(.203,.002,.007,0,.118,-.190,0xbdb09a);
+ box(.095,.012,.23,0,.077,0,0x7a3929);
+ for(const z of [-.24,.24])box(.237,.018,.058,0,.056,z,0x879095);
  for(const z of [-.34,.34]){const a=box(.235,.035,.13,0,.109,z,0x4f4031);a.rotation.x=Math.sign(z)*-.23;}
  for(const z of [-.24,.24])for(const x of [-.115,.115]){const m=new T.Mesh(new T.CylinderGeometry(.033,.033,.045,11),new T.MeshStandardMaterial({color:0xd8cabb,roughness:.63}));m.rotation.z=Math.PI/2;m.position.set(x,.039,z);group.add(m);}
  return group;

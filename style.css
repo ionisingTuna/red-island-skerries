@@ -91,3 +91,5 @@
 .scene-options{padding-top:0;margin-bottom:14px}.scene-options summary{min-height:44px;padding:11px 0}.scene-presets button{flex:1 1 94px}.scene-presets button[aria-pressed=true]{background:#ddbf87;color:#162725}.scene-toggle{display:flex;align-items:center;gap:10px;min-height:44px}.scene-toggle input{width:18px;height:18px;accent-color:#ddbf87}
 
 @media(max-width:355px){#location :is(.divider,.hud-version){display:none}}
+
+@media (orientation:portrait){.using-touch #notice{bottom:calc(252px + env(safe-area-inset-bottom));max-width:calc(100% - 24px);white-space:normal}}

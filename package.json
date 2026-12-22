@@ -1,9 +1,9 @@
 {
   "name": "red-island-skerries",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "description": "Third-person coastal walk across Red Island, Skerries, Ireland.",
   "scripts": {
-    "test": "node --test test.mjs release.test.mjs",
+    "test": "node --test test.mjs release.test.mjs skate-tricks.test.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
