@@ -1,6 +1,7 @@
 import * as T from 'three';
 import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';
+import {pathGround,pathWidth} from './mobility.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges } from './geography.js';
 import { SUN } from './atmosphere.js';
@@ -33,9 +34,8 @@ function groundMask(data,quality) {
  for(const [,ps,type] of data.areas){ if(!['parking','pedestrian','playground','breakwater'].includes(type))continue;
   trace(ps);k.fillStyle=marks[type==='parking'?'asphalt':type==='playground'?'playground':'concrete'];k.fill(); }
  for(const [,ps,kind,surface] of data.paths){
-  const narrow=['footway','path','steps','pedestrian'].includes(kind);
-  const name=surface==='gravel'||surface==='fine_gravel'||kind==='path'?'trail':surface==='concrete'||surface==='paving_stones'?'concrete':narrow?'trail':'asphalt';
-  trace(ps);k.lineWidth=narrow?kind==='path'?1.02:1.8:kind==='service'?3.8:5.10;k.strokeStyle=marks[name];k.stroke();
+  const name=pathGround(kind,surface);if(name==='grass')continue;
+  trace(ps);k.lineWidth=pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
  }
  const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=8;return tex;
 }
