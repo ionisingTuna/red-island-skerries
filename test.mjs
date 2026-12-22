@@ -267,3 +267,19 @@ test('night fixtures sit on dry ground or supported pier surfaces; baked illumin
  assert.ok(map.some(n=>n>250));assert.ok(map.filter(n=>n>1).length<map.length*.28);
  assert.ok(bakeNightField(lights,()=>false).every(v=>v===0));
 });
+
+import { harbourFrontage,quayGable } from './harbour-roofs.js';
+test('quay gables keep their exact footprints, share a ridge and leave flat blocks alone',()=>{
+ const signed=poly=>poly.reduce((a,[x,z],i)=>{const [u,v]=poly[(i+1)%poly.length];return a+x*v-u*z;},0)/2;
+ let n=0;
+ for(const [id,closed] of geo.buildings){const spec=harbourFrontage(id);if(!spec||!spec.rise)continue;
+  const ring=closed.slice(0,-1),g=quayGable(ring,spec.rise);assert.ok(g,id);n++;
+  const area=g.roofs.reduce((acc,face)=>acc+signed(face.map(({x,z})=>[x,z])),0);
+  assert.ok(Math.abs(area-Math.abs(signed(ring)))<1e-7);
+  assert.equal(g.ridge.length,2);
+  for(const {x,z} of g.ridge)assert.ok(Math.abs(g.height(x,z)-spec.rise)<1e-7);
+  for(const {x,z} of g.fascia)assert.ok(g.height(x,z)>=0&&g.height(x,z)<=spec.rise);
+ }
+ assert.equal(n,5);assert.equal(harbourFrontage(299379069).rise,0);
+ assert.equal(quayGable([[0,0],[1,1],[2,0],[1,.1]],2),null);
+});

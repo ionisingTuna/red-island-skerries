@@ -3,6 +3,7 @@ import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
+import {harbourFrontage,quayGable} from './harbour-roofs.js';
 import {windowGlow} from './light-cycle.js';
 import {fixtureMeshes,towerAccent} from './night-features.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -137,7 +138,7 @@ function batchScenery(source,scene){
   const k=`${n.material.id},${+n.castShadow},${Math.floor(ref.x/68)},${Math.floor(ref.z/68)}`;
   if(!bins.has(k))bins.set(k,{mat:n.material,shadow:n.castShadow,parts:[]});
   const g=(n.geometry.index?n.geometry.toNonIndexed():n.geometry.clone()).applyMatrix4(n.matrixWorld);
-  for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a))g.deleteAttribute(a);
+  for(const a of Object.keys(g.attributes))if(!['position','normal','uv'].includes(a)&&!(a==='color'&&n.material.vertexColors))g.deleteAttribute(a);
   if(n.userData.windowLevel!==undefined){
    const cells=new Uint8Array(g.attributes.position.count);cells.fill(Math.round(n.userData.windowLevel*255));
    g.setAttribute('windowLevel',new T.BufferAttribute(cells,1,true));
@@ -205,6 +206,11 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
  const headlandWall=standard(0xc5c0b5,maps[5],{side:T.DoubleSide});
  const plaster=[0xe0d0b1,0xd5d2c6,0xbcada5,0xb3bdb5,0xcac2a5,0xd9d4c4].map(c=>standard(c,maps[3],{side:T.DoubleSide}));
  const roof=[0x403831,0x50433a,0x675447,0x46494a,0x575950].map(c=>standard(c,maps[5],{side:T.DoubleSide}));
+ const quayFinishes=[0x504f55,0x514d4a,0x595155].map(c=>standard(c,maps[5],{side:T.DoubleSide})),quayWall=standard(0xffffff,maps[3],{side:T.DoubleSide,vertexColors:true});
+ // Reuse the existing albedo map for low-contrast render grain, without
+ // importing its original pigment into the painted frontage colours.
+ quayWall.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;',
+  'float grain=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb*=mix(.76,.99,smoothstep(.045,.47,grain));'));};
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
  const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
@@ -253,7 +259,8 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
    continue;
   }
   const h=type==='shed'||type==='toilets'?2.5:clamp(levels,1,3)*2.55+.18;
-  const colour=id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
+  const frontage=harbourFrontage(id),gable=frontage&&quayGable(vertices,frontage.rise),eaves=base+h;
+  const colour=frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
   const wx=[],tex=[];
   for(let i=0;i<vertices.length;i++){
    const a=vertices[i],b=vertices[(i+1)%vertices.length],l=Math.hypot(a[0]-b[0],a[1]-b[1]);
@@ -269,11 +276,28 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
     }
    }
   }
-  const wallGeo=new T.BufferGeometry();wallGeo.setAttribute('position',new T.Float32BufferAttribute(wx,3));wallGeo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));wallGeo.computeVertexNormals();mesh(group,wallGeo,colour,0,0,0,near);
+  if(gable)for(let i=0;i<gable.fascia.length;i++){
+   const a=gable.fascia[i],b=gable.fascia[(i+1)%gable.fascia.length],ha=gable.height(a.x,a.z),hb=gable.height(b.x,b.z),l=Math.hypot(b.x-a.x,b.z-a.z);
+   if(ha+hb<1e-5)continue;
+   const p=[a.x,eaves,a.z],q=[b.x,eaves,b.z],t=[b.x,eaves+hb,b.z],u=[a.x,eaves+ha,a.z];
+   if(hb>1e-5){wx.push(...p,...q,...t);tex.push(0,h*.35,l*.35,h*.35,l*.35,(h+hb)*.35);}
+   if(ha>1e-5){wx.push(...p,...t,...u);tex.push(0,h*.35,l*.35,(h+hb)*.35,0,(h+ha)*.35);}
+  }
+  const wallGeo=new T.BufferGeometry();wallGeo.setAttribute('position',new T.Float32BufferAttribute(wx,3));wallGeo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));wallGeo.computeVertexNormals();
+  if(frontage){const c=rgb(frontage.paint),colours=new Float32Array(wx.length);for(let i=0;i<colours.length;i+=3){colours[i]=c.r;colours[i+1]=c.g;colours[i+2]=c.b;}wallGeo.setAttribute('color',new T.BufferAttribute(colours,3));}
+  mesh(group,wallGeo,colour,0,0,0,near);
   const rr=vertices.map(([x,z])=>new T.Vector2(x,z)),faces=T.ShapeUtils.triangulateShape(rr,[]),p=[],u=[];
-  for(const face of faces)for(const i of [face[0],face[2],face[1]]){const [xx,zz]=vertices[i];p.push(xx,base+h+.06,zz);u.push(xx*.31,zz*.31);}
-  const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,roof[id%roof.length],0,0,0,near);
-  if(near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,base+h+.54,z+.5);chimney.castShadow=true;}
+  if(gable){
+   for(const side of gable.roofs)for(let n=1;n<side.length-1;n++)for(const node of [side[0],side[n+1],side[n]]){
+    const {x:xx,z:zz}=node,dy=gable.height(xx,zz);p.push(xx,eaves+dy,zz);u.push(gable.along(xx,zz)*.31,dy*.51);
+   }
+  }else for(const face of faces)for(const i of [face[0],face[2],face[1]]){const [xx,zz]=vertices[i];p.push(xx,eaves+.06,zz);u.push(xx*.31,zz*.31);}
+  const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,frontage?quayFinishes[frontage.finish]:roof[id%roof.length],0,0,0,near);
+  if(gable&&frontage.rise>1.15){
+   const [a,b]=gable.ridge,xx=a.x*.24+b.x*.76,zz=a.z*.24+b.z*.76,top=eaves+gable.height(xx,zz);
+   addBox(group,.58,.88,.54,wood,xx,top+.33,zz);
+   addBox(group,.66,.11,.62,quayFinishes[0],xx,top+.79,zz);
+  }else if(!frontage&&near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;}
  }
  const fenceLocations=new Set(),{junctions,rails}=roadJunctions(data,grid);
  function rail(a,b,dy,thickness){

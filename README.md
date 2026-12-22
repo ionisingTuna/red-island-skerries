@@ -2,9 +2,11 @@
 
 Night is the default. Start at Harbour for streetlights, warm windows and lit pier markers, or visit the Martello Tower to see its lit entrance. Choose Noon, Golden hour or Rain in Controls → Light and weather. The night lighting is illustrative, not a record of the real fixtures.
 
+Harbour Road has a mix of pitched and flat rooflines, with a few different render colours. The styles are based on Skerries references; individual façades are not surveyed.
+
 The hiker steps around when turning in place with Keyboard steering, and leans into turns while walking or running. Movement and camera controls are unchanged.
 
-Version 0.19.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
+Version 0.20.0. A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
 ## Play
 
