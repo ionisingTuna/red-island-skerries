@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { thatchEaveTufts } from './thatch-detail.js';
 import { manowarData as data,manowarOffset,manowarHeight as height,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const stone=[0x777b6e,0x8b8980,0x999681],grass=[0x4e5d39,0x5c6842,0x606d42,0x68724a];
@@ -75,6 +76,8 @@ function pubPaving(group,lit){
 function thatchTexture(){return canvasTex(512,256,(c,w,h)=>{
  const noise=rand(62547);c.fillStyle='#514335';c.fillRect(0,0,w,h);
  for(let i=0;i<16600;i++){const x=noise()*w,y=noise()*h,a=noise(),l=2+noise()*14;const shade=Math.round(58+62*a+12*Math.sin(y*.037));c.strokeStyle=`rgba(${shade+21},${shade+11},${shade-2},${.35+noise()*.53})`;c.lineWidth=.19+noise()*.48;c.beginPath();c.moveTo(x,y);c.lineTo(x+(noise()-.5)*3.2,y+l);c.stroke();}
+ // Staggered, fine straw strokes keep the surface organic rather than tiled.
+ for(let i=0;i<1400;i++){const x=noise()*w,y=noise()*h,l=8+noise()*28;c.strokeStyle=noise()<.5?'#d0b48542':'#251f1960';c.lineWidth=.35+noise()*.5;c.beginPath();c.moveTo(x,y);c.lineTo(x+(noise()-.5)*5,y+l);c.stroke();}
  for(let j=0;j<5;j++){const y=(j+.6)*h/5;c.fillStyle='#30291f38';c.fillRect(0,y,w,1.4);}
 });}
 function panel(group,w,h,texture,x,y,z,yaw=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:texture,side:T.DoubleSide,roughness:.82}));m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);}
@@ -113,6 +116,8 @@ export function makeManowar(scene,quality,lit){
  B(plaster,16.50,.99,-5.24,7.02,3.39,10.48);hip(slate,12.98,20.03,2.63,4.04,10.48,.19);
  // Shallow eaves and the flush rooflights shown in the frontage photos.
  B(thatchBrow,-8.35,2.32,.232,21.65,.16,.24);B(thatch,-8.36,2.39,.244,21.60,.135,.185);
+ // A restrained uneven fringe, batched with the existing thatch material.
+ for(const t of thatchEaveTufts()) B(thatch,t.x,2.32-t.drop*.5,t.z,t.width,t.drop,.08);
  B(black,7.69,3.48,.193,10.95,.067,.12);B(black,16.50,2.63,.193,7.40,.067,.12);
  for(const x of [5.68,9.46])rooflight(x,3.48,5.25,8.9,.82,1.04);
  for(const x of [15.14,17.12])rooflight(x,2.63,4.04,10.48,.70,.91);
