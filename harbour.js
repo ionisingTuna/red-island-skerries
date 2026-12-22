@@ -1,0 +1,69 @@
+import * as T from 'three';
+import { WATER,pointInPolygon } from './geography.js';
+const PIER=299252824;
+const section=-333.5, pierTop=1.22;
+function crop(ring){const out=[];for(let i=1;i<ring.length;i++){
+ const a=ring[i-1],b=ring[i],ai=a[0]>=section,bi=b[0]>=section;
+ if(ai!==bi)out.push([section,a[1]+(b[1]-a[1])*(section-a[0])/(b[0]-a[0])]);
+ if(bi)out.push(b);
+}return out;}
+export function pierSurface(data){
+ const row=data.areas.find(a=>a[0]===PIER),ring=row?crop(row[1]):[];
+ function height(x,z){if(!pointInPolygon(x,z,ring))return null;return pierTop+(Math.min(1,Math.max(0,(x+237)/16))*.18);}
+ return {ring,height};
+}
+function surface(ring,style,material){const xy=ring.map(p=>new T.Vector2(...p)),P=[],U=[];
+ for(const q of T.ShapeUtils.triangulateShape(xy,[]))for(const i of [q[0],q[2],q[1]]){
+  const [x,z]=ring[i];P.push(x,style(x,z),z);U.push(x*.63,z*.63);
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.computeVertexNormals();return new T.Mesh(g,material);
+}
+const std=(color,params={})=>new T.MeshStandardMaterial({color,roughness:.88,...params});
+export function harbour(scene,pier,maps,grid){
+ const {ring}=pier;if(!ring.length)return {update(){}};
+ const top=std(0x8d8778,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),cap=std(0xa49c8d),iron=std(0x3a4140),rust=std(0x625148),rope=std(0x7f7769);
+ const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
+ const deck=surface(ring,(x)=>height(x)-.022,top);deck.receiveShadow=true;scene.add(deck);
+ const P=[],U=[], cube=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,8);
+ const add=(g,mt,x,y,z,sx,sy,sz,parent=scene)=>{const m=new T.Mesh(g,mt);m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.receiveShadow=true;parent.add(m);return m;};
+ for(let i=0;i<ring.length;i++){
+  const [a,b]=[ring[i],ring[(i+1)%ring.length]],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.2)continue;
+  for(const [v,y,m] of [[a,-2.2,0],[b,-2.2,l],[b,height(b[0]),l],[a,-2.2,0],[b,height(b[0]),l],[a,height(a[0]),0]]){P.push(v[0],y,v[1]);U.push(m*.22,y*.37);}
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=height(x),edge=add(cube,cap,x,y+.008,z,l,.13,.235);edge.rotation.y=-Math.atan2(dz,dx);
+  if(i%2===1)for(let d=3;d<l-1;d+=12){const px=a[0]+dx*d/l,pz=a[1]+dz*d/l;add(cyl,iron,px,height(px)+.20,pz,.103,.44,.103);add(cyl,rust,px,height(px)+.40,pz,.148,.10,.148);}
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.computeVertexNormals();scene.add(new T.Mesh(g,wall));
+ const boat=[];
+ for(const [i,[x,z,heading]] of [[-242,-162,.24],[-266,-160,.38],[-282,-155,.6],[-253,-189,-.32],[-305,-139,1.1]].entries()){
+  if(grid.sample(x,z,1)>-3.4)continue;
+  const root=new T.Group();root.position.set(x,WATER,z);root.rotation.y=heading;scene.add(root);
+  const c=[0x263f45,0x503327,0x445b4b,0x666f65,0x453745][i],hull=std(c),wood=std(0x887969),white=std(0xd5d1ba),window=std(0x35474c);
+  const size=3.12+i*.17,w=.67+i*.09;
+  const shape=new T.Shape();shape.moveTo(0,size/2);shape.bezierCurveTo(w,size*.29,w,-size*.19,w*.61,-size*.50);shape.lineTo(-w*.61,-size*.50);shape.bezierCurveTo(-w,-size*.19,-w,size*.29,0,size/2);
+  const outer=new T.ExtrudeGeometry(shape,{depth:.32,steps:1,curveSegments:5,bevelEnabled:true,bevelThickness:.13,bevelSize:.09,bevelSegments:1});outer.rotateX(Math.PI/2);
+  add(outer,hull,0,.32,0,1,1,1,root);
+  const panels=new T.ShapeGeometry(shape,7);panels.rotateX(-Math.PI/2);add(panels,wood,0,.335,0,.88,1,.90,root);
+  add(cube,white,0,.441,-.46,w*1.22,.17,1.1,root);
+  if(i%2===1){add(cube,white,0,.72,-.37,w*1.06,.50,.82,root);add(cube,window,0,.79,.05,w*.87,.18,.028,root);add(cube,white,0,1.01,-.37,w*1.23,.08,1.01,root);add(cyl,iron,.24,1.17,-.57,.017,.28,.017,root);}
+  for(const j of [-1,1])add(cyl,rope,w*.89*j,.25,-.10,.056,.25,.056,root);
+  boat.push({root,x,z,heading});
+ }
+ return {update(t){for(const b of boat){b.root.position.y=WATER+.071*Math.sin(t*1.61+b.z);b.root.rotation.set(.021*Math.sin(t*1.20+b.x),b.heading+Math.sin(t*.88+b.z)*.027,.035*Math.sin(t*1.46-b.z));}}};
+}
+const schools=[[218,-215,3.1],[202,-226,3.0],[226,-202,2.8],[186,-21,3.1],[-239,-162,2.9],[-274,-159,3.2],[-285,-151,2.5]];
+export function shoals(scene,grid,compact){
+ const body=new T.SphereGeometry(1,9,5),tail=new T.BufferGeometry();tail.setAttribute('position',new T.Float32BufferAttribute([0,0,0,0,.069,-.13,0,-.063,-.13],3));tail.computeVertexNormals();
+ const material=new T.MeshBasicMaterial({color:0x3d6761,side:T.DoubleSide,transparent:true,opacity:.76,depthWrite:false});
+ const pool=schools.map(([x,z,r],i)=>({x,z,r,i,fish:Array.from({length:compact?5:8},(_,j)=>{
+  const group=new T.Group(),silver=new T.Mesh(body,material),fin=new T.Mesh(tail,material);silver.scale.set(.035,.043,.186);silver.rotation.y=j*.11;fin.position.z=-.146;group.add(silver,fin);scene.add(group);return {group,fin};
+ })}));
+ function update(t,eye){let live=0;for(const school of pool){const {x,z,r,i,fish}=school,show=(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32;
+  for(let j=0;j<fish.length;j++){
+   const {group,fin}=fish[j];group.visible=false;if(!show)continue;
+   const a=t*(.61+i*.035)+i+j*.231,dd=r+(j%3)*.62,xx=x+Math.sin(a)*dd+.21*j,zz=z+Math.cos(a)*dd*.79+(j%2)*.42;
+   if(grid.sample(xx,zz,1)>-4.8||grid.terrain(xx,zz)>WATER-.07)continue;
+   group.visible=true;live++;group.position.set(xx,WATER+.027+j*.001,zz);group.rotation.set(0,Math.atan2(Math.cos(a),-Math.sin(a)*.79),.33*Math.sin(a*4+i));fin.rotation.y=Math.sin(t*12+j)*.51;
+  }
+ }return live;}
+ return {update};
+}

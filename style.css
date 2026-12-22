@@ -43,3 +43,8 @@
 @media(max-width:405px){.tools{gap:4px}.tools button{padding-inline:7px}#mapButton span{display:none}#location{padding-inline:7px}.title{font-size:24px}}
 @media(max-width:355px){#location .irish{display:none}.tools button{min-width:44px}#location .eyebrow{letter-spacing:.07em;gap:4px}.title{font-size:20px}}
 @media(max-height:475px) and (orientation:landscape){#viewPad{width:83px;height:83px;bottom:calc(30px + env(safe-area-inset-bottom))}#touchActions{bottom:calc(121px + env(safe-area-inset-bottom))}.using-touch #notice{bottom:calc(35px + env(safe-area-inset-bottom))}}
+#movementActions{position:absolute;right:max(16px,env(safe-area-inset-right));top:68px;display:flex;gap:5px;pointer-events:none}
+#movementActions button{pointer-events:auto;min-height:44px;min-width:48px;padding:6px 9px;font-size:12px;font-weight:680}
+#movementActions button:disabled{opacity:.42}#skateButton[aria-pressed=true]{background:var(--accent);color:var(--dark)}
+.tools button,#touchActions button,#movementActions button,.quiet{touch-action:manipulation}
+@media(max-width:560px){#movementActions{right:calc(10px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));gap:4px}#movementActions button{padding:5px 7px;font-size:11px}#compass{top:calc(96px + env(safe-area-inset-top))}#target{top:calc(110px + env(safe-area-inset-top))}}

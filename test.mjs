@@ -22,3 +22,26 @@ test('named real footprint, mapped coastline and paths are present in the distri
 test('walk geometry handles horizontal and degenerate segments',()=>{
  assert.equal(segmentDistance(2,2,[0,0],[3,0]),2);assert.equal(segmentDistance(2,0,[0,0],[0,0]),2);assert.ok(Math.abs(angleDifference(Math.PI-.1,-Math.PI+.1)-.2)<1e-9);
 });
+
+import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, chooseSpawn, rideStep, pickVault } from './mobility.js';
+import { pierSurface } from './harbour.js';
+test('walk speed is preserved, sprint is faster and skating accelerates, coasts, and brakes',()=>{
+ assert.equal(WALK_PACE,3.45);assert.equal(SPRINT_PACE,8.25);
+ const roll=rideStep(0,1,true,.5);assert.ok(roll>0&&roll<BOARD_TOP);
+ const coast=rideStep(roll,0,true,.2),grass=rideStep(roll,0,false,.2),brake=rideStep(roll,-1,true,.2);
+ assert.ok(roll>coast&&coast>grass&&grass>brake);assert.equal(rideStep(roll,-1,true,2),0);
+});
+test('walkable spawns exclude the prior 22 m when a mapped alternative exists',()=>{
+ const d={paths:[[23511530,[[-190,-110],[-155,-110],[-120,-110]]]]},g={terrain:()=>2,sample:()=>12};
+ const routes=walkRoutes(d,g,()=>false),a=chooseSpawn(routes,null,()=>0),b=chooseSpawn(routes,a,()=>.95);
+ assert.ok(a.x<0&&Math.hypot(a.x-b.x,a.z-b.z)>22);
+});
+test('parkour verifies a low wall and rejects deep water or a tall collision',()=>{
+ const g={terrain:()=>2,sample:()=>12},wall=(x)=>x>1&&x<2;const good=pickVault(0,0,Math.PI/2,g,{blocks:wall,vaultable:x=>wall(x)?.74:0});
+ assert.ok(good&&good.x>=2&&!good.climb);assert.equal(pickVault(0,0,Math.PI/2,g,{blocks:wall,vaultable:()=>0}),null);
+ assert.equal(pickVault(0,0,Math.PI/2,{...g,sample:x=>x>=2?-4:12},{blocks:wall,vaultable:x=>wall(x)?.74:0}),null);
+});
+test('Skerries Pier uses the mapped footprint and does not extend beyond the terrain edge',()=>{
+ const deck=pierSurface({areas:[[299252824,[[-365,0],[-300,0],[-300,10],[-365,10],[-365,0]]]]});
+ assert.equal(deck.height(-350,5),null);assert.ok(deck.height(-322,5)>1);assert.equal(deck.height(-320,20),null);
+});
