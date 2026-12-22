@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { BOUNDS, WATER, angleDifference, fenceSpan, gamePassable, renderedGround, makeGrid, places, playgroundEdges, pointInPolygon, segmentDistance } from './geography.js';
+import { BOUNDS, WATER, angleDifference, cameraClearance, fenceSpan, gamePassable, renderedGround, makeGrid, places, playgroundEdges, pointInPolygon, segmentDistance } from './geography.js';
 const geo=JSON.parse(fs.readFileSync(new URL('./osm-red-island.json',import.meta.url)));
 const bin=fs.readFileSync(new URL('./red-island-height.bin',import.meta.url));
 const grid=makeGrid(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.byteLength));
@@ -84,4 +84,13 @@ test('playground fence surrounds the mapped footprint without blocking the two m
  const edges=playgroundEdges(geo),dist=(x,z)=>Math.min(...edges.map(([a,b])=>segmentDistance(x,z,a,b)));
  assert.equal(edges.length,13);assert.ok(dist(32.1,-216.9)>1.05);assert.ok(dist(48.07,-203.91)>1.05);
  assert.ok(dist(36.76,-179.54)<.001);assert.ok(dist(27.61,-186.88)<.001);
+});
+
+test('camera collision refines the obstruction boundary and samples the final distance',()=>{
+ assert.equal(cameraClearance(5.25,()=>false),5.25);
+ assert.equal(cameraClearance(5.25,()=>true),.78);
+ const at=x=>cameraClearance(5.25,d=>d>=x&&d<x+.85);
+ assert.ok(at(2.48)>2.25&&at(2.48)<2.28);
+ assert.ok(Math.abs(at(2.50)-at(2.48))<.035);
+ assert.ok(cameraClearance(5.25,d=>d>5.2)<5.1);
 });

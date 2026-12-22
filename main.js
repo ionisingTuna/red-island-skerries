@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { BOUNDS, WATER, places, clamp, gamePassable } from './geography.js';
-import { makeGrid, renderedGround } from './geography.js';
+import { makeGrid, renderedGround, cameraClearance } from './geography.js';
 import { lighting, surfaces, makeWorld } from './world.js';
 import { sky, sea, SUN } from './atmosphere.js';
 import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
@@ -110,7 +110,7 @@ async function start(){
  const grid={...ground,terrain:(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z)),accessible:(x,z)=>newSurface(x,z)!==null};
  const shadowSurface=(x,z)=>newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
- const atmosphere=sky(scene),water=sea(scene,grid,BOUNDS),sun=lighting(scene,!compact&&!low);
+ const atmosphere=sky(scene,quality),water=sea(scene,grid,BOUNDS,quality),sun=lighting(scene,!compact&&!low);
  const world=makeWorld(scene,ground,data,maps,!compact&&!low,sites),character=await trailCharacter(scene);
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,SUN);
@@ -118,7 +118,7 @@ async function start(){
  let bg=null;
  let startPoint=debug?places[0]:chooseSpawn(routes);
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);
- let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25;
+ let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25,shoulderOffset=compact?.42:.80;
  let keyboardSteering=false,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,vx=0,vz=0,parkour=null,lastVault=null;
  wireTargets(pos);
  const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
@@ -216,9 +216,15 @@ async function start(){
  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=compact&&w<h?65:56;camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1;
- const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true;
+ const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
+ const fpsLabel=$('fps');let fpsValue=-1;
  function update(ms){
-  const frame=(ms-old)/1000,dt=clamp(frame,0,.105);old=ms;if(!isActive()||document.hidden)return;clock+=dt;frames++;
+  const frame=(ms-old)/1000,dt=clamp(frame,0,.105);old=ms;if(!isActive()||document.hidden){fpsStart=0;fpsFrames=0;return;}clock+=dt;frames++;
+  if(!fpsStart){fpsStart=ms;fpsFrames=0;fpsLabel.textContent='… FPS';fpsValue=-1;}
+  else if(++fpsFrames&&ms-fpsStart>=500){
+   const next=Math.round(fpsFrames*1000/(ms-fpsStart));if(next!==fpsValue){fpsLabel.textContent=next+' FPS';fpsValue=next;}
+   fpsStart=ms;fpsFrames=0;
+  }
   if(compact&&!low&&ratio>.70&&frame<.40&&ms>ignore){average=average*.96+frame*40;if(++warm>65&&average>28){ratio=Math.max(.70,ratio*.85);resize();ignore=ms+2100;warm=0;average=20;}}
   let dx=0,dz=0;const stopped=blocked();
   if(!blocked()){
@@ -276,20 +282,23 @@ async function start(){
   if(flying){camera.position.copy(flyer);camera.lookAt(aim.set(flyer.x+sy*cp*50,flyer.y-sp*50,flyer.z-cy*cp*50));}
   else{
   const shoulder=keyboardSteering?0:compact&&camera.aspect<1?.42:.80;
-  aim.set(pos.x+cy*shoulder,pos.y+1.36,pos.z+sy*shoulder);
-  // Pull in smoothly when terrain or solid scenery is behind the walker.
-  let distance=zoom;
-  for(let i=.85;i<=zoom;i+=.33){const x=aim.x-sy*cp*i,z=aim.z+cy*cp*i,y=aim.y+sp*i;
-   if(y<Math.max(grid.terrain(x,z),WATER)+.32||(y<grid.terrain(x,z)+1.85&&world.blocks(x,z))){distance=Math.max(.78,i-.33);break;}}
-  cameraDistance=distance<cameraDistance?distance:T.MathUtils.damp(cameraDistance,distance,12,dt);
+  shoulderOffset=T.MathUtils.damp(shoulderOffset,shoulder,15,dt);
+  aim.set(pos.x+cy*shoulderOffset,pos.y+1.36,pos.z+sy*shoulderOffset);
+  const distance=cameraClearance(zoom,i=>{
+   const x=aim.x-sy*cp*i,z=aim.z+cy*cp*i,y=aim.y+sp*i,floor=grid.terrain(x,z);
+   return y<Math.max(floor,WATER)+.32||(y<floor+1.85&&world.blocks(x,z));
+  });
+  // Clear space first, then ease back out after the corner instead of snapping twice.
+  cameraDistance=Math.min(distance,T.MathUtils.damp(cameraDistance,distance,9,dt));
   ideal.set(aim.x-sy*cp*cameraDistance,aim.y+sp*cameraDistance,aim.z+cy*cp*cameraDistance);camera.position.copy(ideal);camera.lookAt(aim);
   }
   visitors.update(clock,camera.position);quay.update(clock);const fishCount=fishing.update(clock,camera.position);
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>4||Math.abs(pos.z-sun.target.position.z)>4)){forceShadow=false;sun.target.position.set(Math.round(pos.x/4)*4,Math.round(pos.y*2)/2,Math.round(pos.z/4)*4);sun.position.copy(sun.target.position).addScaledVector(SUN,175);renderer.shadowMap.needsUpdate=true;}
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
   if(ms>uiAt){uiAt=ms+95;compass(yaw);$('vaultButton').disabled=flying||skating||!!parkour;if(mapDialog.open)mapOverlay(bg,flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,face,displayYaw,pitch,zoom,keyboardSteering,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,parkour:!!parkour,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,pressed:[...keys],modal:blocked(),water:WATER};
+  const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,yaw,face,displayYaw,pitch,zoom,keyboardSteering,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,parkour:!!parkour,lastVault,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{

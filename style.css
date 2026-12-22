@@ -57,3 +57,15 @@
 
 @media(pointer:fine){.red-walk #target{top:122px}}
 @media(max-width:360px) and (pointer:fine){.red-walk #target{top:161px}}
+
+.camera-bearing{display:flex;gap:6px;align-items:center;white-space:nowrap}
+#fps{min-width:5.05em;padding-left:7px;border-left:1px solid var(--line);font-size:11px;font-weight:700;letter-spacing:0;text-align:right;white-space:nowrap;color:#fff4dc}
+@media(max-width:640px){
+ .red-walk:not(.using-touch) #movementActions{top:calc(98px + env(safe-area-inset-top));flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}
+ .red-walk:not(.using-touch) #compass{left:calc(10px + env(safe-area-inset-left));top:calc(150px + env(safe-area-inset-top));transform:none}
+ .red-walk:not(.using-touch) #target{top:calc(185px + env(safe-area-inset-top))}
+}
+@media(max-width:355px){
+ .red-walk:not(.using-touch) #compass{top:calc(195px + env(safe-area-inset-top))}
+ .red-walk:not(.using-touch) #target{top:calc(230px + env(safe-area-inset-top))}
+}

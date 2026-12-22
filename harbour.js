@@ -10,7 +10,9 @@ function clipX(ring,line,keepRight){const out=[];if(!ring.length||!Number.isFini
 }return out;}
 export function pierSurface(data){
  const row=data.areas.find(a=>a[0]===PIER),ring=row?clipX(row[1].slice(0,-1),section,true):[];
- function height(x,z){if(!pointInPolygon(x,z,ring))return null;return pierTop+(Math.min(1,Math.max(0,(x+237)/16))*.18);}
+ const xmin=ring.reduce((m,[x])=>Math.min(m,x),Infinity),xmax=ring.reduce((m,[x])=>Math.max(m,x),-Infinity);
+ const zmin=ring.reduce((m,[,z])=>Math.min(m,z),Infinity),zmax=ring.reduce((m,[,z])=>Math.max(m,z),-Infinity);
+ function height(x,z){if(x<xmin||x>xmax||z<zmin||z>zmax||!pointInPolygon(x,z,ring))return null;return pierTop+(Math.min(1,Math.max(0,(x+237)/16))*.18);}
  return {ring,height};
 }
 // The approach follows the mapped service road, not the coarse coastal height raster.

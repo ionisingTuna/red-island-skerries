@@ -82,6 +82,21 @@ export function makeGrid(buffer) {
   }
   return { sample, terrain };
 }
+// Find the near side of the first obstruction while keeping the camera outside it.
+// Refining inside the hit bracket avoids jumping a whole probe interval as we turn.
+export function cameraClearance(want,isBlocked){
+ const minimum=.78,step=.38;let clear=minimum;if(isBlocked(clear))return minimum;
+ while(clear<want){
+  const next=Math.min(want,clear+step);
+  if(isBlocked(next)){
+   let low=clear,high=next;
+   for(let j=0;j<5;j++){const mid=(low+high)*.5;if(isBlocked(mid))high=mid;else low=mid;}
+   return Math.max(minimum,low-.21);
+  }
+  clear=next;
+ }
+ return want;
+}
 export const inBounds=(x,z,gap=0)=>x>BOUNDS.x0+gap && x<BOUNDS.x1-gap && z>BOUNDS.z0+gap && z<BOUNDS.z1-gap;
 export function gamePassable(grid,x,z,blocks=()=>false,water=WATER) {
   return inBounds(x,z,8) && (grid.accessible?.(x,z) || grid.sample(x,z,1)>.8) && grid.terrain(x,z)>water+.16 && !blocks(x,z);

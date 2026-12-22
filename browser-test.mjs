@@ -14,6 +14,10 @@ const state=p=>p.evaluate(()=>window.__walk);
 async function frame(p,steps=2){const a=await state(p);await p.waitForFunction(n=>window.__walk?.frames>=n,a.frames+steps,{timeout:45000});return await state(p);}
 const settle=p=>p.waitForFunction(()=>window.__walk?.draws>0,undefined,{timeout:45000});
 const open=async(p,url)=>{p.on('pageerror',e=>errors.push(e.message));p.on('console',m=>{if(m.type()==='error')errors.push(m.text());});await p.goto(url+query);await settle(p);};
+async function visibleFps(p){
+ const meter=p.locator('#fps');await p.waitForFunction(()=>/^\d+ FPS$/.test(document.querySelector('#fps')?.textContent));
+ assert.ok(await meter.isVisible());const b=await meter.boundingBox(),v=p.viewportSize();assert.ok(b.x>=0&&b.y>=0&&b.x+b.width<=v.width&&b.y+b.height<=v.height);
+}
 const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-island-${name}.png`,timeout:55000});};
  const scenery=p=>p.evaluate(()=>window.__grassState());
  function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
@@ -37,7 +41,7 @@ try{
  const exe=process.env.CHROME_PATH;
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
  if(process.env.TEST_GROUP!=='mobile'){
- const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);
+ const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);await visibleFps(p);
  if(harbourOnly){await crossPier(p,{move:()=>p.keyboard.down('w'),stop:()=>p.keyboard.up('w')},{suffix:"desktop",edge:true});label('desktop keyboard walks from Harbour Road onto the pier and cannot walk into the sea');}
  else {
  assert.equal((await state(p)).x,45);assert.equal((await state(p)).model,'rigged');assert.ok((await state(p)).routes>=3);await take(p,'tower');label('desktop production build and character spawn');
@@ -117,7 +121,7 @@ try{
  await sequence(dvDown,dvUp,async s=>{await dvDown(s);await dvUp(s);},'Dvorak');
  }await p.close();}
  if(process.env.TEST_GROUP!=='desktop'){
- const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);
+ const m=await browser.newPage({viewport:{width:390,height:740},deviceScaleFactor:1,hasTouch:true,isMobile:true});await open(m,addr);await visibleFps(m);
  assert.ok(!await m.locator('#steerButton').isVisible());
  const cdp=await m.context().newCDPSession(m);
  async function twoSticks(horizontal,vertical,moving=true){
@@ -174,7 +178,7 @@ try{
  await m.waitForFunction(x=>Math.floor(window.__walk.x/7)!==x,Math.floor(mobileStart.x/7),{timeout:35000});await end();matchTufts(mobileGrass,await scenery(m));await take(m,'grass-phone');
  await m.evaluate(()=>window.__setWalkFixture(35.4,-208.8,3.01,.30));await frame(m,3);await take(m,'playground-phone');
  await take(m,'phone');await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
- const boxes=await m.evaluate(()=>Object.fromEntries(['mapButton','flyButton','movePad','viewPad','runButton','skateButton','vaultButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
+ await visibleFps(m);const boxes=await m.evaluate(()=>Object.fromEntries(['fps','mapButton','flyButton','movePad','viewPad','runButton','skateButton','vaultButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
  }await m.close();}
  if(process.env.OFFLINE_HTML){
   const c=await browser.newContext({offline:true,viewport:{width:700,height:460},deviceScaleFactor:1});const f=await c.newPage();const remote=[];f.on('request',r=>{if(/^https?:/i.test(r.url()))remote.push(r.url());});
