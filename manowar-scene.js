@@ -52,6 +52,26 @@ function fieldMesh(group,quality,lit){
  const outer=835,wx=(x1-x0)/8,wz=(z1-z0)/8;
  for(const [a,b,c,d,nx,nz] of [[-outer,z0,x0,z1,17,wz],[x1,z0,outer,z1,17,wz],[x0,-outer,x1,z0,wx,16],[x0,z1,x1,outer,wx,16],[-outer,-outer,x0,z0,17,16],[x1,-outer,outer,z0,17,16],[-outer,z1,x0,outer,17,16],[x1,z1,outer,outer,17,16]])patch(a,b,c,d,nx,nz,edge);
 }
+// The reference frontage has a narrow block-paved strip. Use one grade-following mesh
+// with a repeating handmade texture; the underlying lane and collision stay unchanged.
+function pubPaving(group,lit){
+ const map=canvasTex(256,256,(ctx,w,h)=>{
+  const r=rand(44190);ctx.fillStyle='#59544d';ctx.fillRect(0,0,w,h);
+  for(let row=0;row<8;row++)for(let col=-1;col<8;col++){
+   const x=col*32+(row%2)*16,y=row*32,g=112+Math.floor(r()*24);
+   ctx.fillStyle=`rgb(${g+8},${g+3},${g-3})`;ctx.fillRect(x+1,y+1,30,30);
+   for(let j=0;j<19;j++){const a=x+2+r()*27,b=y+2+r()*27;ctx.fillStyle=r()<.56?'#625b5358':'#cbc4ae54';ctx.fillRect(a,b,1.5,1);}
+   ctx.fillStyle='#c5b8a375';ctx.fillRect(x+2,y+1,28,1);
+  }
+ });map.wrapS=map.wrapT=T.RepeatWrapping;
+ const m=new T.MeshStandardMaterial({map,roughness:1});litGround(m,lit);
+ const g=new T.PlaneGeometry(1,1,4,80);g.rotateX(-Math.PI/2);const p=g.attributes.position,uv=g.attributes.uv;
+ for(let i=0;i<p.count;i++){
+  const z=p.getZ(i)*38.8+.30,t=(z+19.1)/38.8,left=10.62-.27*t,right=11.91-.22*t,x=T.MathUtils.lerp(left,right,p.getX(i)+.50);
+  p.setXYZ(i,x,renderedHeight(x,z)+.034,z);uv.setXY(i,(x-left)/1.20,z/1.2);
+ }
+ g.computeVertexNormals();const strip=new T.Mesh(g,m);strip.name='Pub frontage paving';strip.receiveShadow=true;group.add(strip);
+}
 function thatchTexture(){return canvasTex(512,256,(c,w,h)=>{
  const noise=rand(62547);c.fillStyle='#514335';c.fillRect(0,0,w,h);
  for(let i=0;i<16600;i++){const x=noise()*w,y=noise()*h,a=noise(),l=2+noise()*14;const shade=Math.round(58+62*a+12*Math.sin(y*.037));c.strokeStyle=`rgba(${shade+21},${shade+11},${shade-2},${.35+noise()*.53})`;c.lineWidth=.19+noise()*.48;c.beginPath();c.moveTo(x,y);c.lineTo(x+(noise()-.5)*3.2,y+l);c.stroke();}
@@ -59,12 +79,13 @@ function thatchTexture(){return canvasTex(512,256,(c,w,h)=>{
 });}
 function panel(group,w,h,texture,x,y,z,yaw=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:texture,side:T.DoubleSide,roughness:.82}));m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);}
 export function makeManowar(scene,quality,lit){
- const root=new T.Group();root.name='Man O\'War, Courtlough';root.position.set(manowarOffset.x,0,manowarOffset.z);scene.add(root);fieldMesh(root,quality,lit);
+ const root=new T.Group();root.name='Man O\'War, Courtlough';root.position.set(manowarOffset.x,0,manowarOffset.z);scene.add(root);fieldMesh(root,quality,lit);pubPaving(root,lit);
  const house=new T.Group();house.position.set(10.41,height(10.41,-.15)-.15,-.1);house.rotation.y=Math.PI/2+.013;house.scale.x=-1;root.add(house);
  const mat=(color,map)=>new T.MeshStandardMaterial({color,map,roughness:.94});
  const wash=canvasTex(256,256,(c,w,h)=>{const r=rand(31104),p=c.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,g=234+(r()-.5)*15+Math.sin(x*.059+Math.sin(y*.062))*4+Math.sin(y*.127+x*.009)*5;p.data.set([g,g-1,g-4,255],i);}c.putImageData(p,0,0);});
+ const shingle=mat(0x45434d),thatchBrow=mat(0x685341),roofPane=mat(0x354450);
  const mortar=mat(0xe9e3d4,wash),plaster=mat(0xece7d7,wash),black=mat(0x302f26),red=mat(0x822b21),sill=mat(0xa74838),wood=mat(0x675039),green=mat(0x2a503e),slate=mat(0x464e55),glass=new T.MeshStandardMaterial({color:0x3c3e37,emissive:0xd59740,emissiveIntensity:0,roughness:.31}),thatch=mat(0xd2bf9f,thatchTexture());
- for(const m of [mortar,plaster,black,red,sill,wood,green,slate,thatch])litGround(m,lit);
+ for(const m of [mortar,plaster,black,red,sill,wood,green,slate,thatch,shingle,thatchBrow,roofPane])litGround(m,lit);
  const lamp=new T.MeshStandardMaterial({color:0xe8be7a,emissive:0xffb857,emissiveIntensity:0,roughness:.2});
  const box=new T.BoxGeometry(1,1,1),sphere=new T.IcosahedronGeometry(1,1),trunk=new T.CylinderGeometry(.58,1,1,7),canopy=new T.IcosahedronGeometry(1,1);
  {const p=canopy.attributes.position,r=rand(271),f=new Map();for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=[x,y,z].map(n=>n.toFixed(3)).join();if(!f.has(k))f.set(k,.82+r()*.26);const m=f.get(k);p.setXYZ(i,x*m,y*m,z*m);}canopy.computeVertexNormals();}
@@ -81,10 +102,20 @@ export function makeManowar(scene,quality,lit){
   geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.computeVertexNormals();m.side=T.DoubleSide;
   bins.has(m)||bins.set(m,[]);bins.get(m).push(geo);B(m,(a+b)*.5,H,zc,(b-a)-q*1.96,.16,.33);
  }
+ function rooflight(x,leftEave,ridge,depth,w,length){
+  const front=.23,mid=- (depth+.32)*.51,slope=(ridge-leftEave)/(front-mid),tilt=Math.atan(slope),z=front-1.43,y=leftEave+(front-z)*slope;
+  B(shingle,x,y+.038,z,w+.16,.052,length+.17,tilt);B(roofPane,x,y+.073,z,w,.020,length,tilt);
+  B(slate,x,y+.092,z,.036,.013,length,tilt);
+ }
  // The east-facing thatched section and taller slate extension follow one mapped frontage.
- B(plaster,-8.35,1.14,-3.03,21.36,2.39,6.06);B(mortar,-8.35,.15,.024,21.35,.24,.12);hip(thatch,-19.03,2.33,2.31,4.42,6.06,.21);
- B(plaster,7.70,1.75,-4.45,10.72,3.58,8.9);hip(slate,2.27,13.06,3.48,5.25,8.9,.18);B(black,7.75,.145,.032,10.62,.29,.10);
- B(plaster,16.50,1.32,-5.24,7.02,2.73,10.48);hip(slate,12.98,20.03,2.63,4.04,10.48,.19);
+ B(plaster,-8.35,.74,-3.03,21.36,3.19,6.06);hip(thatch,-19.03,2.33,2.31,4.42,6.06,.21);
+ B(plaster,7.70,1.46,-4.45,10.72,4.16,8.9);hip(slate,2.27,13.06,3.48,5.25,8.9,.18);B(black,7.75,-.135,.032,10.62,.85,.10);
+ B(plaster,16.50,.99,-5.24,7.02,3.39,10.48);hip(slate,12.98,20.03,2.63,4.04,10.48,.19);
+ // Shallow eaves and the flush rooflights shown in the frontage photos.
+ B(thatchBrow,-8.35,2.32,.232,21.65,.16,.24);B(thatch,-8.36,2.39,.244,21.60,.135,.185);
+ B(black,7.69,3.48,.193,10.95,.067,.12);B(black,16.50,2.63,.193,7.40,.067,.12);
+ for(const x of [5.68,9.46])rooflight(x,3.48,5.25,8.9,.82,1.04);
+ for(const x of [15.14,17.12])rooflight(x,2.63,4.04,10.48,.70,.91);
  for(const [x,y,d] of [[-16.65,3.74,-2.9],[.18,3.82,-2.9],[10.25,4.53,-4.09]]){B(plaster,x,y+.15,d,.68,1.17,.76);piece(trunk,mortar,x,y+.78,d,.15,.22,.15);}
  // Mapped rear wing: the service volume is deliberately simpler than the main face.
  B(mortar,4.8,1.46,-12.95,11.6,2.94,8.4);const rear=new T.Group();rear.position.set(0,0,-8.78);house.add(rear);const a0=-1,a1=10.6,dep=8.7;for(const [zz,sgn] of [[-2.2,1],[-6.6,-1]]){const m=new T.Mesh(new T.BoxGeometry(a1-a0,.12,4.7),slate);m.position.set((a0+a1)*.5,3.55,zz);m.rotation.x=-sgn*.34;rear.add(m);}
@@ -97,12 +128,22 @@ export function makeManowar(scene,quality,lit){
  B(wood,-8.45,1.04,.137,.91,2.02,.112);for(let i=0;i<8;i++)B(black,-8.81+i*.102,1.03,.199,.008,1.91,.018);
  for(const side of [-.54,.54])B(plaster,-8.45+side,1.10,.27,.18,2.19,.51);
  B(plaster,-8.45,2.25,.30,1.28,.18,.65);B(wood,8.05,1.075,.079,1.03,2.08,.14);B(wood,16.34,1.04,.06,1.18,2.04,.12);
+ B(mortar,-8.45,.057,.37,1.19,.112,.43);B(sill,-8.71,1.10,.268,.055,.122,.045);
+ // Small shutter leaves and dark plinth mark the taller section without using commercial logos.
+ for(const x of [5.85,10.85])for(const d of [-.43,.43]){B(wood,x+d,1.34,.078,.145,1.10,.075);B(wood,x+d,2.82,.079,.140,.78,.074);}
+ for(const x of [4.70,11.97]){B(black,x,2.15,.296,.042,.065,.46);B(black,x,2.065,.47,.038,.14,.044);piece(trunk,sill,x,1.91,.47,.179,.075,.179,Math.PI/2,0,Math.PI/2);}
+
  for(const [x,y] of [[-9.22,1.95],[-7.69,1.95],[7.30,2.14],[8.78,2.14]]){B(black,x,y,.17,.16,.25,.25);B(lamp,x,y,.31,.102,.143,.07);}
  piece(trunk,green,-13.95,.45,.43,.1,.86,.1);B(green,-13.98,.82,.50,.19,.095,.17);B(green,-14.08,.60,.47,.040,.43,.051,0,0,-.38);
- const sign=canvasTex(512,256,(c,w,h)=>{c.fillStyle='#d4bd8e';c.beginPath();c.ellipse(w/2,h/2,w*.48,h*.46,0,0,Math.PI*2);c.fill();c.strokeStyle='#564d37';c.lineWidth=9;c.stroke();c.fillStyle='#313d30';c.font='bold 57px Georgia';c.textAlign='center';c.fillText("MAN O'WAR",w/2,114);c.font='28px Georgia';c.fillText('COURTLOUGH',w/2,169);});sign.wrapS=T.ClampToEdgeWrapping;
+ const sign=canvasTex(512,256,(c,w,h)=>{
+  c.fillStyle='#c7bc9d';c.beginPath();c.ellipse(w/2,h/2,w*.48,h*.46,0,0,Math.PI*2);c.fill();c.strokeStyle='#564d37';c.lineWidth=8;c.stroke();
+  c.fillStyle='#67452f';c.beginPath();c.moveTo(119,139);c.lineTo(178,88);c.lineTo(328,88);c.lineTo(384,139);c.closePath();c.fill();
+  c.fillStyle='#eee0bd';c.fillRect(131,138,238,53);c.fillStyle='#703b2c';c.fillRect(229,153,31,38);for(const x of [153,308,340])c.fillRect(x,151,15,19);
+  c.fillStyle='#313d30';c.font='bold 45px Georgia';c.textAlign='center';c.fillText("MAN O'WAR",w/2,73);c.font='25px Georgia';c.fillText('COURTLOUGH',w/2,225);
+ });sign.wrapS=T.ClampToEdgeWrapping;
  // Alpha cutout keeps the original hand-drawn oval, not an image from the venue.
- panel(house,1.75,.86,sign,-3.05,1.72,.149);const signMesh=house.children.at(-1);signMesh.scale.x=-1;signMesh.material.transparent=true;
- for(const x of [-9.35,-7.43,4.72,11.63]){piece(trunk,wood,x,.22,.45,.29,.43,.29);piece(sphere,green,x,.61,.44,.29,.49,.26);piece(sphere,red,x,.46,.61,.23,.13,.10);}
+ panel(house,1.95,1.02,sign,-3.05,1.72,.149);const signMesh=house.children.at(-1);signMesh.scale.x=-1;signMesh.material.transparent=true;
+ for(const x of [-9.35,-7.43,4.72,11.63]){piece(trunk,wood,x,.22,.45,.29,.43,.29);piece(trunk,black,x,.37,.45,.300,.058,.300);piece(sphere,green,x,.63,.44,.27,.50,.25);for(const [dx,z] of [[-.16,.62],[.02,.65],[.18,.61]])piece(sphere,red,x+dx,.49,z,.11,.10,.11);}
  const flush=(group,shadows=false)=>{for(const [m,gs] of bins){const o=new T.Mesh(pack(gs),m);o.castShadow=shadows;o.receiveShadow=true;group.add(o);}bins.clear();};flush(house,quality);
  // The first detached house north of the pub has its own mapped wall outline, not a generic cone roof.
  // Pitched roof and recessed roadside detail use source-aligned proportions; the unverified facade is an approximation.

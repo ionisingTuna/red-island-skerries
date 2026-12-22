@@ -427,7 +427,8 @@ async function start(){
     if(t>=1){const mode=parkour.kind;parkour=null;vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(mode==='jump'?boardGroundAt(pos.x,pos.z):'rock',2);}
    } else {
     function pass(x,z){return gamePassable(grid,x,z,world.blocks)&&Math.abs(grid.terrain(x,z)-grid.terrain(pos.x,pos.z))<.46;}
-    const steps=Math.max(1,Math.ceil(dt/.024));
+    // Keep collision probes close together at the higher paved board speed.
+    const steps=Math.max(1,Math.ceil(dt/.024),skating?Math.ceil(boardSpeed*dt/.20):1);
     if(Math.abs(dx)+Math.abs(dz)>.01)for(let j=0;j<steps;j++){
      const xx=pos.x+dx*dt/steps,zz=pos.z+dz*dt/steps;
      if(pass(xx,zz)){pos.x=xx;pos.z=zz;}else if(skating){boardSpeed*=.28;break;}else{
