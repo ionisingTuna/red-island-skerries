@@ -104,3 +104,14 @@ export function pickVault(x,z,yaw,grid,world){
  }
  return null;
 }
+
+// Only spend time looking for a landing at a wall contact or a step that stopped walking.
+// Fresh intent prevents momentum after release, skimming sideways and turning on the spot from vaulting.
+export function autoVaultPlan(x,z,dx,dz,intentX,intentZ,grid,world,xx,zz){
+ const speed=Math.hypot(dx,dz),intent=Math.hypot(intentX,intentZ);
+ if(speed<.75||intent<1.12||(dx*intentX+dz*intentZ)/(speed*intent)<.83)return null;
+ const wall=world.blocks(xx,zz),y=grid.terrain(x,z),rise=grid.terrain(xx,zz)-y;
+ if(wall&&!(world.vaultContact?.(xx,zz,dx/speed,dz/speed)??world.vaultable?.(xx,zz)))return null;
+ if(!wall&&rise<.39)return null;
+ return pickVault(x,z,Math.atan2(dx,-dz),grid,world);
+}
