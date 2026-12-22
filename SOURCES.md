@@ -56,3 +56,7 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 ## Harbour equipment (v0.16)
 
 - The [2022 structural assessment](https://www.fingal.ie/sites/default/files/2024-03/skerries-pier-structural-assessment-2022.pdf) documents mooring bollards and hanging fenders or tyres. The [2021 underwater survey](https://www.fingal.ie/sites/default/files/2024-03/underwater-survey-report-2021.pdf) documents fixed berth ladders. In-game types are based on these references; positions, quantities and hardware are approximations, not a current survey or access advice. The objects were modelled with original geometry. Boat paint takes cues from [Colin Park’s harbour photograph](https://www.geograph.ie/photo/7673412), used as a visual reference only; no image pixels are embedded.
+
+## Harbour at night (v0.18)
+
+- [Patrick Comerford’s evening photos and notes from Skerries Harbour](https://www.patrickcomerford.com/2015/11/a-walk-on-skerries-beach-and-around.html) and [Sarah Gallagher’s summer sunset photo](https://www.geograph.ie/photo/1342021) guided the contrast between dark harbour surfaces and scattered warm lights. Window placement, light levels and which rooms are lit are illustrative, not an occupancy report or a reconstruction of that evening. No photo pixels were used in the game.
