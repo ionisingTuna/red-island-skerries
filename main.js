@@ -8,7 +8,7 @@ import { DEFAULT_SCENE, lightPresets, lightPreset, solarDirection } from './ligh
 import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
-import { trailCharacter, skateDeck, dustShadow } from './trail-character.js';
+import { trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { walkers } from './visitors.js';
 import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
@@ -154,8 +154,10 @@ async function start(){
  }
  const rain=drizzle(scene,!reduced);
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
- const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),contactShadow=dustShadow(scene,sunDir);
+ const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
+ const deckGround=new T.Vector3(),deckPacked=new T.Vector3(),packQ=new T.Quaternion(),groundQ=new T.Quaternion(),deckAngles=new T.Euler(0,0,0,'YXZ');
+ let boardOut=0,pendingDisembark=false;
  const classifyBoardGround=makeSkateSurface(data,cover);
  const boardGroundAt=(x,z)=>inManowar(x,z)?manowarSurface(...toManowar(x,z)):grid.accessible(x,z)?'concrete':classifyBoardGround(x,z);
  const mapCache={};
@@ -192,7 +194,7 @@ async function start(){
  $('oneThumb').addEventListener('change',()=>{settings=touchOptions({...settings,oneThumb:$('oneThumb').checked});halt();syncOptions();saveOptions();});
  tap('resetTouch',()=>{settings=touchOptions();halt();syncOptions();saveOptions();});syncOptions();
  function reset(preset='random',stayLocal=false){
-  if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false);parkour=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=null;
+  if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=null;
   if(move.id!==null)move.anchor=null;
   startPoint=stayLocal&&rural?{...inlandRandom(pos.x,pos.z),id:'manowar'}:startingSpot(preset,routes,grid,world.blocks,{x:pos.x,z:pos.z});pos.set(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
   setWaypointDistance(pos);yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;character.resetMotion?.();zoom=cameraDistance=5.25;movement=0;forceShadow=true;
@@ -213,7 +215,7 @@ async function start(){
  tap('soundButton',()=>audio.toggle(),'pointerup');
  const zoomBy=delta=>{if(flying){flyHeight=clamp(flyHeight+delta*9,16,125);return;}zoom=clamp(zoom+delta,2.65,10.5);};
  function flyMode(state){
-  if(state===flying||state&&(parkour||trick))return;if(state&&skating)skateMode(false);flying=state;followAim=null;inspectionAltitude=null;if(move.id!==null)move.anchor=null;refreshTouchMode();parkour=null;vx=vz=0;
+  if(state===flying||state&&(parkour||trick))return;if(state&&skating)skateMode(false,true);if(state){boardOut=0;pendingDisembark=false;}flying=state;deck.visible=!state;followAim=null;inspectionAltitude=null;if(move.id!==null)move.anchor=null;refreshTouchMode();parkour=null;vx=vz=0;
   if(state){walkYaw=yaw;walkPitch=pitch;flyHeight=43;flyer.set(pos.x,pos.y+flyHeight,pos.z);pitch=.62;displayPitch=pitch;toast('Fly mode. Use the same controls to explore.');}
   else{yaw=displayYaw=walkYaw;pitch=displayPitch=walkPitch;movement=0;toast('Returned to your walking spot');}
   $('flyButton').textContent=state?'Land':'Fly';$('flyButton').setAttribute('aria-label',state?'Land at walking position':'Fly');$('flyButton').setAttribute('aria-pressed',String(state));
@@ -223,11 +225,29 @@ async function start(){
  function showHints(){
   $('skateHint').hidden=!skating;$('regularHint').hidden=skating||keyboardSteering;$('steeringHint').hidden=skating||!keyboardSteering;
  }
- function skateMode(state){
-  if(flying&&state)flyMode(false);if(parkour||trick||state===skating)return;skating=state;followAim=null;boardYaw=yaw;boardSpeed=boardSteer=boardLean=boardPush=boardBrake=0;boardPhase=0;vx=vz=0;
+ function skateMode(state,force=false){
+  if(flying&&state)flyMode(false);if(state===skating||parkour&&!force)return;
+  if(trick&&!force){if(!state){pendingDisembark=!pendingDisembark;if(pendingDisembark)toast('Stepping off after landing.');}return;}
+  pendingDisembark=false;followAim=null;
+  if(state){const carried=Math.hypot(vx,vz);boardYaw=carried>.38?Math.atan2(vx,-vz):yaw;boardGround=boardGroundAt(pos.x,pos.z);boardSpeed=Math.min(carried,boardSurfaces[boardGround].top);vx=vz=0;}
+  else{jumpQueued=false;const carry=force?0:Math.min(boardSpeed,keys.has('shift')||running?SPRINT_PACE:WALK_PACE);vx=Math.sin(boardYaw)*carry;vz=-Math.cos(boardYaw)*carry;boardSpeed=0;}
+  skating=state;if(reduced||force)boardOut=Number(state);boardSteer=boardLean=boardPush=boardBrake=0;boardPhase=0;
   $('skateButton').setAttribute('aria-pressed',String(state));$('skateButton').textContent=state?'Walk':'Skate';$('skateButton').setAttribute('aria-label',state?'Get off skateboard':'Skate');
-  $('runButton').disabled=state||flying;$('jumpButton').disabled=flying;$('jumpButton').textContent=state?'Ollie':'Jump';deck.visible=state;showHints();toast(state?(oneThumb()?'Push, steer, or tap Ollie.':'Push forward or ollie beside a low rail.'):'Walking');
+  $('runButton').disabled=state||flying;$('jumpButton').disabled=flying;$('jumpButton').textContent=state?'Ollie':'Jump';showHints();
  }
+ function showDeck(boardPose){
+  if(flying)return;
+  straps.visible=boardOut<.12;
+  if(boardOut<1){character.packSocket.getWorldPosition(deckPacked);character.packSocket.getWorldQuaternion(packQ);}
+  if(boardOut===0){deck.position.copy(deckPacked);deck.quaternion.copy(packQ);return;}
+  deckGround.copy(pos);deckGround.y=boardPose?.y??grid.terrain(pos.x,pos.z);
+  deckAngles.set(boardPose?.pitch||0,Math.PI-boardYaw+(boardPose?.deckTurn||0),boardPose?0:boardLean*.12,'YXZ');groundQ.setFromEuler(deckAngles);
+  if(boardOut===1){deck.position.copy(deckGround);deck.quaternion.copy(groundQ);return;}
+  const put=boardOut*boardOut*(3-2*boardOut),side=Math.sin(Math.PI*put),f=character.root.rotation.y;
+  deck.position.copy(deckPacked).lerp(deckGround,put);deck.position.x+=Math.cos(f)*side*.36;deck.position.z-=Math.sin(f)*side*.36;deck.position.y+=side*.08;
+  deck.quaternion.copy(packQ).slerp(groundQ,put);
+ }
+
  function beginVault(exit){
   parkour={...exit,fromX:pos.x,fromY:pos.y,fromZ:pos.z,t:0};lastVault=exit.kind||(exit.climb?'climb':'vault');vx=vz=0;movement=0;
  }
@@ -359,6 +379,7 @@ async function start(){
    fpsStart=ms;fpsFrames=0;
   }
   const stopped=blocked();
+  if(!stopped)boardOut=skating?Math.min(1,boardOut+dt/.33):Math.max(0,boardOut-dt/.40);
   if(stopped){frameInactive=true;}else if(frameInactive){adapt.reset();frameInactive=false;}
   else if(graphicsMode==='auto'&&!low&&ratio>.55&&adapt.sample(frame*1000)){
    adaptiveStep++;ratio=Math.max(.55,ratio*.81);syncGraphics();resize();
@@ -402,7 +423,7 @@ async function start(){
   }else{
    prev.copy(pos);
    let vPhase=boardPhase,gaitMetres=0,boardPose=null;
-   if(jumpQueued){
+   if(jumpQueued&&(stopped||!skating||boardOut>=.99)){
     jumpQueued=false;
     if(!stopped&&skating&&!trick&&clock>=trickAfter){
      trick={...planSkateTrick([pos.x,pos.y,pos.z],boardYaw,boardSpeed,grid,world),t:0};
@@ -417,7 +438,7 @@ async function start(){
     boardPose=skateTrickPose(trick,trick.t);pos.set(boardPose.x,boardPose.y,boardPose.z);boardYaw=boardPose.yaw;
     if(keyboardSteering||oneThumb())yaw=boardYaw;
     face=Math.PI-boardYaw;vMode=boardPose.mode;vPhase=boardPose.phase;
-    if(trick.t>=trick.pop+trick.slide+trick.out){boardSpeed=trick.speed*(trick.track?.72:1);audio.foot(boardGroundAt(pos.x,pos.z),1.8);trick=null;trickAfter=clock+.19;}
+    if(trick.t>=trick.pop+trick.slide+trick.out){boardSpeed=trick.speed*(trick.track?.72:1);audio.foot(boardGroundAt(pos.x,pos.z),1.8);trick=null;trickAfter=clock+.19;if(pendingDisembark)skateMode(false);}
    }else if(parkour){
     if(!stopped)parkour.t=Math.min(1,parkour.t+dt/parkour.duration);
     const t=parkour.t,progress=t*t*(3-2*t);
@@ -448,8 +469,8 @@ async function start(){
     movement=T.MathUtils.damp(movement,dt?change/dt:0,9,dt);pos.y=T.MathUtils.damp(pos.y,grid.terrain(pos.x,pos.z),18,dt);
    }
    character.root.position.copy(pos);if(!boardPose)character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
-   if(character.update(dt,movement,face,{mode:vMode,lean:boardLean,phase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0}))audio.foot(rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
-   if(skating){deck.position.copy(pos);deck.position.y=boardPose?.y??grid.terrain(pos.x,pos.z);deck.rotation.set(boardPose?.pitch||0,Math.PI-boardYaw+(boardPose?.deckTurn||0),boardPose?0:boardLean*.12,'YXZ');}
+   if(character.update(dt,movement,face,{mode:vMode,lean:boardLean,phase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut)}))audio.foot(rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
+   showDeck(boardPose);
   }
   contactShadow.update(pos.x,pos.z,character.root.rotation.y,pos.y-grid.terrain(pos.x,pos.z),shadowSurface,!flying);
   audio.update(clock,grid.sample(flying?flyer.x:pos.x,flying?flyer.z:pos.z,1),flying);
@@ -475,12 +496,12 @@ async function start(){
   if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':'coast',yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,deckY:skating?deck.position.y:null,deckPitch:skating?deck.rotation.x:null,deckYaw:skating?deck.rotation.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':'coast',yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{
    if(!gamePassable(grid,x,z,world.blocks))throw new Error('Fixture is outside the playable land');
-   halt();vx=vz=boardSpeed=0;if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false);parkour=null;lastVault=null;vaultAfter=nextVaultProbe=0;pos.set(x,grid.terrain(x,z),z);switchArea(x,z);yaw=displayYaw=newYaw;pitch=displayPitch=newPitch;face=Math.PI-yaw;
+   halt();vx=vz=boardSpeed=0;if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;lastVault=null;vaultAfter=nextVaultProbe=0;pos.set(x,grid.terrain(x,z),z);switchArea(x,z);yaw=displayYaw=newYaw;pitch=displayPitch=newPitch;face=Math.PI-yaw;
    character.root.rotation.y=face;character.resetMotion?.();movement=0;zoom=cameraDistance=5.25;forceShadow=true;
  };
  if(debug){
