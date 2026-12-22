@@ -1,38 +1,100 @@
 import * as T from 'three';
-import { WATER,pointInPolygon } from './geography.js';
+import { WATER,clamp,mix,pointInPolygon } from './geography.js';
 const PIER=299252824;
 const section=-333.5, pierTop=1.22;
-function crop(ring){const out=[];for(let i=1;i<ring.length;i++){
- const a=ring[i-1],b=ring[i],ai=a[0]>=section,bi=b[0]>=section;
- if(ai!==bi)out.push([section,a[1]+(b[1]-a[1])*(section-a[0])/(b[0]-a[0])]);
+function clipX(ring,line,keepRight){const out=[];if(!ring.length||!Number.isFinite(line))return ring;
+ for(let i=0;i<ring.length;i++){
+ const a=ring[(i+ring.length-1)%ring.length],b=ring[i],ai=keepRight?a[0]>=line:a[0]<=line,bi=keepRight?b[0]>=line:b[0]<=line;
+ if(ai!==bi)out.push([line,a[1]+(b[1]-a[1])*(line-a[0])/(b[0]-a[0])]);
  if(bi)out.push(b);
 }return out;}
 export function pierSurface(data){
- const row=data.areas.find(a=>a[0]===PIER),ring=row?crop(row[1]):[];
+ const row=data.areas.find(a=>a[0]===PIER),ring=row?clipX(row[1].slice(0,-1),section,true):[];
  function height(x,z){if(!pointInPolygon(x,z,ring))return null;return pierTop+(Math.min(1,Math.max(0,(x+237)/16))*.18);}
  return {ring,height};
 }
+// The approach follows the mapped service road, not the coarse coastal height raster.
+// Its small set of triangles is also the movement/camera/shadow surface.
+export function pierApproach(data,pier,land){
+ const road=data.paths?.find(r=>r[0]===23511978)?.[1];
+ const front=pier.ring.find((a,i)=>{const b=pier.ring[(i+1)%pier.ring.length];return a[0]>-226&&b[0]>-226&&Math.abs(a[0]-b[0])<.2;});
+ if(!road||road.length<3||!front)return {rows:[],height:()=>null};
+ const far=pier.ring[(pier.ring.indexOf(front)+1)%pier.ring.length];
+ const [a,b,c]=road,centre=(x,p,q)=>mix(p[1],q[1],(x-p[0])/(q[0]-p[0]));
+ const end=(front[0]+far[0])*.5-.08,mid=centre(end,b,c),half=1.85;
+ if(mid-half<Math.min(front[1],far[1])||mid+half>Math.max(front[1],far[1]))return {rows:[],height:()=>null};
+ const startHeight=land(...a),deckHeight=pier.height(end,mid);
+ if(deckHeight===null)return {rows:[],height:()=>null};
+ const rows=[a[0],a[0]-1.25,mix(a[0],b[0],.45),b[0],mix(b[0],end,.55),end].map((x,i)=>{
+  const z=x>=b[0]?centre(x,a,b):centre(x,b,c),t=(a[0]-x)/(a[0]-end);
+  const grade=mix(startHeight,deckHeight,t);
+  const bar=z0=>[x,i===0?land(x,z0):i===1?Math.max(grade,land(x,z0))+.035:grade,z0];
+  return [bar(z-half),bar(z),bar(z+half)];
+ });
+ function height(x,z){
+  if(x>rows[0][0][0]||x<end)return null;
+  for(let i=1;i<rows.length;i++){
+   const [n0]=rows[i-1],[n1]=rows[i];if(x<n1[0])continue;
+   const u=clamp((x-n0[0])/(n1[0]-n0[0]),0,1),offset=(z-mix(n0[2],n1[2],u))/half;
+   if(offset<0||offset>2)return null;
+   const j=offset>=1?1:0,v=offset-j,[nw,sw]=rows[i-1].slice(j,j+2),[ne,se]=rows[i].slice(j,j+2);
+   return u+v<=1?(1-u-v)*nw[1]+u*ne[1]+v*sw[1]:(u+v-1)*se[1]+(1-v)*ne[1]+(1-u)*sw[1];
+  }
+  return null;
+ }
+ const nearStart=(x,z)=>Math.abs(x-a[0])<2&&Math.abs(z-a[1])<half+1;
+ return {rows,height,front,opening:[mid-half,mid+half],nearStart};
+}
+function meshArrays(p,u,mat){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.receiveShadow=true;return m;}
 function surface(ring,style,material){const xy=ring.map(p=>new T.Vector2(...p)),P=[],U=[];
  for(const q of T.ShapeUtils.triangulateShape(xy,[]))for(const i of [q[0],q[2],q[1]]){
   const [x,z]=ring[i];P.push(x,style(x,z),z);U.push(x*.63,z*.63);
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.computeVertexNormals();return new T.Mesh(g,material);
+ return meshArrays(P,U,material);
 }
 const std=(color,params={})=>new T.MeshStandardMaterial({color,roughness:.88,...params});
-export function harbour(scene,pier,maps,grid){
+export function harbour(scene,pier,maps,grid,approach){
  const {ring}=pier;if(!ring.length)return {update(){}};
- const top=std(0x8d8778,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),cap=std(0xa49c8d),iron=std(0x3a4140),rust=std(0x625148),rope=std(0x7f7769);
+ const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),cap=std(0xa49c8d),iron=std(0x3a4140),rust=std(0x625148),rope=std(0x7f7769);
  const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
- const deck=surface(ring,(x)=>height(x)-.022,top);deck.receiveShadow=true;scene.add(deck);
+ // Slice at elevation changes so the drawn deck agrees with its movement height.
+ const bounds=[-237,-221];
+ for(const [i,line] of bounds.entries()){
+  const lo=bounds[i-1]??-Infinity;
+  const piece=clipX(clipX(ring,lo,true),line,false);
+  if(piece.length>=3)scene.add(surface(piece,x=>height(x),top));
+ }
+ const last=clipX(ring,bounds.at(-1),true);if(last.length>=3)scene.add(surface(last,x=>height(x),top));
+ const A=[],V=[];
+ for(let i=1;i<approach.rows.length;i++)for(let j=0;j<2;j++){
+  const nw=approach.rows[i-1][j],sw=approach.rows[i-1][j+1],ne=approach.rows[i][j],se=approach.rows[i][j+1];
+  for(const [x,y,z] of [nw,ne,sw,ne,se,sw]){A.push(x,y+.012,z);V.push(x*.63,z*.63);}
+ }
+ if(A.length)scene.add(meshArrays(A,V,top));
  const P=[],U=[], cube=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,8);
  const add=(g,mt,x,y,z,sx,sy,sz,parent=scene)=>{const m=new T.Mesh(g,mt);m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.receiveShadow=true;parent.add(m);return m;};
- for(let i=0;i<ring.length;i++){
-  const [a,b]=[ring[i],ring[(i+1)%ring.length]],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.2)continue;
-  for(const [v,y,m] of [[a,-2.2,0],[b,-2.2,l],[b,height(b[0]),l],[a,-2.2,0],[b,height(b[0]),l],[a,height(a[0]),0]]){P.push(v[0],y,v[1]);U.push(m*.22,y*.37);}
-  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=height(x),edge=add(cube,cap,x,y+.008,z,l,.13,.235);edge.rotation.y=-Math.atan2(dz,dx);
-  if(i%2===1)for(let d=3;d<l-1;d+=12){const px=a[0]+dx*d/l,pz=a[1]+dz*d/l;add(cyl,iron,px,height(px)+.20,pz,.103,.44,.103);add(cyl,rust,px,height(px)+.40,pz,.148,.10,.148);}
+ function retaining(a,b,lowA,lowB,highA,highB){
+  const l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l<.01)return;
+  for(const [v,y,m] of [[a,lowA,0],[b,lowB,l],[b,highB,l],[a,lowA,0],[b,highB,l],[a,highA,0]]){P.push(v[0],y,v[1]);U.push(m*.22,y*.37);}
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.computeVertexNormals();scene.add(new T.Mesh(g,wall));
+ function edge(a,b,posts){
+  const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.2)return;
+  retaining(a,b,-2.2,-2.2,height(a[0]),height(b[0]));
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=height(x),lip=add(cube,cap,x,y+.008,z,l,.13,.235);lip.rotation.y=-Math.atan2(dz,dx);
+  if(posts)for(let d=3;d<l-1;d+=12){const px=a[0]+dx*d/l,pz=a[1]+dz*d/l;add(cyl,iron,px,height(px)+.20,pz,.103,.44,.103);add(cyl,rust,px,height(px)+.40,pz,.148,.10,.148);}
+ }
+ for(let i=0;i<ring.length;i++){
+  const a=ring[i],b=ring[(i+1)%ring.length];
+  if(a===approach.front){
+   const at=z=>[mix(a[0],b[0],(z-a[1])/(b[1]-a[1])),z];
+   edge(a,at(approach.opening[0]),false);edge(at(approach.opening[1]),b,false);
+  }else edge(a,b,i%2===1);
+ }
+ for(let i=1;i<approach.rows.length;i++)for(const side of [0,2]){
+  const [x,y,z]=approach.rows[i-1][side],[xx,yy,zz]=approach.rows[i][side];
+  retaining([x,z],[xx,zz],-.20,-.20,y+.012,yy+.012);
+ }
+ if(P.length)scene.add(meshArrays(P,U,wall));
  const boat=[];
  for(const [i,[x,z,heading]] of [[-242,-162,.24],[-266,-160,.38],[-282,-155,.6],[-253,-189,-.32],[-305,-139,1.1]].entries()){
   if(grid.sample(x,z,1)>-3.4)continue;

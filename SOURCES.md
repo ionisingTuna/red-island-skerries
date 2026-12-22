@@ -39,3 +39,7 @@ The organisations in charge of the Copernicus programme by law or by delegation 
 - Fish are stylized and inspired by shoaling species described by [Inland Fisheries Ireland](https://www.fisheriesireland.ie/fish-species/mackerel-scomber-scombrus) and the [Skerries angling guide](https://anglingireland.ie/public/water_detail.php?slug=skerries). This is not a live or seasonal fish report.
 
 The playground boundary follows the mapped OpenStreetMap polygon; the game leaves openings where the mapped footway meets it. [Fingal County Council](https://www.fingal.ie/directory/amenities/playgrounds/balbriggan-area-playgrounds-and-games-areas) confirms the playground; [Skerries News](https://skerriesnews.ie/directory/red-island-playground/) describes the fence and swings. Equipment layout, colours and the play surface in the game are illustrative.
+
+## Harbour road (v0.6)
+
+- The connector follows the existing snapshot centreline for [Skerries Pier service road, OSM way 23511978](https://www.openstreetmap.org/way/23511978). The ramp width, grade and masonry are game reconstruction, not surveyed work or real-world access guidance. The pier remains clipped to the same terrain bounds.
