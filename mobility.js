@@ -1,5 +1,5 @@
 import {BOUNDS, WATER, angleDifference, clamp, gamePassable, pointInPolygon, segmentDistance} from './geography.js';
-export const WALK_PACE=3.45, SPRINT_PACE=8.25, BOARD_TOP=10.25;
+export const WALK_PACE=3.45, SPRINT_PACE=8.25, BOARD_TOP=13.25;
 
 // Advance the visual gait by distance that survived collision, not time or input.
 export function advanceGait(phase, metres, runBlend){
@@ -80,10 +80,10 @@ export function makeSkateSurface(data, cover){
   return 'grass';
  };
 }
-const asphalt={top:BOARD_TOP,push:4.6,roll:.80,brake:9,turn:1};
-const concrete={top:BOARD_TOP,push:4.7,roll:.72,brake:9,turn:1};
-const gravel={top:6.4,push:3.65,roll:1.75,brake:8.4,turn:.84};
-const grass={top:4.05,push:2.95,roll:3.10,brake:7.7,turn:.70};
+const asphalt={top:BOARD_TOP,push:6.05,roll:.80,brake:14.5,turn:1};
+const concrete={top:BOARD_TOP,push:6.15,roll:.72,brake:14.5,turn:1};
+const gravel={top:7.4,push:4.05,roll:1.75,brake:9.9,turn:.84};
+const grass={top:4.5,push:3.15,roll:3.10,brake:8.5,turn:.70};
 const sand={top:2.5,push:2.15,roll:4.05,brake:7.3,turn:.58};
 const rock={top:3.05,push:2.4,roll:3.6,brake:7.6,turn:.64};
 export const boardSurfaces={asphalt,concrete,gravel,grass,sand,rock};

@@ -24,6 +24,8 @@ Keyboard shortcuts follow the physical positions of the QWERTY keys in the table
 
 The phone renderer uses a lighter terrain mesh, fewer grass and rock triangles, smaller textures, and can lower pixel density when rendering falls behind. It works in portrait or landscape. Map, controls and credits pause movement until you close the panel and touch a stick again. Generated waves, wind and footsteps start when you press Play in the private page, or on the first input in the standalone game. Use the music note to mute or unmute.
 
+The board builds speed faster on pavement (up to 13.25 m/s), rolls slower on gravel and grass, and brakes harder on pavement. Running speeds are unchanged.
+
 While skating, Space or the phone’s Ollie button hops the board. Roll parallel and close to a low wall or rail to slide along it and land back on the approach side. Try the railing by Red Island Green. High fences and rails over water are not trick lines.
 
 ## What's new

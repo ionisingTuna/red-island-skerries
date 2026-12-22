@@ -34,6 +34,9 @@ test('walk speed is preserved, sprint is faster and skating accelerates, coasts,
  const coast=rideStep(roll,0,concrete,.2),loose=rideStep(roll,0,gravel,.2),soft=rideStep(roll,0,grass,.2),brake=rideStep(roll,-1,concrete,.2);
  assert.ok(roll>coast&&coast>loose&&loose>soft&&soft>brake);assert.equal(rideStep(roll,-1,concrete,2),0);
  assert.ok(rideStep(8,1,grass,.03)>grass.top,'surface changes scrub speed gradually, not by snapping to cap');
+ assert.equal(BOARD_TOP,13.25);assert.equal(rideStep(0,1,concrete,3),BOARD_TOP);
+ assert.ok(boardSurfaces.asphalt.push>6&&boardSurfaces.asphalt.brake>=14);
+ assert.ok(concrete.top>gravel.top&&gravel.top>grass.top&&grass.top>boardSurfaces.sand.top);
  assert.ok(concrete.top>gravel.top&&gravel.top>grass.top&&concrete.turn>gravel.turn&&gravel.turn>grass.turn);
 });
 test('skate material follows the mapped way, paved area and land cover without painting over polygon holes',()=>{
