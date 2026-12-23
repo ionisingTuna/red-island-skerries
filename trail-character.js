@@ -98,10 +98,10 @@ export async function trailCharacter(scene,nightFeatures){
  let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
  const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
  return {root,packSocket,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0}=extras;
+  const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
-  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence';
+  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence'||mode==='swim';
   const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
   root.rotation.y+=yawDelta;
   const turnRate=dt>0?yawDelta/dt:0,pace=clamp(speed/WALK_PACE,0,1);
@@ -144,6 +144,13 @@ export async function trailCharacter(scene,nightFeatures){
     pose('kneeL',.38+.92*squat);pose('kneeR',.33+.82*squat);
     pose('armL',.10+.70*reach,.04,-.27-.62*reach);pose('armR',.20+.45*reach,-.05,.28+.66*reach);
     pose('foreL',-.20-.18*reach);pose('foreR',-.25-.12*reach);
+   }else if(mode==='swim'){
+    const a=Math.sin(phase),b=Math.sin(phase+Math.PI),kick=Math.sin(phase*2),w=swim;
+    frame.rotation.x=1.30*w;frame.position.y=-.16*w;
+    pose('body',.10*w);pose('head',-.62*w);
+    pose('armL',(2.6+1.2*a)*w,0,-.18*w);pose('armR',(2.6+1.2*b)*w,0,.18*w);
+    pose('foreL',(-.35+.30*a)*w);pose('foreR',(-.35+.30*b)*w);
+    pose('left',.30*kick*w);pose('right',-.30*kick*w);pose('kneeL',(.28+.18*kick)*w);pose('kneeR',(.28-.18*kick)*w);
    }else if(mode==='mantle'){
     const ramp=(a,b)=>clamp((phase-a)/(b-a),0,1),reach=ramp(0,.24)*(1-ramp(.60,.83)),pull=ramp(.25,.51)*(1-ramp(.73,.95)),step=ramp(.42,.63)*(1-ramp(.75,.96));
     frame.rotation.x=.25*pull;pose('body',.18*pull);pose('head',-.21*reach);

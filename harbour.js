@@ -190,7 +190,8 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   }
   gulls.push({root,wings,i});
  }
- return {update(t){
+ const hazards=[...boat.map(b=>({x:b.x,z:b.z,r:2.4})),...buoys.map(b=>({x:b.x,z:b.z,r:.75}))];
+ return {hazards,update(t){
   for(const b of boat){
    b.root.position.y=WATER+.071*Math.sin(t*1.61+b.z);
    b.root.rotation.set(.021*Math.sin(t*1.20+b.x),b.heading+Math.sin(t*.88+b.z)*.027,.035*Math.sin(t*1.46-b.z));
