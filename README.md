@@ -1,5 +1,7 @@
 # Red Island, Skerries
 
+[Watch the 8 second promo](promo/promo.mp4)
+
 Night is the default. Start at Harbour for streetlights, warm windows and lit pier markers, or visit the Martello Tower to see its lit entrance. Choose Noon, Golden hour or Rain in Controls → Light and weather. The night lighting is illustrative, not a record of the real fixtures.
 
 Harbour Road has a mix of pitched and flat rooflines, with a few different render colours. The styles are based on Skerries references; individual façades are not surveyed.
