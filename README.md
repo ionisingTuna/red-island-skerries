@@ -8,6 +8,12 @@ The hiker steps around when turning in place with Keyboard steering, and leans i
 
 A third-person browser walk around the headland in Skerries, Co. Dublin. The outlines of the coast, paths, buildings and islands come from real maps. Terrain, landmarks and surfaces are recreated, not a photogrammetry scan. This is a game, not a navigation or swimming guide.
 
+## Screenshots
+
+![A hiker on the path at Red Island with the sea and islands visible](./coastal-walk.png)
+
+Red Island in the Noon lighting preset.
+
 ## Play
 
 - **Browser (phone or desktop):** open an authorised hosted copy in Safari, Chrome or another current WebGL 2 browser. For phones, use the hosted page rather than the browser's downloaded-file preview. GitHub's file preview is not a game host. This repo is private and GitHub Pages is not enabled here.
