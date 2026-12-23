@@ -98,6 +98,16 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   float bands=sin(p.x*.09+sin(p.y*.082)*2.)*sin(p.y*.055-p.x*.033)*.5+.5;
   float vein=sin(p.x*.46+p.y*.12)*sin(p.y*.31-p.x*.32)*.5+.5;
   lawn*=mix(.79,1.2,bands*.74+vein*.26);
+  // Dry summer patches, darker damp hollows and clover speckle so the
+  // grass reads as meadow rather than one flat lawn colour.
+  float dry=smoothstep(.62,.92,sin(p.x*.021+sin(p.y*.017)*2.4)*sin(p.y*.019-p.x*.013)*.5+.5);
+  lawn=mix(lawn,lawn*vec3(1.28,1.12,.62),dry*.55);
+  float damp=smoothstep(.68,.95,sin(p.x*.033-p.y*.021+1.7)*sin(p.y*.027+p.x*.011)*.5+.5);
+  lawn=mix(lawn,lawn*vec3(.62,.86,.58),damp*.5);
+  float clover=step(.986,fract(sin(dot(floor(p*7.3),vec2(12.9898,78.233)))*43758.5));
+  lawn=mix(lawn,vec3(.86,.88,.78),clover*.5);
+  float blade=sin(p.x*23.7+sin(p.y*19.1)*3.)*sin(p.y*21.3-p.x*4.1);
+  lawn*=1.+blade*.045;
   vec3 stone=texture2D(uRock,vec2(p.x+vGround.y*.31,p.y+vGround.y*.62)*.43).rgb*vec3(.88,.9,.87);
   vec3 sand=texture2D(uGravel,p*.62).rgb*vec3(1.27,1.14,.87);
   vec2 mUv=(p-vec2(${BOUNDS.x0.toFixed(1)},${BOUNDS.z0.toFixed(1)}))/vec2(${(BOUNDS.x1-BOUNDS.x0).toFixed(1)},${(BOUNDS.z1-BOUNDS.z0).toFixed(1)});
@@ -125,9 +135,22 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   base=mix(base,concrete,smoothstep(.085,.66,paths.b)*weather*(1.-urban*smoothstep(.2,.7,paths.g)));
   float play=smoothstep(.29,.50,paths.r)*smoothstep(.54,.74,paths.b);
   vec3 safety=texture2D(uGravel,p*.95).rgb*vec3(.55,.78,.72);
+  // Road wear: tar patching and pale aggregate bloom on asphalt, darker
+  // damp edges where soil tracks meet grass.
+  float hardMask=max(smoothstep(.085,.66,paths.g),smoothstep(.18,.72,landCover.b));
+  float tarPatch=smoothstep(.72,.94,sin(p.x*.53+sin(p.y*.41)*2.)*sin(p.y*.47-p.x*.19)*.5+.5);
+  base=mix(base,base*vec3(.72,.74,.76),tarPatch*hardMask*.55);
+  float bloom=smoothstep(.78,.97,sin(p.x*1.31-p.y*.83)*sin(p.y*1.13+p.x*.37)*.5+.5);
+  base=mix(base,base*vec3(1.22,1.2,1.14),bloom*hardMask*.4);
+  // Rain puddle sheen pooled on hard surfaces, sky-bright in wet weather.
+  float pool=smoothstep(.66,.92,sin(p.x*.19+sin(p.y*.23)*2.2)*sin(p.y*.17-p.x*.09+2.)*.5+.5);
+  float puddle=pool*hardMask*uWetness;
+  base=mix(base,vec3(.62,.70,.74),puddle*.65);
   diffuseColor.rgb*=mix(base,safety,play)*(1.-uWetness*.19);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
   roughnessFactor=max(.53,roughnessFactor-uWetness*.32);
+  float poolR=smoothstep(.66,.92,sin(vGround.x*.19+sin(vGround.z*.23)*2.2)*sin(vGround.z*.17-vGround.x*.09+2.)*.5+.5);
+  roughnessFactor=mix(roughnessFactor,.08,poolR*uWetness*.85);
   `);
  };
  nightFeatures.addFloor(mat);terrainTiles(group,geo,mat,columns,rows,32/stagger);geo.dispose();
