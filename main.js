@@ -162,7 +162,7 @@ async function start(){
   rural=inManowar(x,z);
   const onLink=inLink(x,z),nearPub=rural||z>640,nearCoast=!rural&&z<560;
   coast.root.visible=nearCoast;
-  if(nearPub&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);}
+  if(nearPub&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain,wetness);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);}
   if(pubWorld)pubWorld.root.visible=nearPub;
   if((onLink||z>400)&&!linkWorld)linkWorld=makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));
   if(linkWorld){linkWorld.root.visible=z>380;linkNearPub=linkNearPub?z>688:z>712;linkWorld.setNearPub(linkNearPub);}

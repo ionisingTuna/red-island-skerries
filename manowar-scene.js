@@ -41,7 +41,7 @@ function litGround(mat,lit,grain=false){
   `);};
  mat.customProgramCacheKey=()=>grain?'court-grain':'court-light';
 }
-function fieldMesh(group,quality,lit){
+function fieldMesh(group,quality,lit,wetness){
  const tex=makeGroundMap(quality),m=new T.MeshStandardMaterial({map:tex,roughness:1}),edge=new T.MeshStandardMaterial({color:0x6e7950,roughness:1});litGround(m,lit,true);
  const [x0,z0,x1,z1]=data.bounds;
  function patch(a,b,c,d,nx,nz,mat){const g=new T.PlaneGeometry(c-a,d-b,nx,nz);g.rotateX(-Math.PI/2);g.translate((a+c)*.5,0,(b+d)*.5);const p=g.attributes.position,uv=g.attributes.uv;
@@ -52,6 +52,14 @@ function fieldMesh(group,quality,lit){
  // Align the apron vertices with the last 8 m survey grid line so no sky cracks show in Fly.
  const outer=835,wx=(x1-x0)/8,wz=(z1-z0)/8;
  for(const [a,b,c,d,nx,nz] of [[-outer,z0,x0,z1,17,wz],[x1,z0,outer,z1,17,wz],[x0,-outer,x1,z0,wx,16],[x0,z1,x1,outer,wx,16],[-outer,-outer,x0,z0,17,16],[x1,-outer,outer,z0,17,16],[-outer,z1,x0,outer,17,16],[x1,z1,outer,outer,17,16]])patch(a,b,c,d,nx,nz,edge);
+ const dryEdge=edge.color.clone();let lastWetness=-1;
+ return ()=>{
+  if(lastWetness===wetness.value)return;
+  lastWetness=wetness.value;
+  const diffuse=1-lastWetness*.22,roughness=1-lastWetness*.24;
+  m.color.setScalar(diffuse);edge.color.copy(dryEdge).multiplyScalar(diffuse);
+  m.roughness=edge.roughness=roughness;
+ };
 }
 // The reference frontage has a narrow block-paved strip. Use one grade-following mesh
 // with a repeating handmade texture; the underlying lane and collision stay unchanged.
@@ -81,8 +89,8 @@ function thatchTexture(){return canvasTex(512,256,(c,w,h)=>{
  for(let j=0;j<5;j++){const y=(j+.6)*h/5;c.fillStyle='#30291f38';c.fillRect(0,y,w,1.4);}
 });}
 function panel(group,w,h,texture,x,y,z,yaw=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:texture,side:T.DoubleSide,roughness:.82}));m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);}
-export function makeManowar(scene,quality,lit){
- const root=new T.Group();root.name='Man O\'War, Courtlough';root.position.set(manowarOffset.x,0,manowarOffset.z);scene.add(root);fieldMesh(root,quality,lit);pubPaving(root,lit);
+export function makeManowar(scene,quality,lit,wetness={value:0}){
+ const root=new T.Group();root.name='Man O\'War, Courtlough';root.position.set(manowarOffset.x,0,manowarOffset.z);scene.add(root);const updateTerrain=fieldMesh(root,quality,lit,wetness);pubPaving(root,lit);
  const house=new T.Group();house.position.set(10.41,height(10.41,-.15)-.15,-.1);house.rotation.y=Math.PI/2+.013;house.scale.x=-1;root.add(house);
  const mat=(color,map)=>new T.MeshStandardMaterial({color,map,roughness:.94});
  const wash=canvasTex(256,256,(c,w,h)=>{const r=rand(31104),p=c.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,g=234+(r()-.5)*15+Math.sin(x*.059+Math.sin(y*.062))*4+Math.sin(y*.127+x*.009)*5;p.data.set([g,g-1,g-4,255],i);}c.putImageData(p,0,0);});
@@ -216,5 +224,5 @@ export function makeManowar(scene,quality,lit){
  for(const [a,b] of [[[8,-91],[12,-96]],[[6,-107],[9,-114]],[[16,-94],[28,-92]],[[6,-74],[12,-66]],[[-6,-83],[-8,-72]]]){const len=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let t=.55;t<len;t+=1.72){const x=a[0]+(b[0]-a[0])*t/len,z=a[1]+(b[1]-a[1])*t/len;if(manowarSurface(x,z)==='grass')piece(canopy,leaf[Math.floor(r()*leaf.length)],x,height(x,z)+.66,z,.88+r()*.33,.64+r()*.37,.98+r()*.28,0,r()*6);}}
  for(const [id,ps,kind] of data.areas){if(kind!=='farmland'&&kind!=='wood')continue;for(let i=1;i<ps.length;i++){const a=ps[i-1],b=ps[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<7)continue;for(let t=3;t<l;t+=5.3+r()*3){const x=a[0]+dx*t/l,z=a[1]+dz*t/l;if(Math.abs(x)>241||Math.abs(z)>263||Math.hypot(x-15,z)<22||x>=18&&x<52&&z>=-8&&z<8||manowarBlocked(x,z)||manowarSurface(x,z)!=='grass')continue;const y=height(x,z);piece(canopy,leaf[(i+id)%leaf.length],x,y+.72,z,2.8+r(),.65+r()*.7,1.5+r()*.85,0,-Math.atan2(dz,dx));if(r()<.09)tree(x,z,5+r()*5.3);}}}
  for(const [m,gs] of bins){const o=new T.Mesh(pack(gs),m);o.receiveShadow=true;root.add(o);}
- return {root,update(){glass.emissiveIntensity=lit.value*.47;lamp.emissiveIntensity=lit.value*1.1;northLit.emissiveIntensity=lit.value*.23;}};
+ return {root,update(){updateTerrain();glass.emissiveIntensity=lit.value*.47;lamp.emissiveIntensity=lit.value*1.1;northLit.emissiveIntensity=lit.value*.23;}};
 }
