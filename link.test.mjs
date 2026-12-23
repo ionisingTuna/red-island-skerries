@@ -47,3 +47,10 @@ test('Courtlough seam blends terrain below the movement step limit', () => {
     assert.ok(Math.abs(courtloughLinkHeight(p.x, p.z) - manowarHeight(...toManowar(p.x, p.z))) < 1e-9);
   }
 });
+
+test('fly bounds keep the v0.32 envelope', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const main = await readFile(new URL('./main.js', import.meta.url), 'utf8');
+  assert.ok(main.includes('flyer.x=clamp(flyer.x+dx*dt,-2280,2280)'));
+  assert.ok(main.includes('flyer.z=clamp(flyer.z+dz*dt,-2280,2280)'));
+});

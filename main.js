@@ -437,7 +437,7 @@ async function start(){
   }
   if(stopped){vx=vz=boardSpeed=0;boardSteer=boardLean=boardPush=boardBrake=0;}
   let vMode=skating?'skate':'walk';
-  if(flying){flyer.x=clamp(flyer.x+dx*dt,-804,532);flyer.z=clamp(flyer.z+dz*dt,-548,1113);
+  if(flying){flyer.x=clamp(flyer.x+dx*dt,-2280,2280);flyer.z=clamp(flyer.z+dz*dt,-2280,2280);
    const floor=Math.max(WATER,inFlightGrid(flyer.x,flyer.z)?grid.terrain(flyer.x,flyer.z):WATER);
    flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(18,floor+flyHeight),6,dt);
   }else{
