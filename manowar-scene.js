@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { quayGable } from './harbour-roofs.js';
 import { thatchEaveTufts } from './thatch-detail.js';
 import { manowarData as data,manowarOffset,manowarHeight as height,courtloughLinkHeight,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
+import { parcelStyle, seeded } from './ground-detail.js';
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const stone=[0x777b6e,0x8b8980,0x999681],grass=[0x4e5d39,0x5c6842,0x606d42,0x68724a];
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
@@ -12,8 +13,87 @@ function makeGroundMap(quality){
   const [x0,z0,x1,z1]=data.bounds,s=w/(x1-x0),t=h/(z1-z0),noise=rand(11455);
   c.fillStyle='#737c4e';c.fillRect(0,0,w,h);c.save();c.scale(s,t);c.translate(-x0,-z0);c.lineJoin=c.lineCap='round';
   const palette=['#697746','#778456','#74844e','#686e47','#818052','#5f6f47'];
-  for(const [id,ps,kind] of data.areas){line(c,ps);c.closePath();c.fillStyle=kind==='farmland'?palette[id%palette.length]:['farmyard','commercial'].includes(kind)?'#8a8270':kind==='residential'?'#7d825b':'#556449';c.fill();c.strokeStyle='#514f38';c.lineWidth=.7;c.stroke();}
-  for(const [,ps,kind] of data.paths){const v=roadWidth(kind);line(c,ps);c.lineWidth=v+1.35;c.strokeStyle='#887e61';c.stroke();c.strokeStyle=kind==='track'?'#a8a087':kind==='service'?'#817d74':'#5a5e62';c.lineWidth=v;c.stroke();}
+  const fieldRand=seeded(77123);
+  for(const [id,ps,kind] of data.areas){
+   line(c,ps);c.closePath();
+   const style=kind==='farmland'?parcelStyle(id):null;
+   c.fillStyle=style==='plough'?'#6d5a43':style==='crop'?'#7d8a4c':kind==='farmland'?palette[id%palette.length]:['farmyard','commercial'].includes(kind)?'#8a8270':kind==='residential'?'#7d825b':'#556449';
+   c.fill();
+   if(style){
+    // Parcel character clipped to the mapped field: mown pasture stripes,
+    // crop rows, plough furrows or rough grazing patches. Direction varies
+    // per parcel so neighbouring fields do not share one grain.
+    c.save();line(c,ps);c.closePath();c.clip();
+    const xs=ps.map(p=>p[0]),zs=ps.map(p=>p[1]);
+    const bx0=Math.min(...xs),bx1=Math.max(...xs),bz0=Math.min(...zs),bz1=Math.max(...zs);
+    const cx=(bx0+bx1)/2,cz=(bz0+bz1)/2,span=Math.hypot(bx1-bx0,bz1-bz0);
+    c.translate(cx,cz);c.rotate((id%8)*Math.PI/8+fieldRand()*.3);
+    if(style==='pasture'){
+     for(let u=-span;u<span;u+=7){c.fillStyle=(Math.round(u/7)%2)?'rgba(255,250,210,.13)':'rgba(20,40,16,.14)';c.fillRect(u,-span,7,span*2);}
+    }else if(style==='crop'){
+     for(let u=-span;u<span;u+=1.7){c.fillStyle=(Math.round(u/1.7)%2)?'rgba(38,66,26,.30)':'rgba(214,226,150,.20)';c.fillRect(u,-span,.85,span*2);}
+    }else if(style==='plough'){
+     for(let u=-span;u<span;u+=1.35){c.fillStyle=(Math.round(u/1.35)%2)?'rgba(30,20,12,.24)':'rgba(196,164,120,.16)';c.fillRect(u,-span,.68,span*2);}
+    }else{
+     for(let i=0;i<70;i++){const px=(fieldRand()-.5)*span,pz=(fieldRand()-.5)*span,pr=2+fieldRand()*7;
+      c.fillStyle=fieldRand()<.5?'rgba(122,116,70,.20)':'rgba(52,74,38,.22)';
+      c.beginPath();c.ellipse(px,pz,pr,pr*.62,fieldRand()*3,0,7);c.fill();}
+    }
+    c.restore();
+   }
+   // Hedgerow edge: a dark scrub line with a lighter grass lip inside it.
+   line(c,ps);c.closePath();c.strokeStyle='rgba(46,58,34,.85)';c.lineWidth=1.15;c.stroke();
+   line(c,ps);c.closePath();c.strokeStyle='rgba(150,158,102,.35)';c.lineWidth=.45;c.stroke();
+  }
+  for(const [,ps,kind] of data.paths){
+   const v=roadWidth(kind);
+   // Rough grass verge fringe, then a worn dirt shoulder.
+   line(c,ps);c.lineWidth=v+2.1;c.strokeStyle='#7c7a52';c.stroke();
+   line(c,ps);c.lineWidth=v+1.35;c.strokeStyle='#887e61';c.stroke();
+   line(c,ps);c.strokeStyle=kind==='track'?'#a8a087':kind==='service'?'#817d74':'#5a5e62';c.lineWidth=v;c.stroke();
+   if(kind==='track'||kind==='service'){
+    // Twin wheel ruts with a grassy centre strip on farm tracks.
+    for(const off of [-v*.26,v*.26]){
+     const shifted=ps.map(([px,pz],i)=>{
+      const q=ps[Math.min(i+1,ps.length-1)],o=ps[Math.max(i-1,0)];
+      const dx=q[0]-o[0],dz=q[1]-o[1],l=Math.hypot(dx,dz)||1;
+      return [px-dz/l*off,pz+dx/l*off];
+     });
+     line(c,shifted);c.lineWidth=.55;c.strokeStyle='rgba(84,72,52,.55)';c.stroke();
+    }
+    line(c,ps);c.lineWidth=.8;c.strokeStyle='rgba(110,124,74,.5)';c.stroke();
+   }else{
+    // Asphalt wear: darker wheel tracks, patched tar seams, pale edge
+    // lines and a worn dashed centre line on the public road.
+    for(const off of [-v*.24,v*.24]){
+     const shifted=ps.map(([px,pz],i)=>{
+      const q=ps[Math.min(i+1,ps.length-1)],o=ps[Math.max(i-1,0)];
+      const dx=q[0]-o[0],dz=q[1]-o[1],l=Math.hypot(dx,dz)||1;
+      return [px-dz/l*off,pz+dx/l*off];
+     });
+     line(c,shifted);c.lineWidth=1.15;c.strokeStyle='rgba(34,36,36,.30)';c.stroke();
+    }
+    for(const off of [-v/2+.32,v/2-.32]){
+     const shifted=ps.map(([px,pz],i)=>{
+      const q=ps[Math.min(i+1,ps.length-1)],o=ps[Math.max(i-1,0)];
+      const dx=q[0]-o[0],dz=q[1]-o[1],l=Math.hypot(dx,dz)||1;
+      return [px-dz/l*off,pz+dx/l*off];
+     });
+     line(c,shifted);c.lineWidth=.17;c.strokeStyle='rgba(226,220,196,.75)';c.stroke();
+    }
+    line(c,ps);c.lineWidth=.19;c.strokeStyle='rgba(232,226,204,.8)';c.setLineDash([3.2,4.6]);c.stroke();c.setLineDash([]);
+    // Tar patches and repaired cracks along the carriageway.
+    const patchRand=seeded(9917+ps.length);
+    for(let i=1;i<ps.length;i++){
+     const [ax,az]=ps[i-1],[bx,bz]=ps[i],l=Math.hypot(bx-ax,bz-az);
+     for(let d=4;d<l;d+=7+patchRand()*11){
+      const px=ax+(bx-ax)*d/l+(patchRand()-.5)*v*.5,pz=az+(bz-az)*d/l+(patchRand()-.5)*v*.5;
+      c.fillStyle=patchRand()<.5?'rgba(38,40,40,.34)':'rgba(112,114,108,.30)';
+      c.beginPath();c.ellipse(px,pz,.9+patchRand()*1.7,.6+patchRand(),Math.atan2(bz-az,bx-ax),0,7);c.fill();
+     }
+    }
+   }
+  }
   // Overhead reference shows a short entrance onto the north house's roadside lawn.
   line(c,[[1.5,-91.0],[25,-90.0],[36,-109],[29,-120],[4,-113]]);c.closePath();c.fillStyle='#68794c';c.fill();
   line(c,northHouseApproach);c.lineWidth=3.2;c.strokeStyle='#6e694e';c.stroke();c.lineWidth=2.5;c.strokeStyle='#888475';c.stroke();
