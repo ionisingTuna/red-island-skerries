@@ -49,7 +49,7 @@ export function makeGroundDetail(scene, { quality, wetness, terrain, shore, hard
     const y = terrain(x, z);
     if (tufts.length < tuftTarget) {
       const s = .5 + r() * .8;
-      tufts.push([x, y + .1 * s, z, r() * 6.28, s, .55 + r() * .75, s,
+      tufts.push([x, y - .006, z, r() * 6.28, s, .55 + r() * .75, s,
         .19 + r() * .07, .34 + r() * .3, .3 + r() * .2]);
     }
     if (flowers.length < flowerTarget && r() < .62) {
@@ -62,9 +62,16 @@ export function makeGroundDetail(scene, { quality, wetness, terrain, shore, hard
       flowers.push([fx, terrain(fx, fz) + .16 * s, fz, r() * 6.28, s, s, s, hue, sat, light]);
     }
   }
-  const tuftGeo = new T.ConeGeometry(.17, .42, 5); tuftGeo.translate(0, .1, 0);
+  // A low group of separate blades breaks up the ground without making solid spikes.
+  const tuftGeo = new T.BufferGeometry();
+  tuftGeo.setAttribute('position', new T.Float32BufferAttribute([
+    -.048, 0, .014, -.026, 0, .014, -.076, .14, .019,
+    -.012, 0, -.011, .011, 0, -.019, .014, .20, -.046,
+    .028, 0, .032, .031, 0, .009, .067, .16, .044,
+  ], 3));
+  tuftGeo.computeVertexNormals();
   root.add(instanced(tuftGeo,
-    new T.MeshStandardMaterial({ roughness: 1, flatShading: true }), tufts, 'Meadow grass tufts'));
+    new T.MeshStandardMaterial({ roughness: 1, side: T.DoubleSide }), tufts, 'Meadow grass tufts'));
   const flowerGeo = new T.IcosahedronGeometry(.055, 0); flowerGeo.scale(1, .72, 1);
   root.add(instanced(flowerGeo,
     new T.MeshStandardMaterial({ roughness: .85, flatShading: true }), flowers, 'Meadow wildflowers'));
