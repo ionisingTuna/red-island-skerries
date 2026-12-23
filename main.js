@@ -21,7 +21,8 @@ import {spawnChoices,startingSpot} from './spawn-places.js';
 import {makeManowar} from './manowar-scene.js';
 import {makeManowarApproach} from './manowar-approach.js';
 import {addManowarPhotorealism} from './manowar-photorealism.js';
-import {manowarBounds,manowarMap,manowarMarker,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
+import {addManowarSurroundings} from './manowar-surroundings.js';
+import {manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
 import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks} from './link-layout.js';
 import {makeLinkRoad} from './link-scene.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
@@ -54,7 +55,7 @@ function compass(yaw){
  $('rose').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8];$('heading').textContent=String(deg).padStart(3,'0')+'°';
 }
 const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:{x0:-312,x1:-197,z0:301,z1:501},link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
-const landmarks=[...places.slice(1),...linkLandmarks,manowarMarker,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
+const landmarks=[...places.slice(1),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
 let mapMode='headland',mapArea=mapAreas.headland,height=0;
 function setMapMode(mode){
  mapMode=mode;mapArea=mapAreas[mode];height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
@@ -157,12 +158,12 @@ async function start(){
  const nightFeatures=makeNightFeatures(data,{...ground,terrain:shadowSurface},pier.height,localLightGain);
  const coast=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain,nightFeatures),character=await trailCharacter(scene,nightFeatures);
  const world={...coast,blocks:(x,z)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
- let rural=false,pubWorld=null,pubPhoto=null,linkWorld=null,linkNearPub=false;
+ let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,linkWorld=null,linkNearPub=false;
  function switchArea(x,z){
   rural=inManowar(x,z);
   const onLink=inLink(x,z),nearPub=rural||z>640,nearCoast=!rural&&z<560;
   coast.root.visible=nearCoast;
-  if(nearPub&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain,wetness);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);}
+  if(nearPub&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain,wetness);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);pubSurroundings=addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);}
   if(pubWorld)pubWorld.root.visible=nearPub;
   if((onLink||z>400)&&!linkWorld)linkWorld=makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));
   if(linkWorld){linkWorld.root.visible=z>380;linkNearPub=linkNearPub?z>688:z>712;linkWorld.setNearPub(linkNearPub);}
@@ -511,7 +512,7 @@ async function start(){
   cameraDistance=Math.min(distance,T.MathUtils.damp(cameraDistance,distance,9,dt));
   ideal.set(aim.x-sy*cp*cameraDistance,aim.y+sp*cameraDistance,aim.z+cy*cp*cameraDistance);camera.position.copy(ideal);camera.lookAt(aim);
   }
-  let fishCount=0;if(pubWorld?.root.visible){pubWorld.update();pubPhoto?.update(clock);}if(coast.root.visible){visitors.update(clock,camera.position);quay.update(clock);fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2,camera);}
+  let fishCount=0;if(pubWorld?.root.visible){pubWorld.update();pubPhoto?.update(clock);pubSurroundings?.update(clock);}if(coast.root.visible){visitors.update(clock,camera.position);quay.update(clock);fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2,camera);}
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
   rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);if(coast.root.visible)world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
