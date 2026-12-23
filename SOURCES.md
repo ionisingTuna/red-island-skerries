@@ -90,3 +90,8 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 - [Tailte Eireann aerial orthophotography](https://tailte.ie/map-shop/map-licences-and-copyright) is supplied on a licensed basis. Reuse or publication needs a copyright licence or permit, so it is not used.
 - [Esri World Imagery](https://www.esri.com/content/dam/arcgisonline/docs/tou_summary.pdf) terms do not permit redistributing, downloading or self-hosting basemap tiles, so tiles are not bundled or cached for offline play. Earlier visual inspection for massing is credited above, with no pixels copied.
 - Copernicus Sentinel-2 data is free, full and open with attribution, but its 10 m pixels are too coarse for ground texture at building scale. If Sentinel-derived imagery is ever shipped, credit it as Contains modified Copernicus Sentinel data with the year, per the Copernicus legal notice.
+
+
+## Harbour props pilot (issue #47)
+
+- Barrel, box and table props on Skerries Pier are from [KayKit Dungeon Remastered 1.0](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) by Kay Lousberg, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The pack licence text is kept at `assets/kaykit-dungeon-remastered/LICENSE.txt`. Source commit `b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07`, files `barrel_large.gltf.glb`, `box_large.gltf.glb` and `table_medium.gltf.glb`. Geometry and textures are unchanged. Each binary GLB buffer is embedded as base64 in a text `.gltf` file so the models can travel through the text snapshot push route. Placements are illustrative harbour storage along the pier edge, not a survey of real objects, and collision and mapped layout are unchanged.
