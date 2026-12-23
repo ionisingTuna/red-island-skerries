@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { quayGable } from './harbour-roofs.js';
 import { thatchEaveTufts } from './thatch-detail.js';
 import { manowarData as data,manowarOffset,manowarHeight as height,courtloughLinkHeight,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -199,14 +200,54 @@ export function makeManowar(scene,quality,lit){
  const label=new T.Sprite(new T.SpriteMaterial({map:labelTex,transparent:true,depthWrite:false}));
  label.name='Courtlough House label';label.position.set(.4,8.35,-4.6);label.scale.set(15.5,3.39,1);label.renderOrder=5;north.add(label);
  const neighbour=mat(0xaaa797),farm=mat(0x8b8a7e),roof=mat(0x50535a),wallM=stone.map(col=>mat(col));
+ // Gables inferred from the longer mapped eaves, only on simple quadrilaterals.
+ // No footprint, lane, frontage or collision changes; keep complex roofs as before.
+ const pitchedRoofs=[],gableEnds=new Map();
+ // Reuse vertex colours rather than a new texture: slightly darker render at
+ // ground level, with the same full-strength finish at the wall-to-gable seam.
+ neighbour.vertexColors=farm.vertexColors=true;
+ function yardTint(g,base=null,top=null){
+  const p=g.attributes.position,c=new Float32Array(p.count*3);
+  for(let i=0;i<p.count;i++){
+   const shade=base===null?1:.74+.26*T.MathUtils.clamp((p.getY(i)-base)/(top-base),0,1);
+   c[i*3]=shade;c[i*3+1]=shade;c[i*3+2]=shade;
+  }
+  g.setAttribute('color',new T.BufferAttribute(c,3));
+ }
+
+ function addGable(gable,eaves,finish){
+  const roofs=[],ends=[];
+  const point=(p)=>[p.x,eaves+gable.height(p.x,p.z),p.z];
+  for(const side of gable.roofs)for(let j=1;j<side.length-1;j++)roofs.push(...point(side[0]),...point(side[j+1]),...point(side[j]));
+  for(let j=0;j<gable.fascia.length;j++){
+   const a=gable.fascia[j],b=gable.fascia[(j+1)%gable.fascia.length],ha=gable.height(a.x,a.z),hb=gable.height(b.x,b.z);
+   const p=[a.x,eaves,a.z],q=[b.x,eaves,b.z];
+   if(hb>1e-5)ends.push(...p,...point(b),...q);
+   if(ha>1e-5)ends.push(...p,...point(a),...point(b));
+  }
+  pitchedRoofs.push(...roofs);
+  if(!gableEnds.has(finish))gableEnds.set(finish,[]);
+  gableEnds.get(finish).push(...ends);
+ }
+ function addRoofBatch(position,material,name){
+  if(!position.length)return;
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(position,3));g.computeVertexNormals();if(material.vertexColors)yardTint(g);
+  const o=new T.Mesh(g,material);o.name=name;o.receiveShadow=true;o.castShadow=quality;root.add(o);
+ }
+
  for(const [id,ps,kind] of data.buildings){if(id===65473843||id===northHouseId)continue;if(kind==='ruins'){
   const rng=rand(id);for(let k=1;k<ps.length;k++){const [x0,z0]=ps[k-1],[x1,z1]=ps[k],dx=x1-x0,dz=z1-z0,len=Math.hypot(dx,dz),n=Math.ceil(len/1.45);for(let i=0;i<n;i++){const f=(i+.5)/n,x=x0+dx*f,z=z0+dz*f,hh=.3+rng()*.78;B(wallM[(k+i)%3],x,height(x,z)+hh*.44,z,len/n+.024,hh,.53,0,-Math.atan2(dz,dx));}}
   continue;
  }const poly=ps.slice(0,-1),x=poly.reduce((a,v)=>a+v[0],0)/poly.length,z=poly.reduce((a,v)=>a+v[1],0)/poly.length,y=height(x,z)-.72,hh=kind==='shed'||kind==='ruins'?2.5:kind==='house'?4.5:3.8;
-  const shape=new T.Shape(poly.map(([x,z])=>new T.Vector2(x,-z)));const g=new T.ExtrudeGeometry(shape,{depth:hh,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,y,0);const o=new T.Mesh(g,[roof,id%3===0?farm:neighbour]);o.receiveShadow=true;o.castShadow=quality;root.add(o);
+  const shape=new T.Shape(poly.map(([x,z])=>new T.Vector2(x,-z)));const g=new T.ExtrudeGeometry(shape,{depth:hh,bevelEnabled:false});g.rotateX(-Math.PI/2);g.translate(0,y,0);yardTint(g,y,y+hh);const o=new T.Mesh(g,[roof,id%3===0?farm:neighbour]);o.receiveShadow=true;o.castShadow=quality;root.add(o);
+  const span=Math.min(...poly.map(([x,z],i)=>Math.hypot(poly[(i+1)%poly.length][0]-x,poly[(i+1)%poly.length][1]-z)));
+  const gable=['house','shed','yes'].includes(kind)&&span>=3&&quayGable(poly,Math.min(2.4,span*(kind==='shed'?.19:.22)));
+  if(gable){addGable(gable,y+hh,id%3===0?farm:neighbour);continue;}
   if(kind==='house'||kind==='shed'){const bx=poly.map(p=>p[0]),bz=poly.map(p=>p[1]),ww=Math.max(...bx)-Math.min(...bx),dd=Math.max(...bz)-Math.min(...bz),rx=(Math.max(...bx)+Math.min(...bx))*.5,rz=(Math.max(...bz)+Math.min(...bz))*.5;
    if(ww>3&&dd>3){const q=new T.Mesh(new T.ConeGeometry(1,1,4),roof);q.rotation.y=Math.PI/4;q.scale.set(ww*.73,Math.min(2,Math.min(ww,dd)*.26),dd*.73);q.position.set(rx,y+hh+.52,rz);root.add(q);}}
  }
+ addRoofBatch(pitchedRoofs,roof,'Courtlough: mapped gable slopes');
+ for(const [finish,ends] of gableEnds)addRoofBatch(ends,finish,'Courtlough: gable ends');
  for(const [,ps] of data.barriers)for(let j=1;j<ps.length;j++){const a=ps[j-1],b=ps[j],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),n=Math.ceil(l/2.1);for(let i=0;i<n;i++){const q=(i+.5)/n,x=a[0]+q*dx,z=a[1]+q*dz,yy=height(x,z);B(wallM[(i+j)%3],x,yy+.35,z,l/n+.03,.85,.46,0,-Math.atan2(dz,dx));}}
  const r=rand(714303),leaf=grass.map(c=>mat(c)),bark=mat(0x504637);function tree(x,z,size){const y=height(x,z),a=.67+r()*.36;piece(trunk,bark,x,y+size*.32,z,size*.046,size*.65,size*.046,0,0,.08);piece(canopy,leaf[Math.floor(r()*leaf.length)],x,y+size*.76,z,size*.35*a,size*.51,size*.36,0,r()*6);piece(canopy,leaf[Math.floor(r()*leaf.length)],x+size*.13,y+size*.69,z-.3,size*.29,size*.34,size*.29); if(quality)piece(canopy,leaf[Math.floor(r()*leaf.length)],x-size*.15,y+size*.70,z+.57,size*.27,size*.32,size*.28);}
  // Representative trees and hedges, not a claimed inventory. Keep the real junction open.
