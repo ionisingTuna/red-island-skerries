@@ -174,7 +174,8 @@ async function start(){
  let phoneInput=touch,followAim=null,settings=touchOptions(),inspectionAltitude=null;
  try{settings=touchOptions(JSON.parse(localStorage.getItem(TOUCH_STORAGE_KEY)||'null'));}catch{/* Controls still work when storage is unavailable. */}
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
- const halt=()=>{jumpQueued=false;keys.clear();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=null;$('stick').style.transform='';$('viewStick').style.transform='';};
+ const clearMouseLookCursor=()=>canvas.style.removeProperty('cursor');
+ const halt=()=>{clearMouseLookCursor();jumpQueued=false;keys.clear();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=null;$('stick').style.transform='';$('viewStick').style.transform='';};
  pause=()=>{halt();running=false;$('runButton').setAttribute('aria-pressed','false');audio.stop();for(const d of [mapDialog,help])if(d.open)d.close();vx=vz=boardSpeed=0;};
  const blocked=()=>!isActive()||mapDialog.open||help.open;
  const oneThumb=()=>phoneInput&&settings.oneThumb&&!flying&&!keyboardSteering;
@@ -300,10 +301,10 @@ async function start(){
   if(k==='f'&&!e.repeat){flyMode(!flying);return;}if(k==='b'&&!e.repeat){skateMode(!skating);return;}if(k===' '){e.preventDefault();if(!e.repeat)queueJump();return;}if(k==='r'&&!e.repeat){reset();return;}if(!valid.has(k))return;e.preventDefault();keys.add(k);
  });
  addEventListener('keyup',e=>keys.delete(gameKey(e)));addEventListener('blur',halt);document.addEventListener('visibilitychange',()=>{halt();if(document.hidden)audio.stop();else if(isActive())void audio.start();});
- const invalidate=(e)=>{if(e.pointerId===pointer.id)pointer.id=null;};
+ const invalidate=(e)=>{if(e.pointerId===pointer.id){pointer.id=null;clearMouseLookCursor();}};
  canvas.addEventListener('pointerdown',e=>{
   if(blocked()||keyboardSteering||pointer.id!==null||e.pointerType==='mouse'&&e.button!==0)return;
-  if(e.pointerType==='touch'){enterTouch();e.preventDefault();if(oneThumb())return;}canvas.setPointerCapture(e.pointerId);pointer.id=e.pointerId;pointer.x=e.clientX;pointer.y=e.clientY;
+  if(e.pointerType==='touch'){enterTouch();e.preventDefault();if(oneThumb())return;}canvas.setPointerCapture(e.pointerId);pointer.id=e.pointerId;pointer.x=e.clientX;pointer.y=e.clientY;if(e.pointerType==='mouse')canvas.style.cursor='none';
  });
  canvas.addEventListener('pointermove',e=>{if(e.pointerId!==pointer.id)return;const factor=e.pointerType==='touch'?.0056:.0043;
   // Desktop trackpads expose the same mouse pointer events as mice. Match their drag to right/left look.
@@ -321,7 +322,7 @@ async function start(){
   for(const name of ['pointerup','pointercancel','lostpointercapture'])pad.addEventListener(name,e=>{if(state.id===e.pointerId){state.id=null;state.x=state.y=0;thumb.style.transform='';}});
  }
  stick($('movePad'),$('stick'),move,'move');stick($('viewPad'),$('viewStick'),look,'look');
- canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();loading.hidden=false;status.textContent='The 3D graphics context was lost. Reload this page to restart.';renderer.setAnimationLoop(null);});
+ canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();halt();loading.hidden=false;status.textContent='The 3D graphics context was lost. Reload this page to restart.';renderer.setAnimationLoop(null);});
  let graphicsMode=startQuality,ratio=baseRatio(graphicsMode,compact,devicePixelRatio,low),adapt=adaptiveResolution(),adaptiveStep=0,frameInactive=true;
  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=compact&&w<h?65:56;camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
