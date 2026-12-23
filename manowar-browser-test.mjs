@@ -16,7 +16,7 @@ async function open(viewport,scene,mobile=false){
 }
 try{
  const desk=await open({width:920,height:610},'noon');
- const p=await desk.evaluate(()=>window.__walk);assert.equal(p.region,'manowar');assert.equal(p.spawn,'manowar');assert.ok(p.y>90&&p.y<103);await shot(desk,'pub-noon');
+ const p=await desk.evaluate(()=>window.__walk);assert.equal(p.region,'manowar');assert.equal(p.spawn,'manowar');assert.ok(p.y>2&&p.y<15);await shot(desk,'pub-noon');
  const probed=await desk.evaluate(([x,z])=>[[6,-7],[15,-4],[36,0],[10,48]].map(([a,b])=>window.__sceneProbe(x+a,z+b)),[at.x,at.z]);
  assert.deepEqual(probed.map(a=>a.blocked),[true,false,false,false]);assert.ok(probed.slice(1).every(a=>a.boardGround==='asphalt'));
  await desk.evaluate(([x,z])=>window.__setWalkFixture(x+23,z+29,-.50,.09),[at.x,at.z]);await shot(desk,'pub-approach');
@@ -32,12 +32,12 @@ try{
  await phone.evaluate(([x,z])=>window.__setWalkFixture(x+13,z-7,-1.34,.09),[at.x,at.z]);
  await phone.waitForFunction(()=>document.querySelector('#targetDistance').textContent==='Here');
  await phone.locator('#mapButton').tap();
- assert.ok(await phone.getByRole('button',{name:'Courtlough',exact:true}).isVisible());assert.equal(await phone.getByRole('button',{name:'Headland',exact:true}).count(),0);
+ assert.ok(await phone.getByRole('button',{name:'Courtlough',exact:true}).isVisible());assert.ok(await phone.getByRole('button',{name:'Road to Courtlough',exact:true}).isVisible());
  await phone.getByRole('button',{name:'Old Coach Road junction',exact:true}).tap();assert.equal(await phone.locator('#targetName').textContent(),'Old Coach Road junction');
  await phone.locator('#resetButton').tap();assert.equal(await phone.evaluate(()=>window.__walk.region),'manowar');
  await phone.locator('#mapButton').tap();await phone.getByText('Start somewhere else',{exact:true}).tap();await phone.locator('button[data-spawn=strand]').tap();
- await phone.waitForFunction(()=>window.__walk.spawn==='strand');assert.equal(await phone.evaluate(()=>window.__walk.region),'coast');assert.ok(await phone.locator('#target').isHidden());
- await phone.locator('#mapButton').tap();assert.ok(await phone.locator('#mapMode-strand').isVisible());assert.ok(await phone.locator('#mapMode-manowar').isHidden());
+ await phone.waitForFunction(()=>window.__walk.spawn==='strand');assert.equal(await phone.evaluate(()=>window.__walk.region),'coast');assert.ok(await phone.locator('#target').isVisible());
+ await phone.locator('#mapButton').tap();assert.ok(await phone.locator('#mapMode-strand').isVisible());assert.ok(await phone.locator('#mapMode-manowar').isVisible());
  if(!(await phone.locator('.spawn-picker').evaluate(e=>e.open)))await phone.getByText('Start somewhere else',{exact:true}).tap();await phone.locator('button[data-spawn=manowar]').tap();await phone.waitForFunction(()=>window.__walk.spawn==='manowar');
  await phone.close();console.log('PASS pub footprint, mapped junction, Night touch, map waypoint, and switching back to Strand Street and Courtlough');
  const run=await open({width:390,height:740},'night',true);const samples=[];

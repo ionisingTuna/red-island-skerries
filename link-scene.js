@@ -1,0 +1,271 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { clamp, mix } from './geography.js';
+import { linkRoute, linkBounds, linkHeight, linkNearest, linkPoint, linkLength, linkBuildingSpots } from './link-layout.js';
+
+// Aerial reference note: field parcel colours below are procedural and
+// reference-derived only. No satellite or aerial imagery is shipped.
+// See SOURCES.md for the licence evaluation.
+const fieldPalette = [0x6d7f45, 0x7c8a4e, 0x5f7340, 0x87935a, 0x718552, 0x667a48, 0x7f8c55]
+  .map(c => new T.Color(c));
+const rand = seed => () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4;
+  return t;
+}
+function box(list, w, h, d, x, y, z, yaw = 0) {
+  const g = new T.BoxGeometry(w, h, d);
+  g.applyMatrix4(new T.Matrix4().makeRotationY(yaw).setPosition(x, y, z));
+  list.push(g);
+}
+
+function terrainMesh(heightAt, quality) {
+  const step = quality ? 4 : 8;
+  const nx = Math.ceil((linkBounds.x1 - linkBounds.x0) / step);
+  const nz = Math.ceil((linkBounds.z1 - linkBounds.z0) / step);
+  const geo = new T.PlaneGeometry(linkBounds.x1 - linkBounds.x0, linkBounds.z1 - linkBounds.z0, nx, nz);
+  geo.rotateX(-Math.PI / 2);
+  geo.translate((linkBounds.x0 + linkBounds.x1) / 2, 0, (linkBounds.z0 + linkBounds.z1) / 2);
+  const p = geo.attributes.position, colours = new Float32Array(p.count * 3);
+  const r = rand(90210), grain = new Float32Array(p.count).map(() => (r() - .5) * .09);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    p.setY(i, heightAt(x, z) - .04);
+    const near = linkNearest(x, z);
+    // Field parcels either side of the road, changing along its length.
+    const parcel = Math.abs(Math.floor(near.along / 46) * 3 + (near.side > 0 ? 1 : 0) +
+      Math.floor(Math.abs(near.side) / 34)) % fieldPalette.length;
+    const c = fieldPalette[parcel].clone();
+    const verge = clamp(1 - Math.abs(near.distance - 5.4) / 3.2, 0, 1);
+    c.lerp(new T.Color(0x8a8a5f), verge * .55);
+    const shade = 1 + grain[i] + Math.sin(x * .11 + z * .07) * .025;
+    colours.set([c.r * shade, c.g * shade, c.b * shade], i * 3);
+  }
+  geo.setAttribute('color', new T.BufferAttribute(colours, 3));
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  mesh.name = 'Road to Courtlough fields';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function roadRibbon(heightAt) {
+  const texture = canvasTex(128, 256, (c, w, h) => {
+    const r = rand(4411);
+    c.fillStyle = '#5b5e60'; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 5200; i++) {
+      const g = 78 + Math.floor(r() * 42);
+      c.fillStyle = `rgb(${g},${g + 2},${g})`;
+      c.fillRect(r() * w, r() * h, 1.6, 1.6);
+    }
+    // Worn edge lines and a dashed centre line, Irish rural road style.
+    c.fillStyle = '#d8d2bd'; c.fillRect(5, 0, 3, h); c.fillRect(w - 8, 0, 3, h);
+    c.fillStyle = '#e8e2cc'; c.fillRect(w / 2 - 2, 18, 4, 74);
+    c.fillStyle = 'rgba(40,42,40,.35)';
+    c.fillRect(26, 0, 17, h); c.fillRect(w - 43, 0, 17, h);
+  });
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  const pos = [], uv = [], index = [];
+  const samples = Math.floor(linkLength / 3);
+  for (let i = 0; i <= samples; i++) {
+    const along = linkLength * i / samples;
+    for (const side of [-3.1, 3.1]) {
+      const p = linkPoint(along, side);
+      pos.push(p.x, heightAt(p.x, p.z) + .055, p.z);
+      uv.push(side < 0 ? 0 : 1, along / 9);
+    }
+    if (i) { const a = i * 2; index.push(a - 2, a, a - 1, a - 1, a, a + 1); }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index); geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({
+    map: texture, roughness: .94, polygonOffset: true, polygonOffsetFactor: -1,
+  }));
+  mesh.name = 'Road to Courtlough asphalt';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function footpath(heightAt) {
+  const pos = [], index = [];
+  const samples = Math.floor(linkLength / 4);
+  for (let i = 0; i <= samples; i++) {
+    const along = linkLength * i / samples;
+    for (const side of [3.35, 4.75]) {
+      const p = linkPoint(along, side);
+      pos.push(p.x, heightAt(p.x, p.z) + .07, p.z);
+    }
+    if (i) { const a = i * 2; index.push(a - 2, a, a - 1, a - 1, a, a + 1); }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setIndex(index); geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x9a958a, roughness: 1 }));
+  mesh.name = 'Road to Courtlough footpath';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function hedgesAndTrees(heightAt, quality) {
+  const group = new T.Group();
+  const hedgeGeos = [], trunkGeos = [], canopyGeos = [];
+  const r = rand(7311);
+  for (let along = 16; along < linkLength - 14; along += 3.4) {
+    for (const side of [-6.4, 6.4]) {
+      const gap = linkBuildingSpots.some(b => Math.abs(b.along - along) < 5.5 && Math.sign(b.side) === Math.sign(side));
+      if (gap || r() < .08) continue;
+      const p = linkPoint(along + (r() - .5) * 1.4, side + (r() - .5) * .5);
+      const h = .82 + r() * .5;
+      box(hedgeGeos, 3.5, h, .92, p.x, heightAt(p.x, p.z) + h / 2 - .08, p.z, p.yaw);
+    }
+  }
+  const treeCount = quality ? 64 : 34;
+  for (let i = 0; i < treeCount; i++) {
+    const along = 12 + r() * (linkLength - 24);
+    const side = (r() < .5 ? -1 : 1) * (10 + r() * 30);
+    const p = linkPoint(along, side), y = heightAt(p.x, p.z);
+    const trunkH = 2.1 + r() * 1.5;
+    const trunk = new T.CylinderGeometry(.13, .2, trunkH, 5);
+    trunk.translate(p.x, y + trunkH / 2, p.z); trunkGeos.push(trunk);
+    const blobs = quality ? 3 : 2;
+    for (let b = 0; b < blobs; b++) {
+      const s = 1.35 + r() * 1.25;
+      const blob = new T.IcosahedronGeometry(s, 1);
+      blob.scale(1, .82, 1);
+      blob.translate(p.x + (r() - .5) * 1.5, y + trunkH + s * .72 + b * .55, p.z + (r() - .5) * 1.5);
+      canopyGeos.push(blob);
+    }
+  }
+  const add = (geos, material, name) => {
+    if (!geos.length) return;
+    const mesh = new T.Mesh(mergeGeometries(geos), material);
+    mesh.name = name; mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh);
+  };
+  add(hedgeGeos, new T.MeshStandardMaterial({ color: 0x46543a, roughness: 1, flatShading: true }), 'Link road hedgerows');
+  add(trunkGeos, new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 'Link road tree trunks');
+  add(canopyGeos, new T.MeshStandardMaterial({ color: 0x55663f, roughness: 1, flatShading: true }), 'Link road tree canopies');
+  return group;
+}
+
+function cottages(heightAt, lit) {
+  const group = new T.Group();
+  for (const b of linkBuildingSpots) {
+    const y = heightAt(b.x, b.z);
+    const house = new T.Group();
+    house.position.set(b.x, y - .12, b.z);
+    house.rotation.y = b.yaw + (b.side > 0 ? Math.PI : 0);
+    const walls = new T.Mesh(new T.BoxGeometry(b.w, b.h, b.d),
+      new T.MeshStandardMaterial({ color: b.wall, roughness: .92 }));
+    walls.position.y = b.h / 2; walls.castShadow = walls.receiveShadow = true; house.add(walls);
+    const roofGeo = new T.CylinderGeometry(0, Math.hypot(b.w / 2 + .45, b.d / 2 + .45), 2.1, 4, 1);
+    const roof = new T.Mesh(roofGeo, new T.MeshStandardMaterial({ color: b.roof, roughness: .95, flatShading: true }));
+    roof.rotation.y = Math.PI / 4;
+    roof.scale.set(1, 1, (b.d + .9) / (b.w + .9));
+    roof.position.y = b.h + 1.02; roof.castShadow = true; house.add(roof);
+    const chimney = new T.Mesh(new T.BoxGeometry(.62, 1.5, .62),
+      new T.MeshStandardMaterial({ color: 0x8a7a68, roughness: 1 }));
+    chimney.position.set(b.w * .28, b.h + 1.7, 0); house.add(chimney);
+    const windowMat = new T.MeshStandardMaterial({
+      color: 0x2c3a3c, roughness: .25, metalness: .1,
+      emissive: 0xffb45e, emissiveIntensity: 0,
+    });
+    windowMat.onBeforeCompile = s => {
+      s.uniforms.uLinkLit = lit;
+      s.fragmentShader = 'uniform float uLinkLit;\n' + s.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(.55,.30,.10) * uLinkLit;');
+    };
+    windowMat.customProgramCacheKey = () => 'link-window';
+    for (const wx of [-b.w * .3, 0, b.w * .3]) {
+      const win = new T.Mesh(new T.PlaneGeometry(1.05, 1.25), windowMat);
+      win.position.set(wx, b.h * .55, b.d / 2 + .03); house.add(win);
+    }
+    const door = new T.Mesh(new T.PlaneGeometry(1.0, 2.1),
+      new T.MeshStandardMaterial({ color: 0x39514a, roughness: .8 }));
+    door.position.set(b.w * .16, 1.05, b.d / 2 + .03); house.add(door);
+    group.add(house);
+  }
+  return group;
+}
+
+function signpost(heightAt, along, side, lines) {
+  const p = linkPoint(along, side), y = heightAt(p.x, p.z);
+  const group = new T.Group();
+  group.position.set(p.x, y, p.z);
+  const post = new T.Mesh(new T.CylinderGeometry(.07, .09, 2.7, 6),
+    new T.MeshStandardMaterial({ color: 0x4c4438, roughness: .9 }));
+  post.position.y = 1.35; post.castShadow = true; group.add(post);
+  lines.forEach(([text, yaw], i) => {
+    const tex = canvasTex(512, 72, (c, w, h) => {
+      c.fillStyle = '#f3ecd8'; c.fillRect(0, 0, w, h);
+      c.strokeStyle = '#2e3a34'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
+      c.fillStyle = '#22302a'; c.font = 'bold 38px system-ui';
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(text, w / 2, h / 2 + 2);
+    });
+    const board = new T.Mesh(new T.BoxGeometry(2.5, .36, .07),
+      new T.MeshStandardMaterial({ map: tex, roughness: .85 }));
+    board.position.set(Math.sin(yaw) * .9, 2.42 - i * .44, Math.cos(yaw) * .9);
+    board.rotation.y = yaw;
+    board.castShadow = true;
+    group.add(board);
+  });
+  return group;
+}
+
+function lamps(heightAt, lit) {
+  const group = new T.Group();
+  const poleGeos = [], heads = [];
+  for (let along = 30; along < linkLength - 20; along += 58) {
+    const side = Math.floor(along / 58) % 2 ? -5.3 : 5.3;
+    const p = linkPoint(along, side), y = heightAt(p.x, p.z);
+    const pole = new T.CylinderGeometry(.06, .08, 4.4, 6);
+    pole.translate(p.x, y + 2.2, p.z); poleGeos.push(pole);
+    heads.push([p.x, y + 4.45, p.z]);
+  }
+  const poles = new T.Mesh(mergeGeometries(poleGeos),
+    new T.MeshStandardMaterial({ color: 0x3c4442, roughness: .7, metalness: .35 }));
+  poles.name = 'Link road lamp posts'; group.add(poles);
+  const headMat = new T.MeshStandardMaterial({ color: 0xfff2cf, emissive: 0xffc978, emissiveIntensity: 0 });
+  headMat.onBeforeCompile = s => {
+    s.uniforms.uLinkLit = lit;
+    s.fragmentShader = 'uniform float uLinkLit;\n' + s.fragmentShader.replace(
+      '#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0,.72,.38) * uLinkLit * 1.6;');
+  };
+  headMat.customProgramCacheKey = () => 'link-lamp';
+  for (const [x, y, z] of heads) {
+    const head = new T.Mesh(new T.SphereGeometry(.17, 10, 8), headMat);
+    head.position.set(x, y, z); group.add(head);
+  }
+  return group;
+}
+
+export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
+  const root = new T.Group();
+  root.name = 'Road to Courtlough';
+  const terrain = terrainMesh(heightAt, quality);
+  const hedges = hedgesAndTrees(heightAt, quality);
+  const houses = cottages(heightAt, lit);
+  const lampGroup = lamps(heightAt, lit);
+  root.add(terrain);
+  root.add(roadRibbon(heightAt));
+  root.add(footpath(heightAt));
+  root.add(hedges);
+  root.add(houses);
+  root.add(lampGroup);
+  root.add(signpost(heightAt, 38, 5.6, [['Man O\'War 400 m', Math.PI], ['Skerries', 0]]));
+  root.add(signpost(heightAt, linkLength - 26, -5.6, [['Skerries', 0], ['Man O\'War', Math.PI]]));
+  scene.add(root);
+  // Around the pub the surveyed Courtlough ground already covers the
+  // fields, so cull the link terrain, hedges, cottages and lamps there.
+  // The blended road ribbon and footpath stay for junction continuity.
+  const setNearPub = near => { for (const part of [terrain, hedges, houses, lampGroup]) part.visible = !near; };
+  return { root, setNearPub };
+}
+export { linkRoute };
