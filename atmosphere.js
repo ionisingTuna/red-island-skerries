@@ -70,12 +70,27 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  ${waterNormal}vec3 eye=normalize(cameraPosition-vWorld);float fres=pow(1.-max(dot(n,eye),0.),4.);
  vec3 reflected=reflect(-eye,n);vec3 c=mix(mix(vec3(.037,.16,.19),vec3(.09,.255,.225),1.-smoothstep(0.,26.,-d)),air(reflected,uSun),.15+fres*.52);c*=mix(1.,.155,uNight);
  float glint=pow(max(dot(reflected,uSun),0.),90.);c+=vec3(1.1,.83,.46)*glint*.65*(1.-uOvercast)*(1.-uNight);
+ // A broken sun streak sells the reflected sky without a planar reflection pass.
+ float streak=pow(max(dot(reflected,uSun),0.),16.)*(.30+.70*noise2(vec2(p.x*.32,p.y*2.15)+uTime*.16));
+ c+=vec3(.92,.72,.42)*streak*.24*(1.-uOvercast)*(1.-uNight);
  vec3 moon=normalize(vec3(-.45,.62,-.35));
  float moonGlint=pow(max(dot(reflected,moon),0.),140.);
  c+=vec3(.62,.72,.88)*moonGlint*.55*uNight*(1.-uOvercast*.75);
  // Wind-ruffled whitecaps build with cloud cover, kept off the calm scenes.
  float caps=smoothstep(.68,.92,noise2(p*.85+uTime*.35)*.62+noise2(p*2.6-uTime*.5)*.38);
  c=mix(c,mix(vec3(.72,.80,.78),vec3(.10,.13,.15),uNight),caps*uOvercast*.20*(1.-smoothstep(60.,260.,length(cameraPosition-vWorld))));
+ // Moving caustic webs in the shallow strip, where the seabed is close
+ // enough for refracted sunlight to read. Lite mode keeps one layer.
+ if(d<1.5&&d>-20.){
+  vec2 cp=p*1.35+vec2(uTime*.10,-uTime*.07);
+  float web=pow(1.-abs(sin(cp.x+sin(cp.y*1.37+uTime*.31)*1.8)*sin(cp.y-sin(cp.x*1.21-uTime*.24)*1.8)),7.);
+  if(uLite<.5){
+   vec2 cq=p*2.65-vec2(uTime*.13,uTime*.09);
+   web=max(web,pow(1.-abs(sin(cq.x+sin(cq.y*1.53)*1.4)*sin(cq.y-sin(cq.x*1.07)*1.4)),9.)*.72);
+  }
+  float shallow=(1.-smoothstep(2.,10.,-d))*(1.-smoothstep(-.5,1.5,d));
+  c+=vec3(.50,.72,.68)*web*shallow*.15*(1.-uOvercast*.68)*(1.-uNight*.88);
+ }
  // Only the shore strip can show foam. Skip those noise samples in the open sea.
  if(abs(d)<12.){
   float span=noise2(p*.22),depth=max(-d,0.);

@@ -26,7 +26,7 @@ export function lighting(scene,quality){
  const fill=new T.HemisphereLight(0xd7e2ed,0x999486,1.95);
  const sun=new T.DirectionalLight(0xffe7cb,2.27);sun.castShadow=true;
  const near=quality?47:32;Object.assign(sun.shadow.camera,{left:-near,right:near,top:near,bottom:-near,near:10,far:280});
- const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.59;
+ const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.59;sun.shadow.radius=quality?3.2:2.2;
  scene.add(fill,sun,sun.target);return {sun,fill};
 }
 function groundMask(data,quality) {
@@ -89,10 +89,23 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
  for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,grid.terrain(x,z));attr[i]=grid.sample(x,z,1);}
  geo.setAttribute('coastDistance',new T.BufferAttribute(attr,1));geo.computeVertexNormals();
  const mat=standard(0xf4f2eb),mask=groundMask(data,quality),coverTex=coverMask(quality);
+ const grainGLSL=quality?'groundNoise(p*1.65)*.52+groundNoise(p*6.1+17.)*.31+groundNoise(p*17.3+43.)*.17':'groundNoise(p*1.65)*.65+groundNoise(p*6.1+17.)*.35';
+ const heightGLSL=quality?'groundNoise(p*2.7+4.)*.62+groundNoise(p*8.9+21.)*.38':'groundNoise(p*2.7+4.)';
  mat.onBeforeCompile=s=>{
   Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uCover:{value:coverTex},uConcrete:{value:maps[3]},uWetness:wetness});
-  s.vertexShader=`attribute float coastDistance;varying vec3 vGround;varying float vShore;\n`+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vShore=coastDistance;');
-  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying float vShore;uniform float uWetness;\n`+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  s.vertexShader=`attribute float coastDistance;varying vec3 vGround;varying vec3 vGroundNormal;varying float vShore;\n`+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vGroundNormal=normal;vShore=coastDistance;');
+  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying vec3 vGroundNormal;varying float vShore;uniform float uWetness;
+  float gRock=0.,gHard=0.,gWetSand=0.,gSlope=0.,gGrain=.5,gHeight=0.;
+  float groundHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+  float groundNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(groundHash(i),groundHash(i+vec2(1,0)),f.x),mix(groundHash(i+vec2(0,1)),groundHash(i+vec2(1,1)),f.x),f.y);}
+  vec3 perturbGround(vec3 surfNormal,vec3 surfPos,float height){
+   vec3 vSigmaX=dFdx(surfPos),vSigmaY=dFdy(surfPos);
+   float dHx=dFdx(height),dHy=dFdy(height);
+   vec3 R1=cross(vSigmaY,surfNormal),R2=cross(surfNormal,vSigmaX);
+   float fDet=dot(vSigmaX,R1);
+   vec3 grad=sign(fDet)*(dHx*R1+dHy*R2);
+   return normalize(abs(fDet)*surfNormal-grad);
+  }\n`+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
   vec2 p=vGround.xz; vec3 lawnA=texture2D(uGrass,p*.31).rgb;vec3 lawnB=texture2D(uGrass,mat2(.8,.6,-.6,.8)*p*.087+vec2(.32,.17)).rgb;
   vec3 lawn=(lawnA*.72+lawnB*.28)*vec3(.67,.93,.60);
   float bands=sin(p.x*.09+sin(p.y*.082)*2.)*sin(p.y*.055-p.x*.033)*.5+.5;
@@ -146,11 +159,32 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   float pool=smoothstep(.66,.92,sin(p.x*.19+sin(p.y*.23)*2.2)*sin(p.y*.17-p.x*.09+2.)*.5+.5);
   float puddle=pool*hardMask*uWetness;
   base=mix(base,vec3(.62,.70,.74),puddle*.65);
+  float grain=${grainGLSL};
+  float crevice=groundNoise(p*.43+9.);
+  gGrain=grain;gRock=clamp(rock+crag,0.,1.);gHard=max(hardMask,play);
+  gWetSand=beach*(1.-smoothstep(1.5,7.,vShore));
+  gSlope=smoothstep(.94,.58,abs(normalize(vGroundNormal).y));
+  gHeight=(${heightGLSL})*mix(.25,1.,max(gRock,gHard))
+   +sin(p.x*.95-p.y*.38+vGround.y*2.7)*.16*gRock;
+  base*=.86+.28*grain;
+  // Slope, crevice and shore contact occlusion ground the terrain where
+  // the single directional shadow map cannot resolve small relief.
+  base*=1.-gSlope*.22-(1.-crevice)*gRock*.17-edge*.09;
   diffuseColor.rgb*=mix(base,safety,play)*(1.-uWetness*.19);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
-  roughnessFactor=max(.53,roughnessFactor-uWetness*.32);
   float poolR=smoothstep(.66,.92,sin(vGround.x*.19+sin(vGround.z*.23)*2.2)*sin(vGround.z*.17-vGround.x*.09+2.)*.5+.5);
-  roughnessFactor=mix(roughnessFactor,.08,poolR*uWetness*.85);
+  roughnessFactor=.97+(gGrain-.5)*.07;
+  roughnessFactor=mix(roughnessFactor,.76,gRock);
+  roughnessFactor=mix(roughnessFactor,.84,gHard);
+  roughnessFactor=mix(roughnessFactor,.36,gWetSand);
+  roughnessFactor=max(.30,roughnessFactor-uWetness*(.16+.24*gHard+.10*gRock));
+  roughnessFactor=mix(roughnessFactor,.07,poolR*uWetness*.88);
+  `).replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+  float grooveFade=1.-smoothstep(34.,96.,length(vViewPosition));
+  normal=perturbGround(normal,-vViewPosition,gHeight*mix(.018,.070,max(gRock,gHard))*grooveFade);
+  `).replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+  float rim=pow(1.-max(dot(normal,normalize(vViewPosition)),0.),5.);
+  totalEmissiveRadiance+=vec3(.42,.52,.56)*rim*(gWetSand*.085+gRock*.040+gHard*uWetness*.11);
   `);
  };
  nightFeatures.addFloor(mat);terrainTiles(group,geo,mat,columns,rows,32/stagger);geo.dispose();
@@ -664,7 +698,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges),townRoads=strandRoads(data);
  const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
- smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent);batchScenery(structures,group);
+ smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
  return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
 }
