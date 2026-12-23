@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {renderedGround} from './geography.js';
-import {monumentBlocked,storefrontFace,strandLandmarks,strandRoads} from './strand-layout.js';
+import {monumentBlocked,storefrontFace,strandCrossings,strandLandmarks,strandRoads,strandStreetLife} from './strand-layout.js';
 
 const material=(color,map=null)=>new T.MeshStandardMaterial({color,map,roughness:.82});
 function add(group,g,m,x,y,z){const mesh=new T.Mesh(g,m);mesh.position.set(x,y,z);mesh.receiveShadow=true;group.add(mesh);return mesh;}
@@ -17,6 +17,74 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
  for(const mat of [stone,plaque]){mat.emissive.setHex(0x8f6d45);mat.emissiveIntensity=.31;mat.onBeforeCompile=s=>{s.uniforms.uMonumentLight=lights.lit;s.fragmentShader='uniform float uMonumentLight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=.34+uMonumentLight;');};}
  const unit=new T.BoxGeometry(1,1,1);
  const b=(parent,mat,w,h,d,x,y,z)=>{const o=add(parent,unit,mat,x,y,z);o.scale.set(w,h,d);return o;};
+
+ // Street-life details use shared geometry and a small colour palette.
+ // The world batcher merges them spatially, so the added furniture stays
+ // cheap on phones and adds no collision or saved-state changes.
+ const detailGeometries={box:unit,cylinder:new T.CylinderGeometry(1,1,1,10),sphere:new T.SphereGeometry(1,quality?10:7,quality?7:5),torus:new T.TorusGeometry(1,.16,6,quality?18:12)};
+ const detailMaterials=new Map();
+ const put=(kind,parent,color,x,y,z,sx,sy,sz,rx=0,ry=0,rz=0)=>{
+  if(!detailMaterials.has(color)){
+   const mat=new T.MeshStandardMaterial({color,roughness:.86});
+   lights.addFloor(mat);detailMaterials.set(color,mat);
+  }
+  const mesh=new T.Mesh(detailGeometries[kind],detailMaterials.get(color));
+  mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,rz);mesh.scale.set(sx,sy,sz);
+  mesh.castShadow=quality;mesh.receiveShadow=true;mesh.name=`StrandStreetLife-${kind}`;
+  parent.add(mesh);return mesh;
+ };
+ const flowerColours=[0xd96c75,0xe6b84f,0xf0e6d2,0xb65c8a,0xe07b39];
+ const planting=(parent,x,y,z,wide,seed=0)=>{
+  put('box',parent,0x3d4a42,x,y,z,wide,.42,.58);
+  put('box',parent,0x2d241c,x,y+.23,z,wide-.12,.07,.46);
+  const shrubs=quality?5:3;
+  for(let i=0;i<shrubs;i++){
+   const px=x-wide/2+(i+.5)*wide/shrubs;
+   put('sphere',parent,i%2?0x5d8a4e:0x6f9a58,px,y+.48,z+(i%2?.08:-.07),.30,.25,.27);
+   if(quality)for(let j=0;j<3;j++)put('sphere',parent,flowerColours[(seed+i+j)%flowerColours.length],px-.16+j*.16,y+.68+((i+j)%2)*.07,z+.18,.055,.055,.055);
+  }
+ };
+ const bench=(parent,x,y,z,yaw)=>{
+  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=yaw;parent.add(g);
+  for(const dz of [-.18,0,.18])put('box',g,0x9a7350,0,.46,dz,1.85,.07,.15);
+  for(const dy of [.72,.92])put('box',g,0xa67c55,0,dy,-.30,1.85,.13,.06,-.12);
+  for(const dx of [-.78,.78]){
+   put('box',g,0x26312d,dx,.23,.16,.09,.46,.09);
+   put('box',g,0x26312d,dx,.42,-.27,.09,.84,.09,-.10);
+   put('box',g,0x26312d,dx,.65,-.02,.08,.07,.58);
+  }
+ };
+ const bin=(parent,x,y,z,yaw)=>{
+  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=yaw;parent.add(g);
+  put('cylinder',g,0x2f5145,0,.42,0,.30,.84,.30);
+  put('cylinder',g,0x223d34,0,.88,0,.34,.10,.34);
+  put('box',g,0x151a18,0,.68,.29,.34,.10,.035);
+  put('box',g,0xd8d2bd,0,.48,.305,.30,.18,.025);
+ };
+ const bikeRack=(parent,x,y,z,yaw)=>{
+  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=yaw;parent.add(g);
+  for(const dx of [-.75,0,.75]){
+   for(const dz of [-.34,.34])put('cylinder',g,0x59615e,dx,.42,dz,.035,.84,.035);
+   put('box',g,0x59615e,dx,.85,0,.07,.07,.75);
+  }
+  // One parked bike gives the rack a reason to exist.
+  for(const dx of [-.48,.48])put('torus',g,0x222625,dx,.34,.48,.34,.34,.035,0,Math.PI/2);
+  put('box',g,0x8c3f46,0,.62,.48,.78,.055,.055,0,0,.38);
+  put('box',g,0x8c3f46,-.12,.48,.48,.62,.05,.05,0,0,-.48);
+  put('box',g,0x8c3f46,.30,.62,.48,.48,.05,.05,0,0,1.05);
+  put('box',g,0x2b2b2b,-.34,.82,.48,.28,.06,.16);
+  put('box',g,0x2b2b2b,.48,.84,.48,.07,.06,.42);
+ };
+ const streetTree=(parent,x,y,z,yaw,seed)=>{
+  const g=new T.Group();g.position.set(x,y,z);g.rotation.y=yaw;parent.add(g);
+  planting(g,0,.22,0,1.25,seed);
+  put('cylinder',g,0x5b4633,0,1.25,0,.09,1.85,.09,0,0,.04);
+  const blobs=quality?7:4;
+  for(let i=0;i<blobs;i++){
+   const a=i*2.399,r=.28+(i%3)*.18;
+   put('sphere',g,i%2?0x679354:0x7aa464,Math.cos(a)*r,2.45+(i%3)*.28,Math.sin(a)*r,.62,.52,.58);
+  }
+ };
  const {monument:m,gerrys:g}=strandLandmarks;
  const base=new T.Group();base.position.set(m.x,ground(m.x,m.z),m.z);group.add(base);
  const a=m.half,c=.67,loop=[[-a+c,-a],[a-c,-a],[a,-a+c],[a,a-c],[a-c,a],[-a+c,a],[-a,a-c],[-a,-a+c]];
@@ -39,6 +107,12 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
    b(base,iron,t,.82,t,x,.53,z);const head=b(base,iron,t*1.9,.065,t*1.8,x,.97,z);head.rotation.z=.57;
   }
  }
+ for(const [x,z,ry] of [[0,3.05,0],[0,-3.05,Math.PI],[-3.05,0,Math.PI/2],[3.05,0,-Math.PI/2]]){
+  const g=new T.Group();g.position.set(x,.18,z);g.rotation.y=ry;base.add(g);planting(g,0,0,0,2.15,x+z);
+ }
+ put('torus',base,0x557d4a,0,1.48,.94,.30,.30,.055);
+ for(let i=0;i<(quality?14:8);i++){const a=i/(quality?14:8)*Math.PI*2;put('sphere',base,flowerColours[i%flowerColours.length],Math.cos(a)*.30,1.48+Math.sin(a)*.30,.99,.055,.055,.055);}
+ bench(group,m.x+4.65,ground(m.x+4.65,m.z+4.4),m.z+4.4,-Math.PI/2);
  blockers.push({minX:m.x-m.half-.29,maxX:m.x+m.half+.29,minZ:m.z-m.half-.29,maxZ:m.z+m.half+.29,test:monumentBlocked});
  const face=storefrontFace(data.buildings.find(p=>p[0]===g.building)?.[1]??[]);
  if(face){
@@ -64,6 +138,25 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
    b(shop,black,1.22,.115,.58,x,y,z);
    for(let i=0;i<4;i++)b(shop,i%3===0?green:i%3===1?crateClay:crateBrown,.24,.15,.29,x-.45+i*.29,y+.10,z);
   }
+  // Striped awning, hanging baskets, window posters and an A-frame make the
+  // shop read as open without changing its mapped footprint or collision.
+  for(let i=0;i<12;i++)put('box',shop,i%2?0xe8e0c8:0x2d7a4d,-w/2+(i+.5)*w/12,2.52,.62,w/12+.012,.045,1.02,.48);
+  for(const x of [-w*.38,-w*.13,w*.13,w*.38]){
+   put('cylinder',shop,0x2b2f2c,x,2.82,.42,.018,.55,.018);
+   put('sphere',shop,0x679354,x,2.48,.42,.30,.24,.28);
+   if(quality)for(let j=0;j<5;j++)put('sphere',shop,flowerColours[j],x-.18+j*.09,2.62,.62,.05,.05,.05);
+  }
+  for(const [x,c] of [[-w*.36,0xd96c4f],[-w*.12,0xe6b84f],[w*.36,0x6fa8a0]]){
+   put('box',shop,c,x,1.58,.155,w*.13,.62,.025);
+   put('box',shop,0xf2ead2,x,1.74,.172,w*.09,.08,.012);
+   put('box',shop,0x33413a,x,1.48,.172,w*.09,.05,.012);
+  }
+  const aframe=new T.Group();aframe.position.set(-w*.30,0,1.55);aframe.rotation.y=.18;shop.add(aframe);
+  put('box',aframe,0x2d4a3a,0,.48,.16,.72,.96,.045,-.22);
+  put('box',aframe,0x243d30,0,.48,-.16,.72,.96,.045,.22);
+  put('box',aframe,0xf0e4c4,0,.58,.235,.52,.48,.02,-.22);
+  put('box',aframe,0xc95f3d,0,.72,.25,.38,.09,.012,-.22);
+  bikeRack(shop,w*.42,0,1.35,0);
  }
  const chapel=data.buildings.find(p=>p[0]===299257772)?.[1];
  if(chapel){
@@ -100,12 +193,28 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
    const z=-2.3-bay*3.25;
    for(const v of [-.42,.42]){const pane=pointed(cut,side*(w*.5+.02),1.50,z+v,.62,1.83);pane.rotation.y=side*Math.PI/2;const blur=pointed(glazing,side*(w*.5+.042),1.56,z+v,.45,1.60);blur.rotation.y=side*Math.PI/2;}
   }
+   const board=new T.Group();board.position.set(2.35,0,.34);church.add(board);
+   put('box',board,0x33413a,0,1.05,0,1.05,1.25,.09);
+   put('box',board,0xe9dfc6,0,1.08,.06,.86,1.02,.025);
+   for(let i=0;i<4;i++)put('box',board,flowerColours[i],-.24+(i%2)*.48,1.30-Math.floor(i/2)*.42,.085,.34,.28,.012);
+   for(const dx of [-.42,.42])put('box',board,0x26312d,dx,.28,-.02,.08,.56,.08);
+   planting(church,-2.45,.22,.55,1.7,2);
+   planting(church,3.65,.22,.55,1.35,4);
  }
  // Use the mapped carriageway for the direction of the stripes. Kerbs and
  // paint widths are visual approximations, not copied road survey measurements.
- const marking=material(0xd4d2bf),curb=material(0xa5a598),side=material(0xa5a29d);
- for(const mat of [marking,curb,side])lights.addFloor(mat);
- const positions=new Map([[marking,[]],[curb,[]],[side,[]]]);
+
+ for(const [i,p] of strandStreetLife(data).entries()){
+  const y=ground(p.x,p.z);
+  if(p.kind==='bench')bench(group,p.x,y,p.z,p.yaw);
+  else if(p.kind==='bin')bin(group,p.x,y,p.z,p.yaw);
+  else if(p.kind==='bikeRack')bikeRack(group,p.x,y,p.z,p.yaw);
+  else if(p.kind==='tree')streetTree(group,p.x,y,p.z,p.yaw,i);
+  else {const g=new T.Group();g.position.set(p.x,y+.22,p.z);g.rotation.y=p.yaw;group.add(g);planting(g,0,0,0,1.65,i);}
+ }
+ const marking=material(0xd4d2bf),curb=material(0xa5a598),side=material(0xa5a29d),yellow=material(0xd8a928),tactile=material(0xb9784d);
+ for(const mat of [marking,curb,side,yellow,tactile])lights.addFloor(mat);
+ const positions=new Map([[marking,[]],[curb,[]],[side,[]],[yellow,[]],[tactile,[]]]);
  const triangle=(m,...v)=>positions.get(m).push(...v.flat());
  function ribbon(m,a,b,offset,width,lift){
   const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.02)return;
@@ -125,6 +234,7 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
    const l=Math.hypot(B[0]-A[0],B[1]-A[1]),width=id===23404923?2.60:3.26;
    for(const s of [-1,1]){
     ribbon(side,A,B,s*(width+1.16),2.12,.038);ribbon(curb,A,B,s*(width+.14),.23,.069);
+   if(id!==23404923){ribbon(yellow,A,B,s*(width-.34),.11,.092);ribbon(yellow,A,B,s*(width-.12),.11,.093);}
    }
    if(id!==23404923)for(let d=3;d+1.56<l;d+=5.4){
     const p0=[T.MathUtils.lerp(A[0],B[0],d/l),T.MathUtils.lerp(A[1],B[1],d/l)],t=(d+1.56)/l;
@@ -132,5 +242,29 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
    }
   }
  }
+
+ const centreline=strandRoads(data).filter(([id])=>id===1496821589||id===6167651).flatMap(([,line])=>line).sort((a,b)=>a[1]-b[1]);
+ const centreAt=z=>{
+  for(let i=1;i<centreline.length;i++){const a=centreline[i-1],b=centreline[i];if(z>=a[1]&&z<=b[1]){const t=(z-a[1])/(b[1]-a[1]);return [a[0]+(b[0]-a[0])*t,z];}}
+  return null;
+ };
+ for(const z of strandCrossings){
+  const a=centreAt(z-1.45),b=centreAt(z+1.45);if(!a||!b)continue;
+  for(let offset=-2.55;offset<=2.56;offset+=.85)ribbon(marking,a,b,offset,.52,.098);
+  for(const sideSign of [-1,1]){
+   const c=centreAt(z),dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=dz/l,nz=-dx/l;
+   const px=c[0]+nx*sideSign*4.05,pz=c[1]+nz*sideSign*4.05;
+   ribbon(tactile,[px-dx/l*.55,pz-dz/l*.55],[px+dx/l*.55,pz+dz/l*.55],0,.82,.104);
+   if(quality)for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++)put('cylinder',group,0xc98a5a,px+nx*i*.15+dx/l*j*.24,ground(px,pz)+.075,pz+nz*i*.15+dz/l*j*.24,.045,.025,.045);
+  }
+ }
+ for(let z=366;z<=492;z+=18){
+  const c=centreAt(z);if(!c)continue;
+  const sideSign=(z/18)%2?1:-1;
+  put('cylinder',group,0x3a3f3d,c[0]+sideSign*1.15,ground(c[0],z)+.055,z,.34,.025,.34);
+  put('box',group,0x2f3533,c[0]-sideSign*3.28,ground(c[0],z)+.06,z,.42,.025,.72,0,.24);
+ }
  for(const [mat,p] of positions){if(!p.length)continue;const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setAttribute('uv',new T.Float32BufferAttribute(p.flatMap((v,i)=>i%3===0?[p[i]*.5,p[i+2]*.5]:[]),2));geo.computeVertexNormals();add(group,geo,mat,0,0,0);}
+
+
 }

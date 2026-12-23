@@ -29,3 +29,34 @@ export function storefrontFace(ring){
  }
  return best;
 }
+
+// Illustrative street furniture on the outer edge of the rendered footways.
+// It stays clear of the carriageway, monument island and shop frontage, and
+// adds no collision, so mapped walking routes remain exactly as they were.
+export function strandStreetLife(data){
+ const centreline=strandRoads(data)
+  .filter(([id])=>id===1496821589||id===6167651)
+  .flatMap(([,line])=>line)
+  .sort((a,b)=>a[1]-b[1]);
+ const at=z=>{
+  for(let i=1;i<centreline.length;i++){
+   const a=centreline[i-1],b=centreline[i];
+   if(z<a[1]||z>b[1])continue;
+   const t=(z-a[1])/(b[1]-a[1]),dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+   return {x:a[0]+dx*t,z,yaw:Math.atan2(dx,dz),nx:dz/l,nz:-dx/l};
+  }
+  return null;
+ };
+ const plan=[
+  ['planter',362,-1],['bench',368,1],['bin',376,-1],['tree',384,1],
+  ['bikeRack',394,-1],['planter',402,1],['bench',412,-1],['bin',420,1],
+  ['tree',428,-1],['planter',436,1],['bench',446,-1],['bikeRack',454,1],
+  ['planter',462,-1],['bin',474,1],['bench',482,-1],['tree',490,1],
+ ];
+ return plan.flatMap(([kind,z,side])=>{
+  const c=at(z);if(!c)return [];
+  const offset=4.78;
+  return [{kind,side,x:c.x+c.nx*side*offset,z:c.z+c.nz*side*offset,yaw:c.yaw+(side>0?-Math.PI/2:Math.PI/2),roadYaw:c.yaw}];
+ });
+}
+export const strandCrossings=Object.freeze([382,458]);
