@@ -193,7 +193,8 @@ async function start(){
  try{settings=touchOptions(JSON.parse(localStorage.getItem(TOUCH_STORAGE_KEY)||'null'));}catch{/* Controls still work when storage is unavailable. */}
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
  const clearMouseLookCursor=()=>canvas.style.removeProperty('cursor');
- const halt=()=>{clearMouseLookCursor();jumpQueued=false;keys.clear();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=null;$('stick').style.transform='';$('viewStick').style.transform='';};
+ const releasePointerInputs=()=>{clearMouseLookCursor();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=null;$('stick').style.transform='';$('viewStick').style.transform='';};
+ const halt=()=>{jumpQueued=false;keys.clear();releasePointerInputs();};
  pause=()=>{halt();running=false;$('runButton').setAttribute('aria-pressed','false');audio.stop();for(const d of [mapDialog,help])if(d.open)d.close();vx=vz=boardSpeed=0;};
  const blocked=()=>!isActive()||mapDialog.open||help.open;
  const oneThumb=()=>phoneInput&&settings.oneThumb&&!flying&&!keyboardSteering;
@@ -342,7 +343,14 @@ async function start(){
  stick($('movePad'),$('stick'),move,'move');stick($('viewPad'),$('viewStick'),look,'look');
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();halt();loading.hidden=false;status.textContent='The 3D graphics context was lost. Reload this page to restart.';renderer.setAnimationLoop(null);});
  let graphicsMode=startQuality,ratio=baseRatio(graphicsMode,compact,devicePixelRatio,low),adapt=adaptiveResolution(),adaptiveStep=0,frameInactive=true;
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=compact&&w<h?65:56;camera.updateProjectionMatrix();}
+ let portrait=null;
+ function resize(){
+  const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
+  const nextPortrait=w<h;
+  // Rotation moves both pads. Keep held input across ordinary browser-toolbar resizes.
+  if(phoneInput&&portrait!==null&&portrait!==nextPortrait)releasePointerInputs();
+  portrait=nextPortrait;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=compact&&portrait?65:56;camera.updateProjectionMatrix();
+ }
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>inManowar(x,z)||inLink(x,z)||(x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1);
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
