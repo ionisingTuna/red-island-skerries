@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { thatchEaveTufts } from './thatch-detail.js';
-import { manowarData as data,manowarOffset,manowarHeight as height,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
+import { manowarData as data,manowarOffset,manowarHeight as height,courtloughLinkHeight,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const stone=[0x777b6e,0x8b8980,0x999681],grass=[0x4e5d39,0x5c6842,0x606d42,0x68724a];
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
@@ -26,7 +26,7 @@ function makeGroundMap(quality){
 }
 function renderedHeight(x,z){const [x0,z0,x1,z1]=data.bounds;
  const bx=T.MathUtils.clamp(x,x0,x1),bz=T.MathUtils.clamp(z,z0,z1),outside=Math.hypot(x-bx,z-bz);
- return height(bx,bz)-Math.min(23,outside*.061)+Math.min(1,outside*.012)*Math.sin(x*.041+z*.026)*1.9;
+ const surveyed=outside?height(bx,bz):courtloughLinkHeight(x+manowarOffset.x,z+manowarOffset.z);return surveyed-Math.min(23,outside*.061)+Math.min(1,outside*.012)*Math.sin(x*.041+z*.026)*1.9;
 }
 function litGround(mat,lit,grain=false){
  mat.onBeforeCompile=s=>{s.uniforms.uPubLight=lit;s.vertexShader='varying vec3 vPubPoint;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvPubPoint=(modelMatrix*vec4(position,1.)).xyz;');
