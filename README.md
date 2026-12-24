@@ -1,6 +1,25 @@
 # Red Island, Skerries
 
-[Watch the 8 second promo](promo/promo.mp4)
+[Watch the 8 second promo](promo/promo.mp4) · [Watch the 15 second silent gameplay reel](promo/gameplay-reel.mp4)
+
+## Screenshots
+
+Captured locally from `main` (`1858d74`) in Chromium (1280×720, WebGL software rendering). Both promo videos are silent (no audio stream). Night lighting, Strand Street dressing and illustrative roadside details are game reconstructions, not surveyed views.
+
+![Skerries Harbour at night with warm windows, streetlights and lit pier markers](promo/harbour-night.png)
+*Harbour — Night (default)*
+
+![Martello Tower headland overlooking the Irish Sea at golden hour](promo/tower-golden.png)
+*Martello Tower — Golden hour*
+
+![Red Island Green coastal path and headland looking toward the sea at noon](promo/coastal-noon.png)
+*Red Island Green / coastal path — Noon*
+
+![Strand Street in Skerries with paving, street furniture and planters at noon](promo/strand-street.png)
+*Strand Street — Noon*
+
+![Man O'War thatched pub and Old Coach Road area at Courtlough at noon](promo/manowar-pub.png)
+*Man O'War pub, Courtlough — Noon*
 
 Night is the default. Start at Harbour for streetlights, warm windows and lit pier markers, or visit the Martello Tower to see its lit entrance. Choose Noon, Golden hour or Rain in Controls → Light and weather. The night lighting is illustrative, not a record of the real fixtures.
 
