@@ -65,9 +65,29 @@ export function gullPose(t,i){
   y:10+(i%4)*2.1+Math.sin(t*.8+i)*1.1,yaw:Math.atan2(-Math.sin(angle),Math.cos(angle)*.72),
   flap:burst**3,wing:.18+burst**3*Math.sin(t*9+i)*.75};
 }
+// Bake expansion joints into the existing quay surface sample. This keeps
+// the lamp pools and the original coarse aggregate, with no overlay mesh.
+function quayDeckMap(source){
+ const canvas=document.createElement('canvas'),n=source.image.width;
+ canvas.width=canvas.height=n;
+ const ctx=canvas.getContext('2d');
+ for(let x=0;x<3;x++)for(let z=0;z<3;z++)ctx.drawImage(source.image,x*n/3,z*n/3,n/3,n/3);
+ ctx.fillStyle='rgba(206,214,217,.18)';ctx.fillRect(0,0,n,n);
+ ctx.fillStyle='rgba(79,76,66,.12)';ctx.fillRect(0,n*.50,n,n*.50);
+ const seam=(x,z,w,h)=>{
+  ctx.fillStyle='rgba(32,31,29,.54)';ctx.fillRect(x,z,w,h);
+ };
+ const w=Math.max(2,Math.round(n*.008)),half=n*.5;
+ seam(0,half,n,w);seam(0,0,n,w);
+ seam(0,0,w,half);seam(half,0,w,half);
+ seam(n*.25,half,w,half);seam(n*.75,half,w,half);
+ const tex=new T.CanvasTexture(canvas);
+ tex.colorSpace=source.colorSpace;tex.wrapS=source.wrapS;tex.wrapT=source.wrapT;tex.anisotropy=source.anisotropy;
+ tex.repeat.setScalar(1/3);return tex;
+}
 export function harbour(scene,pier,maps,grid,approach,nightFeatures){
  const {ring}=pier;if(!ring.length)return {update(){}};
- const top=std(0xa7a093,{map:maps[3],side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140,{roughness:.45,metalness:.65}),rope=std(0x7f7769,{roughness:1});
+ const top=std(0xa7a093,{map:quayDeckMap(maps[3]),side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140,{roughness:.45,metalness:.65}),rope=std(0x7f7769,{roughness:1});
  nightFeatures?.addFloor(top);
  const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
  // Slice at elevation changes so the drawn deck agrees with its movement height.
