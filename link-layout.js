@@ -11,9 +11,12 @@ export const linkRoute = Object.freeze([
 ]);
 export const linkBounds = Object.freeze({ x0: -590, x1: -185, z0: 430, z1: 835 });
 export const linkLandmarks = Object.freeze([
-  { id: 'link-sign', name: 'Road to Courtlough', note: 'Signpost south of Strand Street', x: -258, z: 505 },
+  { id: 'link-sign', name: 'Road to Courtlough', note: 'Signpost south of Strand Street', x: -253.2, z: 505.2 },
   { id: 'link-farm', name: 'Link Road farm', note: 'Farm gate on the road to Courtlough', x: -360, z: 672 },
 ]);
+// Field gates are real openings in both the rendered hedgerows and
+// collision, so a visible gap never behaves like an invisible wall.
+export const linkGateAlong = Object.freeze([86, 154, 224, 294, 364]);
 
 const segments = linkRoute.slice(1).map((b, i) => {
   const a = linkRoute[i], length = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -45,7 +48,7 @@ export const linkDistance = (x, z) => linkNearest(x, z).distance;
 export function inLink(x, z, pad = 0) {
   return x > linkBounds.x0 + pad && x < linkBounds.x1 - pad &&
     z > linkBounds.z0 + pad && z < linkBounds.z1 - pad &&
-    linkDistance(x, z) < 78 - pad;
+    linkDistance(x, z) < 96 - pad;
 }
 
 // Gentle climb from Strand Street height to Courtlough height. The road
@@ -55,7 +58,7 @@ export function linkHeight(x, z) {
   const t = smooth(0, linkLength, near.along);
   const base = mix(4.56, 8.25, t);
   const field = Math.sin(x * .021 + z * .013) * .55 + Math.sin(x * .008 - z * .017) * .8;
-  return base + field * smooth(7, 42, near.distance) + smooth(30, 78, near.distance) * 1.1;
+  return base + field * smooth(7, 42, near.distance) + smooth(30, 96, near.distance) * 1.1;
 }
 export function linkSurface(x, z) {
   const d = linkDistance(x, z);
@@ -97,8 +100,9 @@ export function linkBlocked(x, z) {
   // Hedgerows flank the road with gaps at driveways and field gates.
   const near = linkNearest(x, z);
   if (Math.abs(Math.abs(near.side) - 6.4) < .45) {
-    const gap = linkBuildings.some(b => Math.abs(b.along - near.along) < 5 && Math.sign(b.side) === Math.sign(near.side));
-    if (!gap && near.along > 14 && near.along < linkLength - 12) return true;
+    const driveway = linkBuildings.some(b => Math.abs(b.along - near.along) < 5 && Math.sign(b.side) === Math.sign(near.side));
+    const gate = linkGateAlong.some(along => Math.abs(along - near.along) < 3.4);
+    if (!driveway && !gate && near.along > 14 && near.along < linkLength - 12) return true;
   }
   return false;
 }
