@@ -94,13 +94,22 @@
 
 @media (orientation:portrait){.using-touch #notice{bottom:calc(252px + env(safe-area-inset-bottom));max-width:calc(100% - 24px);white-space:normal}}
 
-.map-modes{margin:0 0 8px}.map-modes button[aria-pressed=true]{background:#ddbf87;color:#152624}.map-modes button{min-height:44px}.map-actions button[data-region]{min-height:44px}#mapDialog[data-map-mode=headland] .map-actions button[data-region=strand],#mapDialog[data-map-mode=strand] .map-actions button[data-region=headland]{display:none}#mapDialog[data-map-mode=strand] #mapCanvas{max-height:47dvh;object-fit:contain;background:#1d3432}
+.map-modes{margin:0 0 8px}.map-modes button[aria-pressed=true]{background:#ddbf87;color:#152624}.map-modes button{min-height:44px}.map-actions button[data-region]{min-height:44px}#mapDialog[data-map-mode=strand] #mapCanvas{max-height:47dvh;object-fit:contain;background:#1d3432}
 
-#mapDialog[data-map-mode=headland] .map-actions button[data-region=manowar],#mapDialog[data-map-mode=headland] .map-actions button[data-region=link],#mapDialog[data-map-mode=strand] .map-actions button[data-region=manowar],#mapDialog[data-map-mode=manowar] .map-actions button:not([data-region=manowar]):not([data-region=link]){display:none}
-#mapDialog[data-map-mode=link] .map-actions button[data-region=headland]{display:none}
 #mapDialog[data-map-mode=link] #mapCanvas{max-height:52dvh;object-fit:contain;background:#1d3432}
 #mapDialog[data-map-mode=manowar] #mapCanvas{max-height:min(47dvh,390px);object-fit:contain;background:#1d3432}
 
+#targetArrow{display:inline-block;width:1em;text-align:center;transform-origin:50% 55%}
+/* Living world batch: reserved chips so HUD controls do not jump. */
+#subtitleBar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom));max-width:min(620px,calc(100vw - 24px));padding:8px 12px;font-size:13px;text-align:center;pointer-events:none;z-index:4}
+#comboChip{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(112px + env(safe-area-inset-bottom));min-width:132px;padding:8px 11px;font-size:12px;font-weight:750;pointer-events:none;z-index:4}
+#livingDialog .panel-actions{margin:8px 0}
+#livingDialog .panel-actions button[aria-pressed=true]{background:#ddbf87;color:#152624}
+body.large-labels #location .title{font-size:clamp(32px,5vw,42px)}
+body.large-labels :is(#hint,#target,#notice,#subtitleBar,#comboChip,.tools button,#movementActions button){font-size:15px}
+body.colourblind-markers{--accent:#56b4e9}
+body.colourblind-markers :is(#rose,#target span:first-child,#target strong){color:#56b4e9}
+@media(max-width:560px){#subtitleBar{bottom:calc(252px + env(safe-area-inset-bottom));font-size:12px}#comboChip{bottom:calc(202px + env(safe-area-inset-bottom));left:10px}.tools #livingButton{padding-inline:7px}}
 #compass{pointer-events:auto;touch-action:manipulation;font-family:inherit}
 #compass:not(:disabled):hover{background:#2b4441}
 #compass:disabled{cursor:default;pointer-events:none}
@@ -115,3 +124,15 @@
 @media(max-width:640px) and (pointer:fine){.red-walk:not(.using-touch) #trialHud{top:calc(193px + env(safe-area-inset-top))}}
 @media(max-width:355px) and (pointer:fine){.red-walk:not(.using-touch) #trialHud{top:calc(235px + env(safe-area-inset-top))}}
 #trialDirection[hidden]{display:none}
+
+/* Keep the added Explore button clear of the title on narrow screens. */
+@media(max-width:460px){
+ .red-walk .tools{top:calc(95px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:auto;gap:4px}
+ .red-walk .tools button{padding-inline:7px}
+ .red-walk #compass,.red-walk:not(.using-touch) #compass{top:calc(10px + env(safe-area-inset-top));left:auto;right:calc(10px + env(safe-area-inset-right));transform:none}
+ .red-walk #movementActions,.red-walk:not(.using-touch) #movementActions{top:calc(146px + env(safe-area-inset-top))}
+ .red-walk #target,.red-walk:not(.using-touch) #target{top:calc(198px + env(safe-area-inset-top))}
+}
+@media(max-width:460px) and (pointer:fine){.red-walk #target,.red-walk:not(.using-touch) #target{top:calc(241px + env(safe-area-inset-top))}}
+@media(max-width:460px){.red-walk #trialHud,.red-walk:not(.using-touch) #trialHud{top:calc(197px + env(safe-area-inset-top))}.red-walk:has(#trialHud:not([hidden])) #target{top:calc(237px + env(safe-area-inset-top))}}
+@media(max-width:460px) and (pointer:fine){.red-walk #trialHud,.red-walk:not(.using-touch) #trialHud{top:calc(242px + env(safe-area-inset-top))}.red-walk:has(#trialHud:not([hidden])) #target{top:calc(282px + env(safe-area-inset-top))}}
