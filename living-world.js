@@ -335,9 +335,9 @@ export function createLivingWorld(scene,{grid,toast,subtitle,setLight,applyOneHa
   if(pin){
    const [x,z]=toMap(pin.x,pin.z),d=Math.hypot(pos.x-pin.x,pos.z-pin.z);
    ctx.save();ctx.translate(x,z);ctx.fillStyle='#e66a5e';ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(8,7);ctx.lineTo(-8,7);ctx.closePath();ctx.fill();ctx.restore();
-   ctx.fillStyle='#fff4dc';ctx.font='bold 14px system-ui';ctx.fillText(`${Math.round(d)} m · ${walkMinutes(d)} min walk`,Math.min(500,x+12),Math.max(18,z-12));
+   ctx.fillStyle='#fff4dc';ctx.font='bold 14px system-ui';ctx.fillText(`${Math.round(d)} m · ${walkMinutes(d)} min walk`,Math.min(470,x+12),z+24);
   }
-  ctx.fillStyle='#fff4dc';ctx.font='bold 18px system-ui';ctx.fillText('N ↑',596,28);
+  ctx.fillStyle='#fff4dc';ctx.font='bold 18px system-ui';ctx.fillText('↑',612,52);
  }
  return {root,apply,update,playMini,drawMap,bell,counts:{boats:boats.length,gulls:gulls.length,npcs:npcs.length,postcards:postcardMarkers.length,details:LOCAL_DETAILS.length}};
 }

@@ -40,7 +40,7 @@ let living=livingState(livingRaw),bikeRiding=false,skateCombo={combo:0,score:0,b
 const saveLiving=()=>{try{localStorage.setItem(LIVING_STORAGE_KEY,JSON.stringify(living));}catch{}};
 const subtitle=text=>{const el=$('subtitleBar');el.textContent=text;el.hidden=!living.subtitles;clearTimeout(el._timer);el._timer=setTimeout(()=>el.hidden=true,4200);};
 const mapCanvas=$('mapCanvas'),ctx=mapCanvas.getContext('2d');
-let target=null, toastTimer=0;
+let target=null, toastTimer=0, livingWorldRef=null;
 function toast(message){$('notice').textContent=message;$('notice').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notice').classList.remove('show'),1750);}
 const audio=externalAudio??coastAudio($('soundButton'),toast,isActive);
 if(!externalAudio){
@@ -121,7 +121,7 @@ function mapOverlay(bg,x,z,yaw){
   ctx.fillStyle='#fef3d5';ctx.font='bold 14px system-ui';ctx.strokeStyle='#182c29';ctx.lineWidth=3;let isRight=['captains','springers','manowar'].includes(p.id);const label=p.id==='harbour'?'The Quay':p.name;const labelDy=p.id==='green'||p.id==='coach-junction'?19:-10;const labelW=ctx.measureText(label).width;let labelX=isRight?xx-10-labelW:xx+10;labelX=clamp(labelX,4,Math.max(4,width-4-labelW));ctx.textAlign='left';ctx.strokeText(label,labelX,zz+labelDy);ctx.fillText(label,labelX,zz+labelDy);if(location.search.includes('test'))window.__mapLabels=[...(window.__mapLabels||[]).filter(l=>l.label!==label),{label,x:labelX,width:labelW,right:labelX+labelW}];
  }
  const [xx,zz]=toMap(x,z),mx=clamp(xx,13,width-13),mz=clamp(zz,13,height-13);
- livingWorld.drawMap(ctx,toMap,landmarks,living.visited,living.pin,{x,z});ctx.save();ctx.translate(mx,mz);ctx.rotate(yaw);ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(7,7);ctx.lineTo(0,4);ctx.lineTo(-7,7);ctx.closePath();ctx.fillStyle='#f4ae71';ctx.strokeStyle='#172b2a';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
+ livingWorldRef?.drawMap(ctx,toMap,landmarks,living.visited,living.pin,{x,z});ctx.save();ctx.translate(mx,mz);ctx.rotate(yaw);ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(7,7);ctx.lineTo(0,4);ctx.lineTo(-7,7);ctx.closePath();ctx.fillStyle='#f4ae71';ctx.strokeStyle='#172b2a';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
 }
 function wireTargets(position){
  const buttons=$('mapActions');for(const p of landmarks){
@@ -181,7 +181,7 @@ async function start(){
  const rain=drizzle(scene,!reduced);
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures),harbourProps=await makeHarbourProps(coast.root,pier.height);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
-const livingWorld=createLivingWorld(scene,{grid,toast,subtitle,setLight:(id)=>setLight(id),quality:()=>graphicsMode,applyOneHand:on=>{if(settings.oneThumb!==on){settings=touchOptions({...settings,oneThumb:on});syncOptions();saveOptions();}}});
+const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,setLight:(id)=>setLight(id),quality:()=>graphicsMode,applyOneHand:on=>{if(settings.oneThumb!==on){settings=touchOptions({...settings,oneThumb:on});syncOptions();saveOptions();}}});
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  const deckGround=new T.Vector3(),deckPacked=new T.Vector3(),packQ=new T.Quaternion(),groundQ=new T.Quaternion(),deckAngles=new T.Euler(0,0,0,'YXZ');
  let boardOut=0,pendingDisembark=false;

@@ -10,7 +10,7 @@ try{
  if(shots)await mkdir(shots,{recursive:true});
  for(let k=0;k<40;k++){try{if((await fetch(url)).ok)break;}catch{}await new Promise(r=>setTimeout(r,75));}
  browser=await chromium.launch({executablePath:process.env.CHROME_PATH,headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required']});
- for(const phone of [false,true]){
+ for(const phone of process.env.ONLY_PHONE?[true]:process.env.ONLY_DESKTOP?[false]:[false,true]){
   const label=phone?'phone':'desktop';
   const context=await browser.newContext({viewport:phone?{width:390,height:740}:{width:920,height:620},isMobile:phone,hasTouch:phone});
   const page=await context.newPage(),errors=[];
@@ -38,7 +38,7 @@ try{
   await page.keyboard.press('v');
   await page.waitForFunction(()=>window.__walk?.living?.bikeRiding===true);
   await page.keyboard.press('g');
-  await page.locator('#mapButton').click({force:true});await page.waitForSelector('#mapDialog[open]',{timeout:5000});
+  await page.evaluate(()=>window.__setWalkFixture(-107,-193,0));await page.locator('#mapButton').click({force:true});await page.waitForSelector('#mapDialog[open]',{timeout:5000});
   await page.locator('#pinHere').click({force:true});
   if(shots)await page.screenshot({path:`${shots}/${label}-map-pin.png`});
   await page.locator('#closeMap').click();
