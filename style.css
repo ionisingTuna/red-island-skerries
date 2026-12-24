@@ -100,3 +100,18 @@
 #mapDialog[data-map-mode=link] .map-actions button[data-region=headland]{display:none}
 #mapDialog[data-map-mode=link] #mapCanvas{max-height:52dvh;object-fit:contain;background:#1d3432}
 #mapDialog[data-map-mode=manowar] #mapCanvas{max-height:min(47dvh,390px);object-fit:contain;background:#1d3432}
+
+#compass{pointer-events:auto;touch-action:manipulation;font-family:inherit}
+#compass:not(:disabled):hover{background:#2b4441}
+#compass:disabled{cursor:default;pointer-events:none}
+/* Give the compass a larger hit area without moving the bearing or map HUD. */
+#compass::after{content:'';position:absolute;inset:-7px 0}
+
+#trialHud{position:absolute;left:calc(16px + env(safe-area-inset-left));top:calc(108px + env(safe-area-inset-top));display:flex;align-items:center;gap:8px;padding:7px 9px;pointer-events:none;font-size:11px;white-space:nowrap}
+#trialTimer{font-variant-numeric:tabular-nums;color:var(--accent)}
+#trialDirection{display:inline-block;min-width:12px;text-align:center;font-size:14px}
+.trial-button{min-height:44px;padding:7px 10px}
+@media(max-width:560px){#trialHud{left:calc(10px + env(safe-area-inset-left));top:calc(135px + env(safe-area-inset-top))}}
+@media(max-width:640px) and (pointer:fine){.red-walk:not(.using-touch) #trialHud{top:calc(193px + env(safe-area-inset-top))}}
+@media(max-width:355px) and (pointer:fine){.red-walk:not(.using-touch) #trialHud{top:calc(235px + env(safe-area-inset-top))}}
+#trialDirection[hidden]{display:none}
