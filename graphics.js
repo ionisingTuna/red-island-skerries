@@ -7,19 +7,24 @@ export function baseRatio(mode,compact,dpr,software=false){
  if(software)return .70;
  return Math.min(dpr,compact?(mode==='high'?1.30:1.15):(mode==='high'?1.65:1.5));
 }
-// A lone hitch, a paused game, or one late browser frame cannot lower resolution.
-// Keep the recovered resolution until the player resets Auto or picks High.
+// Lower quality promptly under pressure, but only try a higher quality after
+// a long smooth spell. A failed recovery waits longer before trying again.
 export function adaptiveResolution(){
- let hold=0,count=0,slow=0,time=0;
- const reset=(delay=950)=>{hold=delay;count=slow=time=0;};
+ let hold=0,count=0,slow=0,time=0,smooth=0,probing=false;
+ const clear=()=>{count=slow=time=smooth=0;};
+ const reset=(delay=950)=>{hold=delay;probing=false;clear();};
  reset();
- return {reset,sample(ms){
-  if(!Number.isFinite(ms)||ms<=0||ms>1800){count=slow=time=0;return false;}
-  if(hold>0){hold-=ms;return false;}
+ return {reset,sample(ms,canRecover=false){
+  if(!Number.isFinite(ms)||ms<=0||ms>1800){clear();return 0;}
+  if(hold>0){hold-=ms;return 0;}
+  smooth=canRecover&&ms<=25?smooth+ms:0;
   count++;time+=ms;if(ms>37)slow++;
-  if(time<1700||count<5)return false;
-  const cut=slow/count>.69&&time/count>41;count=slow=time=0;
-  if(cut)reset(1350);
-  return cut;
+  if(time>=1700&&count>=5){
+   const cut=slow/count>.69&&time/count>41;
+   if(cut){reset(probing?15000:1350);return -1;}
+   count=slow=time=0;
+  }
+  if(smooth>=8000){reset(1300);probing=true;return 1;}
+  return 0;
  }};
 }

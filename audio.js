@@ -18,6 +18,14 @@ export function footProfile(surface){
   sand:{frequency:560,q:.4,duration:.24,thud:58,scrape:.9},
  }[surface]??{frequency:640,q:.66,duration:.12,thud:88,scrape:.2};
 }
+// Crossfaded, local wheel textures. The rougher surfaces have a brighter,
+// louder rattle; braking has its own envelope, independent of footsteps.
+const wheelSurface={asphalt:[460,.045,1],concrete:[520,.039,1],gravel:[1320,.115,.65],rock:[1460,.122,.74],grass:[660,.068,.42],sand:[580,.058,.35]};
+export function wheelSound(surface,speed,brake){
+ const [frequency,level,scrape]=Object.hasOwn(wheelSurface,surface)?wheelSurface[surface]:wheelSurface.asphalt;
+ const motion=Math.max(0,Math.min(1,(speed-.22)/8));
+ return {roll:level*motion,frequency:frequency*(.82+.48*motion),scrape:.10*scrape*motion*Math.max(0,Math.min(1,brake))};
+}
 // Gulls call more often near the shore and rarely inland. Pure for tests.
 export function gullInterval(nearness,random=Math.random()){
  const near=Math.max(0,Math.min(1,nearness));
@@ -28,7 +36,7 @@ export function coastAudio(button, notice, isActive) {
    get(key){try{return window.localStorage?.getItem(key);}catch{return null;}},
    set(key,value){try{window.localStorage?.setItem(key,value);}catch{}}
   };
-  let context, master, ambience, bus, grit, swell, windGain, washGain, enabled=false, requested=false, steps=0;
+  let context, master, ambience, bus, grit, swell, windGain, washGain, wheelGain,wheelFilter,brakeGain, wheelTargets={roll:0,frequency:460,scrape:0},nextWheel=0, enabled=false, requested=false, steps=0;
   let preferred=store.get(MUTED_KEY)!=='1';
   let volume=VOLUME_STEPS.includes(Number(store.get(VOLUME_KEY)))?Number(store.get(VOLUME_KEY)):.75;
   let nextCry=0,nextBell=0,nextCrash=0,cries=0,bells=0,crashes=0,clicks=0,longPressed=false,pressTimer=0;
@@ -61,6 +69,14 @@ export function coastAudio(button, notice, isActive) {
     windGain=layer(makeNoise(3,true),830,'bandpass',.28);
     // Pebble wash: brighter noise that only rises close to the waterline.
     washGain=layer(makeNoise(4,true),2600,'highpass',0);
+    const wheelLayer=(frequency,type)=>{
+      const source=context.createBufferSource(),filter=context.createBiquadFilter(),gain=context.createGain();
+      source.buffer=grit;source.loop=true;source.loopEnd=.31;filter.type=type;filter.frequency.value=frequency;gain.gain.value=0;
+      source.connect(filter).connect(gain).connect(bus);source.start();return {filter,gain:gain.gain};
+    };
+    const wheels=wheelLayer(460,'lowpass');wheelGain=wheels.gain;wheelFilter=wheels.filter.frequency;
+    brakeGain=wheelLayer(1880,'bandpass').gain;
+
     const now=context.currentTime;
     nextCry=now+5+Math.random()*6;nextBell=now+14+Math.random()*12;nextCrash=now+7+Math.random()*8;
   }
@@ -71,7 +87,7 @@ export function coastAudio(button, notice, isActive) {
     button.querySelector('[aria-hidden]').textContent=enabled?'♫':'♪';
     button.dataset.volume=String(volume);
   }
-  function show(active){enabled=Boolean(active);if(context)master.gain.setTargetAtTime(enabled?.88*volume:0,context.currentTime,.045);state();}
+  function show(active){enabled=Boolean(active);if(context){master.gain.setTargetAtTime(enabled?.88*volume:0,context.currentTime,.045);if(!enabled)quietWheels();}state();}
   async function start(){
     if(!isActive()||document.hidden||!preferred)return;
     requested=true;
@@ -149,6 +165,18 @@ export function coastAudio(button, notice, isActive) {
     if(t>=nextBell){if(nearness>.45&&!fly)buoyBell();nextBell=t+17+Math.random()*18;}
     if(t>=nextCrash){if(nearness>.35)waveCrash(nearness);nextCrash=t+8+Math.random()*9;}
   }
+  function quietWheels(){
+    if(!context||!(wheelTargets.roll||wheelTargets.scrape))return;
+    const t=context.currentTime;wheelGain.setTargetAtTime(0,t,.035);brakeGain.setTargetAtTime(0,t,.025);
+    wheelTargets.roll=wheelTargets.scrape=0;nextWheel=t;
+  }
+  function board(surface,speed,brake){
+    if(!enabled||context.state!=='running'||speed<=.22){quietWheels();return;}
+    const t=context.currentTime;if(t<nextWheel)return;nextWheel=t+.065;
+    const target=wheelSound(surface,speed,brake);
+    wheelGain.setTargetAtTime(target.roll,t,.065);wheelFilter.setTargetAtTime(target.frequency,t,.085);brakeGain.setTargetAtTime(target.scrape,t,.04);
+    wheelTargets=target;
+  }
   function foot(surface,speed){
     if(!enabled||context.state!=='running')return;
     const t=context.currentTime,p=footProfile(surface),volume=Math.min(.18,.055+speed*.013);
@@ -201,6 +229,6 @@ export function coastAudio(button, notice, isActive) {
     });
   }
   state();
-  return {update,foot,stop,toggle,start,firstGesture,click,setVolume,cycleVolume,
-    debug:()=>({enabled,steps,cries,bells,crashes,clicks,volume,preferred,status:context?.state||'inactive'})};
+  return {update,foot,board,stop,toggle,start,firstGesture,click,setVolume,cycleVolume,
+    debug:()=>({enabled,steps,cries,bells,crashes,clicks,volume,preferred,wheels:{...wheelTargets},status:context?.state||'inactive'})};
 }

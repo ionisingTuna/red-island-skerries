@@ -200,13 +200,23 @@ test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>
  assert.equal(baseRatio('auto',false,1,true),.70);
  assert.ok(baseRatio('high',true,3)>baseRatio('auto',true,3));
  const a=adaptiveResolution();a.reset(0);
- assert.equal(a.sample(850),false);for(let i=0;i<100;i++)assert.equal(a.sample(16.6),false);
- a.reset(0);assert.equal(a.sample(1900),false);
- for(let i=0;i<13;i++)assert.equal(a.sample(120),false);
- assert.equal(a.sample(160),true);
- for(let i=0;i<7;i++)assert.equal(a.sample(170),false);
- a.reset(0);for(let i=0;i<3;i++)assert.equal(a.sample(440),false);
- assert.equal(a.sample(480),false);assert.equal(a.sample(200),true);
+ assert.equal(a.sample(850),0);for(let i=0;i<100;i++)assert.equal(a.sample(16.6),0);
+ a.reset(0);assert.equal(a.sample(1900),0);
+ for(let i=0;i<13;i++)assert.equal(a.sample(120),0);
+ assert.equal(a.sample(160),-1);
+ for(let i=0;i<7;i++)assert.equal(a.sample(170),0);
+ a.reset(0);for(let i=0;i<3;i++)assert.equal(a.sample(440),0);
+ assert.equal(a.sample(480),0);assert.equal(a.sample(200),-1);
+ a.reset(0);
+ for(let i=0;i<200;i++)assert.equal(a.sample(20,true),0);
+ assert.equal(a.sample(45,true),0);
+ for(let i=0;i<399;i++)assert.equal(a.sample(20,true),0);
+ assert.equal(a.sample(20,true),1);
+ for(let i=0;i<13;i++)assert.equal(a.sample(100,true),0);
+ for(let i=0;i<16;i++)assert.equal(a.sample(100,true),0);
+ assert.equal(a.sample(100,true),-1);
+ for(let i=0;i<900;i++)assert.equal(a.sample(20,true),0);
+
 });
 
 import {pickMantle,mantlePose,pickHop} from './mobility.js';
