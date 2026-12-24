@@ -122,3 +122,15 @@
 #landmarkBanner[hidden]{display:none}
 #skateChain{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);padding:4px 10px;font-size:11px;font-weight:650;letter-spacing:.02em;color:#152827;background:#ddbf87;border-radius:999px;pointer-events:none;white-space:nowrap;z-index:3}
 .using-touch #skateChain{bottom:calc(204px + env(safe-area-inset-bottom))}
+
+/* Living world batch: reserved chips so HUD controls do not jump. */
+#subtitleBar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom));max-width:min(620px,calc(100vw - 24px));padding:8px 12px;font-size:13px;text-align:center;pointer-events:none;z-index:4}
+#comboChip{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(112px + env(safe-area-inset-bottom));min-width:132px;padding:8px 11px;font-size:12px;font-weight:750;pointer-events:none;z-index:4}
+#livingDialog .panel-actions{margin:8px 0}
+#livingDialog .panel-actions button[aria-pressed=true]{background:#ddbf87;color:#152624}
+body.large-labels #location .title{font-size:clamp(32px,5vw,42px)}
+body.large-labels :is(#hint,#target,#notice,#subtitleBar,#comboChip,.tools button,#movementActions button){font-size:15px}
+body.colourblind-markers{--accent:#56b4e9}
+body.colourblind-markers :is(#rose,#target span:first-child,#target strong){color:#56b4e9}
+@media(max-width:560px){#subtitleBar{bottom:calc(252px + env(safe-area-inset-bottom));font-size:12px}#comboChip{bottom:calc(202px + env(safe-area-inset-bottom));left:10px}.tools #livingButton{padding-inline:7px}}
+#restButton[aria-pressed=true]{background:#ddbf87;color:#152624}

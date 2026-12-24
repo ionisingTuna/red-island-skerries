@@ -2,7 +2,7 @@ import { clamp } from './geography.js';
 
 export const ALLOWED_SCENES = Object.freeze(['red-island', 'harbour', 'strand', 'link', 'manowar']);
 export const ALLOWED_MODES = Object.freeze(['walk', 'skate', 'fly', 'swim']);
-export const ALLOWED_LIGHTS = Object.freeze(['dawn', 'noon', 'golden', 'dusk', 'night']);
+export const ALLOWED_LIGHTS = Object.freeze(['dawn', 'noon', 'golden', 'dusk', 'night', 'rain']);
 export const ALLOWED_WEATHERS = Object.freeze(['clear', 'cloud', 'rain', 'mist']);
 
 export const DEFAULT_COORD_LIMIT = 2400;

@@ -2,13 +2,16 @@ import { ROCKABILL_POS, rockabillBeaconState } from './rockabill-beacon.js';
 import { seaMistParams } from './sea-mist.js';
 import { createSurfaceTracksPool } from './surface-tracks.js';
 import { generatePierClusterTransforms } from './pier-clusters.js';
+import { createRainRipplesPool, OFFSHORE_VESSELS, offshoreVesselPose } from './coast-life.js';
 
 /**
- * Lightweight scene adapter for Slice B/C extras:
+ * Lightweight lazy-loaded scene adapter for coastal extras:
  * - #6 Rockabill offshore double-flash beacon (1 additive sprite)
+ * - #9 Pooled rain ripples (1 InstancedMesh of expanding ring planes)
  * - #13 Coastal sea mist band (1 translucent cylinder shell)
  * - #14 Pooled sand footprints & wet skate wheel tracks (1 InstancedMesh)
- * - #16 Deterministic pier prop clusters off the walkway centerline (1 InstancedMesh)
+ * - #16 Deterministic outer-pier bollard clusters (1 InstancedMesh, >=10m clear of KayKit harbour props)
+ * - #18 Offshore moving boats (3 low-poly vessels on wide open-sea ellipses, separate from moored harbour boats)
  */
 export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
   const group = new T.Group();
@@ -44,6 +47,23 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
   beacon.visible = false;
   group.add(beacon);
 
+  // #9 Pooled rain ripples (expanding translucent rings during rain)
+  const ripplesPool = createRainRipplesPool({ maxRipples: 40 });
+  const rippleGeo = new T.RingGeometry(0.14, 0.19, 16);
+  rippleGeo.rotateX(-Math.PI / 2);
+  const rippleMat = new T.MeshBasicMaterial({
+    color: 0xdcebf2,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+    side: T.DoubleSide,
+  });
+  const rippleMesh = new T.InstancedMesh(rippleGeo, rippleMat, ripplesPool.slots.length);
+  rippleMesh.count = 0;
+  rippleMesh.frustumCulled = false;
+  rippleMesh.renderOrder = 2;
+  group.add(rippleMesh);
+
   // #13 Coastal sea mist band (low translucent rim over the sea)
   const mistGeo = new T.CylinderGeometry(360, 360, 1, 32, 1, true);
   const mistMat = new T.MeshBasicMaterial({
@@ -73,8 +93,7 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
   trackMesh.renderOrder = 1;
   group.add(trackMesh);
 
-  // #16 Deterministic pier bollards placed strictly on verified pier surface off centerline
-  // Verified on pierSurface(osm-red-island.json) at y=1.22, all >=10m clear of KayKit harbour-props (x:-230..-268).
+  // #16 Deterministic pier bollards placed strictly on verified outer-pier surface (>=10m clear of KayKit harbour props)
   const pierAnchors = [
     { x: -288, y: 0, z: -176, yaw: 0.15 },
     { x: -300, y: 0, z: -172, yaw: 0.25 },
@@ -112,6 +131,30 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
     group.add(pierMesh);
   }
 
+  // #18 Offshore moving boats (3 low-poly vessels out on the Irish Sea, distinct from moored harbour boats)
+  const hullMatDark = new T.MeshStandardMaterial({ color: 0x2d4854, roughness: 0.75 });
+  const hullMatRust = new T.MeshStandardMaterial({ color: 0x7c3e2e, roughness: 0.78 });
+  const cabinMat = new T.MeshStandardMaterial({ color: 0xe6decb, roughness: 0.8 });
+  const sailMat = new T.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.85, side: T.DoubleSide });
+  const offshoreBoats = OFFSHORE_VESSELS.map((v, i) => {
+    const boat = new T.Group();
+    boat.name = `offshore-${v.id}`;
+    const hull = new T.Mesh(new T.BoxGeometry(v.kind === 'cruiser' ? 4.4 : 2.8, 1.3, v.kind === 'cruiser' ? 14 : 8.2), i === 1 ? hullMatDark : hullMatRust);
+    hull.position.y = 0.3;
+    boat.add(hull);
+    const cabin = new T.Mesh(new T.BoxGeometry(v.kind === 'cruiser' ? 2.8 : 1.7, v.kind === 'cruiser' ? 2.0 : 1.3, v.kind === 'cruiser' ? 5.2 : 2.4), cabinMat);
+    cabin.position.set(0, 1.5, v.kind === 'cruiser' ? 0.5 : -0.8);
+    boat.add(cabin);
+    if (v.kind === 'sailboat') {
+      const sail = new T.Mesh(new T.ConeGeometry(1.9, 6.2, 3), sailMat);
+      sail.position.set(0, 4.1, 0.2);
+      sail.scale.set(0.18, 1, 1);
+      boat.add(sail);
+    }
+    group.add(boat);
+    return { meta: v, group: boat };
+  });
+
   const dummy = new T.Object3D();
   let beaconState = { visible: false, intensity: 0, beamAngleRad: 0 };
   let mistState = { visible: false, opacity: 0 };
@@ -130,6 +173,9 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
     swimming = false,
     flying = false,
     surface = 'grass',
+    surfaceY = null,
+    raining = false,
+    waterLevel = 0,
     night = 0,
     overcast = 0,
     mist = 0.15,
@@ -138,7 +184,7 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
     lite = false,
     reduced = false,
   } = {}) {
-    // Beacon update
+    // #6 Beacon update
     beaconState = rockabillBeaconState(clock, { night, overcast, reduced });
     beacon.visible = coastVisible && beaconState.visible;
     if (beacon.visible) {
@@ -147,7 +193,33 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
       beacon.scale.set(s, s, 1);
     }
 
-    // Sea mist band update
+    // #9 Rain ripples update
+    const getY = typeof surfaceY === 'function' ? surfaceY : () => playerY;
+    ripplesPool.step(dt, {
+      raining: coastVisible && raining,
+      centerX: playerX,
+      centerZ: playerZ,
+      surfaceY: (x, z) => Math.max(getY(x, z), waterLevel),
+      radius: 13,
+      lite,
+      reduced,
+    });
+    let rIdx = 0;
+    for (let i = 0; i < ripplesPool.slots.length; i++) {
+      const s = ripplesPool.slots[i];
+      if (!s.active) continue;
+      const p = s.age / s.life;
+      const sc = 0.35 + p * s.maxScale * 1.8;
+      dummy.position.set(s.x, s.y, s.z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(sc, 1, sc);
+      dummy.updateMatrix();
+      rippleMesh.setMatrixAt(rIdx++, dummy.matrix);
+    }
+    rippleMesh.count = rIdx;
+    if (rIdx > 0) rippleMesh.instanceMatrix.needsUpdate = true;
+
+    // #13 Sea mist band update
     mistState = seaMistParams({ cameraY, mist, overcast, night, lite, reduced });
     mistBand.visible = coastVisible && mistState.visible;
     if (mistBand.visible) {
@@ -158,7 +230,7 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
       mistBand.rotation.y = clock * mistState.driftSpeed * 0.04;
     }
 
-    // Surface tracks update
+    // #14 Surface tracks update
     if (!flying && !swimming && speed > 0.7) {
       tracksPool.recordStep(playerX, playerY, playerZ, playerYaw, {
         kind: skating ? 'wheel' : 'foot',
@@ -183,22 +255,40 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
     trackMesh.count = idx;
     if (idx > 0) trackMesh.instanceMatrix.needsUpdate = true;
 
+    // #16 Pier bollards visibility
     if (pierMesh) pierMesh.visible = coastVisible;
+
+    // #18 Offshore moving boats
+    for (const b of offshoreBoats) {
+      b.group.visible = coastVisible;
+      if (!coastVisible) continue;
+      const pose = offshoreVesselPose(b.meta, clock, { reduced });
+      b.group.position.set(pose.x, waterLevel + pose.y, pose.z);
+      b.group.rotation.set(0, pose.yaw, pose.roll);
+    }
   }
 
   function clear() {
     tracksPool.clear();
     trackMesh.count = 0;
+    ripplesPool.clear();
+    rippleMesh.count = 0;
   }
 
   function inspect() {
     return {
       beaconVisible: beacon.visible,
       beaconIntensity: beaconState.intensity,
+      activeRipples: rippleMesh.count,
       mistVisible: mistBand.visible,
       mistOpacity: mistState.opacity,
       activeTracks: trackMesh.count,
       pierClusters: validClusters.length,
+      offshoreBoats: offshoreBoats.length,
+      offshoreSamplePos: offshoreBoats[0] ? [
+        +offshoreBoats[0].group.position.x.toFixed(1),
+        +offshoreBoats[0].group.position.z.toFixed(1),
+      ] : null,
     };
   }
 
