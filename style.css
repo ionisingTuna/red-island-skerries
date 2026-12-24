@@ -134,3 +134,26 @@ body.colourblind-markers{--accent:#56b4e9}
 body.colourblind-markers :is(#rose,#target span:first-child,#target strong){color:#56b4e9}
 @media(max-width:560px){#subtitleBar{bottom:calc(252px + env(safe-area-inset-bottom));font-size:12px}#comboChip{bottom:calc(202px + env(safe-area-inset-bottom));left:10px}.tools #livingButton{padding-inline:7px}}
 #restButton[aria-pressed=true]{background:#ddbf87;color:#152624}
+/* Responsive mobile header: avoid Explore/title overlap at <=480px while preserving 44px touch targets. */
+@media(max-width:480px){
+ #location{top:calc(8px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));padding:6px 10px;max-width:calc(100vw - 148px)}
+ #location .eyebrow{font-size:8px;letter-spacing:.12em}
+ #location .title{font-size:21px;line-height:1.06;margin:2px 0 1px}
+ #location .irish{font-size:10px}
+ #compass{top:calc(10px + env(safe-area-inset-top));left:auto;right:calc(10px + env(safe-area-inset-right));transform:none;padding:6px 9px}
+ .tools{top:calc(82px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));right:calc(10px + env(safe-area-inset-right));justify-content:flex-start;gap:5px;flex-wrap:wrap}
+ .tools button{min-height:44px;min-width:44px;padding:6px 9px;font-size:12px}
+ .tools #livingButton{padding-inline:9px}
+ #movementActions{top:calc(132px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right));gap:4px}
+ #target{top:calc(182px + env(safe-area-inset-top));right:calc(10px + env(safe-area-inset-right))}
+ .red-walk:not(.using-touch) #movementActions{top:calc(132px + env(safe-area-inset-top))}
+ .red-walk:not(.using-touch) #compass{top:calc(10px + env(safe-area-inset-top));left:auto;right:calc(10px + env(safe-area-inset-right));transform:none}
+ .red-walk:not(.using-touch) #target{top:calc(182px + env(safe-area-inset-top))}
+}
+@media(max-width:355px){
+ #location{max-width:calc(100vw - 134px);padding:5px 8px}
+ #location .title{font-size:18px}
+ .tools{gap:4px}
+ .tools button{padding:6px 7px;font-size:11px}
+ .tools #livingButton{padding-inline:7px}
+}
