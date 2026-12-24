@@ -136,6 +136,11 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
   const hullMatRust = new T.MeshStandardMaterial({ color: 0x7c3e2e, roughness: 0.78 });
   const cabinMat = new T.MeshStandardMaterial({ color: 0xe6decb, roughness: 0.8 });
   const sailMat = new T.MeshStandardMaterial({ color: 0xf4efe3, roughness: 0.85, side: T.DoubleSide });
+  const portLightMat = new T.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false });
+  const stbdLightMat = new T.MeshBasicMaterial({ color: 0x34c759, toneMapped: false });
+  const mastLightMat = new T.MeshBasicMaterial({ color: 0xfff3cc, toneMapped: false });
+  const navLightGeo = new T.SphereGeometry(0.28, 8, 6);
+  const navLights = [];
   const offshoreBoats = OFFSHORE_VESSELS.map((v, i) => {
     const boat = new T.Group();
     boat.name = `offshore-${v.id}`;
@@ -151,6 +156,16 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
       sail.scale.set(0.18, 1, 1);
       boat.add(sail);
     }
+    // Navigation lights: port (red), starboard (green), masthead & stern (warm white)
+    const beamX = v.kind === 'cruiser' ? 2.3 : 1.5;
+    const sternZ = v.kind === 'cruiser' ? -6.9 : -4.0;
+    const mastY = v.kind === 'sailboat' ? 7.3 : (v.kind === 'cruiser' ? 3.9 : 3.0);
+    const portL = new T.Mesh(navLightGeo, portLightMat); portL.position.set(-beamX, 1.5, 1.2);
+    const stbdL = new T.Mesh(navLightGeo, stbdLightMat); stbdL.position.set(beamX, 1.5, 1.2);
+    const mastL = new T.Mesh(navLightGeo, mastLightMat); mastL.position.set(0, mastY, 0.2);
+    const sternL = new T.Mesh(navLightGeo, mastLightMat); sternL.position.set(0, 1.65, sternZ);
+    boat.add(portL, stbdL, mastL, sternL);
+    navLights.push(portL, stbdL, mastL, sternL);
     group.add(boat);
     return { meta: v, group: boat };
   });
@@ -259,6 +274,9 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
     if (pierMesh) pierMesh.visible = coastVisible;
 
     // #18 Offshore moving boats
+    const navVisible = night > 0.1 || overcast > 0.35 || raining;
+    const navScale = navVisible ? 1.25 : 0.7;
+    for (const l of navLights) { l.visible = coastVisible && (navVisible || night > 0.02 || overcast > 0.15); l.scale.setScalar(navScale); }
     for (const b of offshoreBoats) {
       b.group.visible = coastVisible;
       if (!coastVisible) continue;
@@ -285,6 +303,8 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
       activeTracks: trackMesh.count,
       pierClusters: validClusters.length,
       offshoreBoats: offshoreBoats.length,
+      navLights: navLights.length,
+      navLightsVisible: navLights.filter(l => l.visible).length,
       offshoreSamplePos: offshoreBoats[0] ? [
         +offshoreBoats[0].group.position.x.toFixed(1),
         +offshoreBoats[0].group.position.z.toFixed(1),
