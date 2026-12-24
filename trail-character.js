@@ -1,3 +1,4 @@
+import {rigWardrobe} from './hiker-wardrobe.js';
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -47,13 +48,14 @@ export function dustShadow(scene,sun){
   vertices.needsUpdate=true;
  }};
 }
-export async function trailCharacter(scene,nightFeatures){
+export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
+ const wardrobe=rigWardrobe(wetness);
  let asset;
- try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene),model:'fallback'};}
+ try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene,wetness),model:'fallback'};}
  let detail=false;const checked=new Set(),litMaterials=new Set();asset.scene.traverse(o=>{
   if(!o.isMesh)return;
   for(const material of [].concat(o.material)){
-   if(material?.isMeshStandardMaterial&&!litMaterials.has(material)){litMaterials.add(material);nightFeatures?.addFloor(material);}
+   if(material?.isMeshStandardMaterial&&!litMaterials.has(material)){litMaterials.add(material);nightFeatures?.addFloor(material);wardrobe.mark(material);}
    const map=material?.map,img=map?.image;if(!img?.width)continue;detail=true;
    if(checked.has(map)||img.width!==768||img.height!==768)continue;checked.add(map);
    // One texture upload at startup: no extra material, shader branch or per-frame work.
@@ -63,7 +65,7 @@ export async function trailCharacter(scene,nightFeatures){
    }catch{/* Play with the original atlas if an embedded browser cannot read a canvas. */}
   }
  });
- if(!detail){console.warn('Hiker textures did not load');return {...hiker(scene),model:'fallback'};}
+ if(!detail){console.warn('Hiker textures did not load');return {...hiker(scene,wetness),model:'fallback'};}
  const model=asset.scene,root=new T.Group(),frame=new T.Group();root.add(frame);frame.add(model);scene.add(root);
  const box=new T.Box3().setFromObject(model,true),h=box.max.y-box.min.y,s=1.80/h;model.scale.multiplyScalar(s);model.position.y-=box.min.y*s;
  model.traverse(o=>{if(o.isMesh||o.isSkinnedMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;}});
@@ -97,7 +99,7 @@ export async function trailCharacter(scene,nightFeatures){
  const neutralHips=bones.hips.position.clone(),turnDebug={rate:0,pivot:0,left:0,right:0,lean:0,look:0};
  let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
  const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
- return {root,packSocket,model:'rigged',resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
+ return {root,packSocket,model:'rigged',setWardrobe:wardrobe.set,resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
   const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
