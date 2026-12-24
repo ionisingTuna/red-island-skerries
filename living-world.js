@@ -225,15 +225,15 @@ export function createLivingWorld(scene,{grid,toast,subtitle,setLight,applyOneHa
  function cue(text,time,force=false){
   if(state?.subtitles&&(force||time-lastSubtitleAt>7)){subtitle(text);lastSubtitleAt=time;}
  }
- function update({time,dt,pos,yaw,sceneKind,fps,graphicsMode,skating,bikeRiding,boardGround}){
+ function update({time,dt,pos,yaw,sceneKind,rainActive,fps,graphicsMode,skating,bikeRiding,boardGround}){
   if(!state)return {weather:'clear',culled:0};
   const motion=state.reducedMotion?.12:1;
-  const weather=weatherAt(time,state.weather);
+  const baseWeather=weatherAt(time,state.weather);const weather=(rainActive??sceneKind==="rain")&&baseWeather==="clear"?"rain":baseWeather;
   if(weather!==lastWeather){lastWeather=weather;cue(`[Weather: ${weather}]`,time,true);}
   mist.forEach((s,i)=>{s.visible=weather==='mist';s.position.x+=Math.sin(time*.12+i)*dt*motion;s.material.opacity=weather==='mist'?.20:.05;});
   rainbow.visible=weather==='rainbow';
   squall.visible=weather==='squall';squall.position.set(pos.x,2,pos.z);squall.rotation.y=time*.08*motion;
-  puddles.forEach(p=>p.visible=weather==='squall'||weather==='rainbow'||sceneKind==='rain');
+  puddles.forEach(p=>p.visible=weather==='squall'||weather==='rainbow'||weather==='rain'||sceneKind==='rain');
   if(state.dayCycle){
    const preset=dayPresetAt(time);
    if(preset!==lastPreset){lastPreset=preset;setLight(preset);cue(preset==='noon'?'[Dawn chorus over the harbour]':preset==='night'?'[Street lamps flicker on]':'[Golden light over Strand Street]',time,true);}
