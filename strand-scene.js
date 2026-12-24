@@ -204,6 +204,28 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
  // Use the mapped carriageway for the direction of the stripes. Kerbs and
  // paint widths are visual approximations, not copied road survey measurements.
 
+
+ // Direction signs join the town walk to the harbour and the Courtlough
+ // road, so Strand Street reads as part of one route rather than a
+ // separate starting area.
+ const directionSign=(x,z,lines)=>{
+  const y=ground(x,z),sign=new T.Group();sign.position.set(x,y,z);group.add(sign);
+  put('cylinder',sign,0x4c4438,0,1.35,0,.07,2.7,.07);
+  lines.forEach(([text,yaw],i)=>{
+   const c=document.createElement('canvas');c.width=512;c.height=72;const g=c.getContext('2d');
+   g.fillStyle='#f3ecd8';g.fillRect(0,0,512,72);g.strokeStyle='#2e3a34';g.lineWidth=6;g.strokeRect(3,3,506,66);
+   g.fillStyle='#22302a';g.font='bold 36px system-ui';g.textAlign='center';g.textBaseline='middle';g.fillText(text,256,38);
+   const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
+   const board=new T.Group();board.position.set(Math.sin(yaw)*.9,2.42-i*.44,Math.cos(yaw)*.9);board.rotation.y=yaw;sign.add(board);
+   const core=add(board,unit,material(0xf3ecd8),0,0,0);core.scale.set(2.5,.36,.07);core.castShadow=true;
+   for(const side of [1,-1]){
+    const face=add(board,new T.PlaneGeometry(2.5,.36),material(0xffffff,tex),0,0,side*.041);
+    face.rotation.y=side>0?0:Math.PI;face.name='Strand direction sign';
+   }
+  });
+ };
+ directionSign(-270.5,350,[['Harbour',0],["Man O'War",Math.PI]]);
+ directionSign(-244,478,[["Man O'War",Math.PI],['Harbour',0]]);
  for(const [i,p] of strandStreetLife(data).entries()){
   const y=ground(p.x,p.z);
   if(p.kind==='bench')bench(group,p.x,y,p.z,p.yaw);
