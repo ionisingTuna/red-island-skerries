@@ -23,7 +23,8 @@ import {makeManowarApproach} from './manowar-approach.js';
 import {addManowarPhotorealism} from './manowar-photorealism.js';
 import {addManowarSurroundings} from './manowar-surroundings.js';
 import {manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
-import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks} from './link-layout.js';
+import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkNearest} from './link-layout.js';
+import {areaVisibility,linkCoastWeight,routeDistance,targetBearing} from './seamless-layout.js';
 import {makeLinkRoad} from './link-scene.js';
 import {makeGroundDetail} from './ground-detail.js';
 import {makeHarbourProps} from './harbour-props.js';
@@ -129,7 +130,7 @@ function wireTargets(position){
   b.addEventListener('click',()=>{const set=target?.id!==p.id;target=set?p:null;for(const el of buttons.children)el.setAttribute('aria-pressed',String(set&&el===b));$('target').hidden=!target;if(set){$('targetName').textContent=p.name;setWaypointDistance(position);mapDialog.close();toast('Waypoint set');}});
  }
 }
-function setWaypointDistance(pos){if(!target)return;const d=Math.round(Math.hypot(pos.x-target.x,pos.z-target.z));$('targetDistance').textContent=d<8?'Here':`${d} m`;}
+function setWaypointDistance(pos,heading=0){if(!target)return;const straight=Math.hypot(pos.x-target.x,pos.z-target.z),d=Math.round(routeDistance(pos,target));$('targetDistance').textContent=straight<8?'Here':`${d} m`;const arrow=$('targetArrow');if(arrow)arrow.style.transform=`rotate(${targetBearing(pos,target,heading)}rad)`;}
 let pause=()=>{},restart=()=>false,changeGraphics=()=>false;
 async function loadTerrain(){
  const src=terrainAsset;
@@ -158,8 +159,15 @@ async function start(){
   const ramp=approach.height(x,z);
   return sites.surfaces(x,z)??(ramp===null?pier.height(x,z):Math.max(ramp,landView(x,z)));
  };
- const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p),sample:(x,z,c=0)=>inManowar(x,z)||inLink(x,z)?c===1?80:courtloughLinkHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inManowar(x,z)||inLink(x,z)?courtloughLinkHeight(x,z):newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z)),accessible:(x,z)=>inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
- const shadowSurface=(x,z)=>inManowar(x,z)||inLink(x,z)?courtloughLinkHeight(x,z):newSurface(x,z)??landView(x,z);
+ const coastTerrain=(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z));
+ const inlandHeight=(x,z)=>{
+  const height=courtloughLinkHeight(x,z);
+  if(inManowar(x,z)||!inBounds(x,z))return height;
+  const near=linkNearest(x,z),weight=linkCoastWeight(near.distance,near.along);
+  return height*weight+coastTerrain(x,z)*(1-weight);
+ };
+ const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p),sample:(x,z,c=0)=>inManowar(x,z)||inLink(x,z)?c===1?80:inlandHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):coastTerrain(x,z),accessible:(x,z)=>inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
+ const shadowSurface=(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
  const sunDir=new T.Vector3(),airState=environmentUniforms(sunDir),wetness={value:0},windowGain={value:0},localLightGain={value:0};
  const atmosphere=sky(scene,airState,quality),water=sea(scene,grid,BOUNDS,airState,quality),{sun,fill}=lighting(scene,quality);
@@ -168,15 +176,29 @@ async function start(){
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
  const world={...coast,blocks:(x,z)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
  let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,linkWorld=null,linkNearPub=false;
+ function ensureLink(){if(!linkWorld)linkWorld=makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));}
+ function ensurePub(){if(!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain,wetness);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);pubSurroundings=addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);}}
  function switchArea(x,z){
   rural=inManowar(x,z);
-  const onLink=inLink(x,z),nearPub=rural||z>640,nearCoast=!rural&&z<560;
-  coast.root.visible=nearCoast;
-  if(nearPub&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain,wetness);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);pubSurroundings=addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);}
-  if(pubWorld)pubWorld.root.visible=nearPub;
-  if((onLink||z>400)&&!linkWorld)linkWorld=makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));
-  if(linkWorld){linkWorld.root.visible=z>380;linkNearPub=linkNearPub?z>688:z>712;linkWorld.setNearPub(linkNearPub);}
+  const view=areaVisibility(x,z);
+  // Build neighbouring areas before they become landmarks, then keep
+  // broad visibility overlap. Crossing Strand, link and Courtlough is
+  // ordinary walking, with no reload, fade or root pop at a seam.
+  if(view.buildLink)ensureLink();
+  if(view.buildPub)ensurePub();
+  coast.root.visible=view.coast;
+  if(pubWorld)pubWorld.root.visible=view.pub;
+  if(linkWorld){linkWorld.root.visible=view.link;linkNearPub=linkNearPub?view.linkAlong>382:view.linkAlong>398;linkWorld.setNearPub(linkNearPub);}
   // Areas are one continuous map now, so a waypoint survives crossing.
+ }
+ function prebuildNeighbourAreas(){
+  const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:8000}):setTimeout(fn,900);
+  // Let the starting area settle first, then build neighbours in idle
+  // gaps. Thresholds in switchArea still build sooner if the walker
+  // heads straight for a seam.
+  setTimeout(()=>idle(()=>{ensureLink();switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
+   setTimeout(()=>idle(()=>{ensurePub();switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);}),4000);
+  }),4000);
  }
  const rain=drizzle(scene,!reduced);
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures),harbourProps=await makeHarbourProps(coast.root,pier.height);
@@ -194,7 +216,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
  let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25,shoulderOffset=compact?.42:.80;
  let keyboardSteering=false,steerEase=0,keyFace=0,swimming=false,swimBlend=0,swimPhase=0,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,boardSteer=0,boardPush=0,boardBrake=0,boardGround='grass',trick=null,trickAfter=0,lastTrick=null,vx=0,vz=0,parkour=null,lastVault=null,vaultAfter=0,nextVaultProbe=0,jumpQueued=false;
- wireTargets(pos);
+ wireTargets(pos);prebuildNeighbourAreas();
  const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
  let phoneInput=touch,followAim=null,settings=touchOptions(),inspectionAltitude=null;
  try{settings=touchOptions(JSON.parse(localStorage.getItem(TOUCH_STORAGE_KEY)||'null'));}catch{/* Controls still work when storage is unavailable. */}
@@ -225,7 +247,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=null;
   if(move.id!==null)move.anchor=null;
   startPoint=stayLocal&&rural?{...inlandRandom(pos.x,pos.z),id:'manowar'}:startingSpot(preset,routes,grid,world.blocks,{x:pos.x,z:pos.z});pos.set(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
-  setWaypointDistance(pos);yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;character.resetMotion?.();zoom=cameraDistance=5.25;movement=0;forceShadow=true;
+  setWaypointDistance(pos,startPoint.yaw);yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;character.resetMotion?.();zoom=cameraDistance=5.25;movement=0;forceShadow=true;
   toast(startPoint.id==='random'?(preset==='random'?'New starting spot':'That spot is blocked. Started somewhere else.'):('Start: '+spawnChoices.find(o=>o.value===startPoint.id).label));
   return startPoint.id===preset;
  }
@@ -576,10 +598,10 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
   rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);groundDetail.update();const livingFrame=livingWorld.update({time:clock,dt,pos,yaw,sceneKind,fps:fpsValue,graphicsMode,skating,bikeRiding,boardGround});if(livingFrame.collected&&!living.postcards.includes(livingFrame.collected.id)){setLiving({postcards:[...living.postcards,livingFrame.collected.id]});toast(`Postcard stamped: ${livingFrame.collected.name}`);subtitle(livingFrame.collected.note);}
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);if(coast.root.visible)world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
-  if(ms>uiAt){uiAt=ms+95;compass(yaw);const seen=landmarks.filter(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<26).map(p=>p.id);if(seen.some(id=>!living.visited.includes(id)))setLiving({visited:[...living.visited,...seen]});$('livingPerf').textContent=`Performance: ${fpsValue>0?fpsValue+' FPS':'measuring FPS'} · Graphics ${graphicsMode} · Living groups culled by distance · Instanced harbour and seasonal props.`;if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
+  if(ms>uiAt){uiAt=ms+95;compass(yaw);const seen=landmarks.filter(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<26).map(p=>p.id);if(seen.some(id=>!living.visited.includes(id)))setLiving({visited:[...living.visited,...seen]});$('livingPerf').textContent=`Performance: ${fpsValue>0?fpsValue+' FPS':'measuring FPS'} · Graphics ${graphicsMode} · Living groups culled by distance · Instanced harbour and seasonal props.`;if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos,yaw);}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={swimming,swimBlend,x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),groundDetail:groundDetail.counts,harbourProps:harbourProps.counts,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':inLink(pos.x,pos.z)?'link':'coast',activeRegion:inManowar(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'manowar':inLink(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'link':'coast',coastVisible:coast.root.visible,pubVisible:!!pubWorld?.root.visible,linkVisible:!!linkWorld?.root.visible,linkNearPub,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),living:{...living,bikeRiding,combo:skateCombo,counts:livingWorld.counts,weather:livingFrame.weather,culled:livingFrame.culled},speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={swimming,swimBlend,x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),groundDetail:groundDetail.counts,harbourProps:harbourProps.counts,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':inLink(pos.x,pos.z)?'link':'coast',activeRegion:inManowar(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'manowar':inLink(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'link':'coast',coastVisible:coast.root.visible,pubVisible:!!pubWorld?.root.visible,linkVisible:!!linkWorld?.root.visible,linkBuilt:!!linkWorld,pubBuilt:!!pubWorld,linkNearPub,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),living:{...living,bikeRiding,combo:skateCombo,counts:livingWorld.counts,weather:livingFrame.weather,culled:livingFrame.culled},speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{

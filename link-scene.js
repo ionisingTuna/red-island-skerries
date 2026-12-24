@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, mix } from './geography.js';
-import { linkRoute, linkBounds, linkHeight, linkNearest, linkPoint, linkLength, linkBuildingSpots } from './link-layout.js';
+import { linkRoute, linkBounds, linkHeight, linkNearest, linkPoint, linkLength, linkBuildingSpots, linkGateAlong } from './link-layout.js';
 
 // Aerial reference note: field parcel colours below are procedural and
 // reference-derived only. No satellite or aerial imagery is shipped.
@@ -96,17 +96,21 @@ function footpath(heightAt) {
   const samples = Math.floor(linkLength / 4);
   for (let i = 0; i <= samples; i++) {
     const along = linkLength * i / samples;
-    for (const side of [3.35, 4.75]) {
+    for (const side of [-4.75, -3.35, 3.35, 4.75]) {
       const p = linkPoint(along, side);
       pos.push(p.x, heightAt(p.x, p.z) + .07, p.z);
     }
-    if (i) { const a = i * 2; index.push(a - 2, a, a - 1, a - 1, a, a + 1); }
+    if (i) {
+      const a = i * 4;
+      index.push(a - 4, a, a - 3, a - 3, a, a + 1);
+      index.push(a - 2, a + 2, a - 1, a - 1, a + 2, a + 3);
+    }
   }
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setIndex(index); geo.computeVertexNormals();
   const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ color: 0x9a958a, roughness: 1 }));
-  mesh.name = 'Road to Courtlough footpath';
+  mesh.name = 'Road to Courtlough footpaths';
   mesh.receiveShadow = true;
   return mesh;
 }
@@ -117,8 +121,9 @@ function hedgesAndTrees(heightAt, quality) {
   const r = rand(7311);
   for (let along = 16; along < linkLength - 14; along += 3.4) {
     for (const side of [-6.4, 6.4]) {
-      const gap = linkBuildingSpots.some(b => Math.abs(b.along - along) < 5.5 && Math.sign(b.side) === Math.sign(side));
-      if (gap || r() < .08) continue;
+      const driveway = linkBuildingSpots.some(b => Math.abs(b.along - along) < 5.5 && Math.sign(b.side) === Math.sign(side));
+      const gate = linkGateAlong.some(gateAlong => Math.abs(gateAlong - along) < 3.8);
+      if (driveway || gate) continue;
       const p = linkPoint(along + (r() - .5) * 1.4, side + (r() - .5) * .5);
       const h = .82 + r() * .5;
       box(hedgeGeos, 3.5, h, .92, p.x, heightAt(p.x, p.z) + h / 2 - .08, p.z, p.yaw);
@@ -149,6 +154,40 @@ function hedgesAndTrees(heightAt, quality) {
   add(hedgeGeos, new T.MeshStandardMaterial({ color: 0x46543a, roughness: 1, flatShading: true }), 'Link road hedgerows');
   add(trunkGeos, new T.MeshStandardMaterial({ color: 0x5a4632, roughness: 1 }), 'Link road tree trunks');
   add(canopyGeos, new T.MeshStandardMaterial({ color: 0x55663f, roughness: 1, flatShading: true }), 'Link road tree canopies');
+  return group;
+}
+
+function gatesAndMarkers(heightAt) {
+  const group = new T.Group();
+  const postGeos = [], capGeos = [];
+  for (const along of linkGateAlong) {
+    for (const side of [-6.4, 6.4]) {
+      for (const offset of [-2.35, 2.35]) {
+        const p = linkPoint(along + offset, side), y = heightAt(p.x, p.z);
+        const post = new T.CylinderGeometry(.09, .11, 1.15, 6);
+        post.translate(p.x, y + .57, p.z); postGeos.push(post);
+        const cap = new T.SphereGeometry(.14, 8, 6);
+        cap.translate(p.x, y + 1.18, p.z); capGeos.push(cap);
+      }
+    }
+  }
+  // Cream-topped waymarkers every 50 m make the compressed route read
+  // as one continuous walk in both directions, even in fog or at night.
+  for (let along = 50; along < linkLength - 20; along += 50) {
+    const side = Math.floor(along / 50) % 2 ? -5.25 : 5.25;
+    const p = linkPoint(along, side), y = heightAt(p.x, p.z);
+    const post = new T.CylinderGeometry(.07, .09, .92, 6);
+    post.translate(p.x, y + .46, p.z); postGeos.push(post);
+    const cap = new T.BoxGeometry(.30, .16, .30);
+    cap.applyMatrix4(new T.Matrix4().makeRotationY(p.yaw).setPosition(p.x, y + .98, p.z));
+    capGeos.push(cap);
+  }
+  const posts = new T.Mesh(mergeGeometries(postGeos),
+    new T.MeshStandardMaterial({ color: 0x5a4632, roughness: .95 }));
+  posts.name = 'Link road gate and waymarker posts'; posts.castShadow = true; group.add(posts);
+  const caps = new T.Mesh(mergeGeometries(capGeos),
+    new T.MeshStandardMaterial({ color: 0xe8dcc0, roughness: .8 }));
+  caps.name = 'Link road waymarker caps'; group.add(caps);
   return group;
 }
 
@@ -257,15 +296,18 @@ export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   root.add(roadRibbon(heightAt));
   root.add(footpath(heightAt));
   root.add(hedges);
+  root.add(gatesAndMarkers(heightAt));
   root.add(houses);
   root.add(lampGroup);
-  root.add(signpost(heightAt, 38, 5.6, [['Man O\'War 400 m', Math.PI], ['Skerries', 0]]));
-  root.add(signpost(heightAt, linkLength - 26, -5.6, [['Skerries', 0], ['Man O\'War', Math.PI]]));
+  root.add(signpost(heightAt, 38, 5.6, [['Man O\'War 390 m', Math.PI], ['Skerries', 0]]));
+  root.add(signpost(heightAt, 224, 5.8, [['Man O\'War 200 m', Math.PI], ['Skerries 230 m', 0]]));
+  root.add(signpost(heightAt, linkLength - 26, -5.6, [['Skerries 400 m', 0], ['Man O\'War', Math.PI]]));
   scene.add(root);
   // Around the pub the surveyed Courtlough ground already covers the
-  // fields, so cull the link terrain, hedges, cottages and lamps there.
-  // The blended road ribbon and footpath stay for junction continuity.
-  const setNearPub = near => { for (const part of [terrain, hedges, houses, lampGroup]) part.visible = !near; };
+  // fields, so cull only the duplicate link terrain there. Hedges,
+  // cottages, lamps, gates and the blended road stay visible through
+  // the junction instead of vanishing as a group.
+  const setNearPub = near => { terrain.visible = !near; };
   return { root, setNearPub };
 }
 export { linkRoute };
