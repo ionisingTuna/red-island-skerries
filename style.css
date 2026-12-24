@@ -108,3 +108,11 @@
 #skateCue[data-urgency=active]{background:#ddbf87;color:#152827}
 .using-touch #skateCue{bottom:calc(168px + env(safe-area-inset-bottom))}
 @media(prefers-reduced-motion:reduce){#targetArrow{transition:none}}
+
+.spot-tools{padding-top:0}.spot-tools summary{min-height:44px;padding:11px 0}.spot-tools .panel-actions button{flex:1 1 110px;min-height:40px}
+.favourite-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.favourite-item{display:inline-flex;align-items:center;gap:4px;background:#ffffff12;border:1px solid #d5e2db28;border-radius:8px;padding:2px 4px}
+.favourite-item button{border:0;background:transparent;color:#f5e9d0;font-size:12px;padding:6px 8px;min-height:34px;cursor:pointer}
+.favourite-item button:hover{background:#ffffff1c;border-radius:6px}
+.favourite-item .fav-del{color:#e6b8a2;padding:6px 7px;min-width:30px}
+#lookoutButton[aria-pressed=true]{background:#ddbf87;color:#152624}
