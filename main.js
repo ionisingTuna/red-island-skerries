@@ -18,23 +18,38 @@ import { shoreSites } from './coast-sites.js';
 import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
-import {makeManowar} from './manowar-scene.js';
-import {makeManowarApproach} from './manowar-approach.js';
-import {addManowarPhotorealism} from './manowar-photorealism.js';
-import {addManowarSurroundings} from './manowar-surroundings.js';
+// Inland Man O'War / Courtlough scene modules are lazy-loaded in switchArea() (#10).
 import {manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
-import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks} from './link-layout.js';
-import {makeLinkRoad} from './link-scene.js';
+import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkNearest} from './link-layout.js';
+import {areaVisibility,linkCoastWeight} from './seamless-layout.js';
+// Link road scene module is lazy-loaded in switchArea() (#10).
 import {makeGroundDetail} from './ground-detail.js';
-import {makeHarbourProps} from './harbour-props.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
+import {waypointBearing,nextWaypointTarget} from './waypoint-hud.js';
+import {attachMotionEffects} from './motion-effects.js';
+import {evaluateSkateCue,createSkateCueStabilizer} from './skate-cues.js';
+import {harbourGlowFactor} from './moon-harbour.js';
+import {encodeSpotLink,decodeSpotLink} from './spot-link.js';
+import {nextMoodPreset} from './mood-cycle.js';
+import {createLookoutZoomState} from './lookout-zoom.js';
+import {createSkateChainTracker} from './skate-chain.js';
+import {createCameraFramingState} from './camera-framing.js';
+import {createLandmarkBannerTracker} from './landmark-banner.js';
+import {BENCH_SPOTS,findNearestBench,createBenchRestState} from './coast-life.js';
+import {FAVOURITE_STORAGE_KEY,addFavouriteSpot,removeFavouriteSpot,parseFavourites,serializeFavourites} from './favourite-spots.js';
+import {createLivingWorld} from './living-world.js';
+import {LIVING_STORAGE_KEY,MINI_GAMES,POSTCARDS,SEASONS,WEATHERS,bailResult,bikePace,comboScore,livingState,mergeLivingState} from './living-world-state.js';
 
 export function mountWalk(root, {isActive=()=>true,audio:externalAudio,spawn:initialSpawn,quality:initialGraphics,onQualityChange=()=>{}}={}) {
 const $=(id)=>root.querySelector('#'+id);
 const host=$('world');
-const mapDialog=$('mapDialog'),help=$('helpDialog'),loading=$('loading'),status=$('loadingStatus');
+const mapDialog=$('mapDialog'),help=$('helpDialog'),livingDialog=$('livingDialog'),loading=$('loading'),status=$('loadingStatus');
+let livingRaw={};try{livingRaw=JSON.parse(localStorage.getItem(LIVING_STORAGE_KEY)||'{}');}catch{}
+let living=livingState(livingRaw),bikeRiding=false,skateCombo={combo:0,score:0,best:living.comboBest};
+const saveLiving=()=>{try{localStorage.setItem(LIVING_STORAGE_KEY,JSON.stringify(living));}catch{}};
+const subtitle=text=>{const el=$('subtitleBar');el.textContent=text;el.hidden=!living.subtitles;clearTimeout(el._timer);el._timer=setTimeout(()=>el.hidden=true,4200);};
 const mapCanvas=$('mapCanvas'),ctx=mapCanvas.getContext('2d');
-let target=null, toastTimer=0;
+let target=null, toastTimer=0, livingWorldRef=null;
 function toast(message){$('notice').textContent=message;$('notice').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('notice').classList.remove('show'),1750);}
 const audio=externalAudio??coastAudio($('soundButton'),toast,isActive);
 if(!externalAudio){
@@ -58,14 +73,19 @@ function compass(yaw){
 }
 const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:{x0:-312,x1:-197,z0:301,z1:501},link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
 const landmarks=[...places.slice(1),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
-let mapMode='headland',mapArea=mapAreas.headland,height=0;
+let mapMode='headland',mapArea=mapAreas.headland,height=0,mapZoom=1,mapPanX=0,mapPanY=0;
+const clampMapPan=()=>{const maxX=Math.max(0,(width*mapZoom-width)/2),maxY=Math.max(0,(height*mapZoom-height)/2);mapPanX=clamp(mapPanX,-maxX,maxX);mapPanY=clamp(mapPanY,-maxY,maxY);};
+const resetMapView=()=>{mapZoom=1;mapPanX=0;mapPanY=0;};
+const zoomMap=(factor)=>{mapZoom=clamp(mapZoom*factor,1,4);clampMapPan();};
 function setMapMode(mode){
  mapMode=mode;mapArea=mapAreas[mode];height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
  if(mapCanvas.height!==height){mapCanvas.width=width;mapCanvas.height=height;}
+ resetMapView();
  mapDialog.dataset.mapMode=mode;const inland=mode==='manowar';$('mapTitle').textContent=inland?'Courtlough':mode==='link'?'Skerries to Courtlough':'Find your bearings';$('ruralLegend').hidden=!inland;$('coastLegend').hidden=inland;
  for(const key of Object.keys(mapAreas)){const b=$('mapMode-'+key);b.setAttribute('aria-pressed',String(key===mode));}
 }
 const toMap=(x,z)=>[(x-mapArea.x0)/(mapArea.x1-mapArea.x0)*width,(z-mapArea.z0)/(mapArea.z1-mapArea.z0)*height];
+const canvasToWorld=(cx,cy)=>{const mx=(cx-width/2-mapPanX)/mapZoom+width/2,my=(cy-height/2-mapPanY)/mapZoom+height/2;return [mapArea.x0+(mx/width)*(mapArea.x1-mapArea.x0),mapArea.z0+(my/height)*(mapArea.z1-mapArea.z0)];};
 function makeFieldMap(grid){
  const bg=document.createElement('canvas');bg.width=width;bg.height=height;const bc=bg.getContext('2d');
  const pixels=bc.createImageData(width,height),depth=new Float32Array(width*height),land=new Uint8Array(width*height);
@@ -108,22 +128,36 @@ function makeFieldMap(grid){
  return bg;
 }
 function mapOverlay(bg,x,z,yaw){
- ctx.clearRect(0,0,width,height);ctx.drawImage(bg,0,0);
+ clampMapPan();
+ ctx.clearRect(0,0,width,height);ctx.save();ctx.translate(width/2+mapPanX,height/2+mapPanY);ctx.scale(mapZoom,mapZoom);ctx.translate(-width/2,-height/2);ctx.drawImage(bg,0,0);
  for(const p of landmarks){
   const [xx,zz]=toMap(p.x,p.z),chosen=target?.id===p.id;if(xx<8||xx>width-8||zz<8||zz>height-8)continue;ctx.save();ctx.translate(xx,zz);ctx.rotate(Math.PI/4);
   ctx.fillStyle=chosen?'#f8d394':'#192b29';ctx.strokeStyle='#f8d394';ctx.lineWidth=1.8;ctx.fillRect(-5,-5,10,10);ctx.strokeRect(-5,-5,10,10);ctx.restore();
   ctx.fillStyle='#fef3d5';ctx.font='bold 14px system-ui';ctx.strokeStyle='#182c29';ctx.lineWidth=3;let isRight=['captains','springers','manowar'].includes(p.id);const label=p.id==='harbour'?'The Quay':p.name;const labelDy=p.id==='green'||p.id==='coach-junction'?19:-10;const labelW=ctx.measureText(label).width;let labelX=isRight?xx-10-labelW:xx+10;labelX=clamp(labelX,4,Math.max(4,width-4-labelW));ctx.textAlign='left';ctx.strokeText(label,labelX,zz+labelDy);ctx.fillText(label,labelX,zz+labelDy);if(location.search.includes('test'))window.__mapLabels=[...(window.__mapLabels||[]).filter(l=>l.label!==label),{label,x:labelX,width:labelW,right:labelX+labelW}];
  }
  const [xx,zz]=toMap(x,z),mx=clamp(xx,13,width-13),mz=clamp(zz,13,height-13);
- ctx.save();ctx.translate(mx,mz);ctx.rotate(yaw);ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(7,7);ctx.lineTo(0,4);ctx.lineTo(-7,7);ctx.closePath();ctx.fillStyle='#f4ae71';ctx.strokeStyle='#172b2a';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
+ livingWorldRef?.drawMap(ctx,toMap,landmarks,living.visited,living.pin,{x,z});ctx.save();ctx.translate(mx,mz);ctx.rotate(yaw);ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(7,7);ctx.lineTo(0,4);ctx.lineTo(-7,7);ctx.closePath();ctx.fillStyle='#f4ae71';ctx.strokeStyle='#172b2a';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
+ if(target?.id==='custom-map'){const [tx,tz]=toMap(target.x,target.z);ctx.save();ctx.beginPath();ctx.arc(tx,tz,7/mapZoom,0,Math.PI*2);ctx.fillStyle='#f8d394';ctx.strokeStyle='#172b2a';ctx.lineWidth=2/mapZoom;ctx.fill();ctx.stroke();ctx.restore();}
+ ctx.restore();
 }
 function wireTargets(position){
  const buttons=$('mapActions');for(const p of landmarks){
   const b=document.createElement('button');b.type='button';b.dataset.region=inManowar(p.x,p.z)?'manowar':p.id.startsWith('link-')?'link':p.z>300?'strand':'headland';b.textContent=p.name;b.title=p.note;b.setAttribute('aria-pressed','false');buttons.append(b);
-  b.addEventListener('click',()=>{const set=target?.id!==p.id;target=set?p:null;for(const el of buttons.children)el.setAttribute('aria-pressed',String(set&&el===b));$('target').hidden=!target;if(set){$('targetName').textContent=p.name;setWaypointDistance(position);mapDialog.close();toast('Waypoint set');}});
+  b.addEventListener('click',()=>{target=nextWaypointTarget(target,p);const set=Boolean(target);for(const el of buttons.children)el.setAttribute('aria-pressed',String(set&&el===b));$('target').hidden=!target;if(set){$('targetName').textContent=p.name;setWaypointDistance(position);mapDialog.close();toast('Waypoint set');}});
  }
+ $('clearTarget')?.addEventListener('click',()=>{target=null;for(const el of buttons.children)el.setAttribute('aria-pressed','false');$('target').hidden=true;toast('Waypoint cleared');});
+ let mapDrag=null;
+ mapCanvas.style.cursor='crosshair';
+ mapCanvas.addEventListener('pointerdown',e=>{mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,panX:mapPanX,panY:mapPanY,moved:false};mapCanvas.setPointerCapture?.(e.pointerId);});
+ mapCanvas.addEventListener('pointermove',e=>{if(!mapDrag||mapDrag.id!==e.pointerId)return;const r=mapCanvas.getBoundingClientRect(),sx=width/Math.max(1,r.width),sy=height/Math.max(1,r.height);const dx=e.clientX-mapDrag.x,dy=e.clientY-mapDrag.y;if(Math.hypot(dx,dy)>5)mapDrag.moved=true;if(mapDrag.moved){mapPanX=mapDrag.panX+dx*sx;mapPanY=mapDrag.panY+dy*sy;clampMapPan();}});
+ mapCanvas.addEventListener('pointerup',e=>{if(!mapDrag||mapDrag.id!==e.pointerId)return;const wasDrag=mapDrag.moved;mapDrag=null;if(!wasDrag){const r=mapCanvas.getBoundingClientRect(),cx=(e.clientX-r.left)*(width/Math.max(1,r.width)),cy=(e.clientY-r.top)*(height/Math.max(1,r.height));const [wx,wz]=canvasToWorld(cx,cy);target={id:'custom-map',name:'Map waypoint',x:wx,z:wz};for(const el of buttons.children)el.setAttribute('aria-pressed','false');$('target').hidden=false;$('targetName').textContent=target.name;setWaypointDistance(position);toast('Map waypoint set');}});
+ mapCanvas.addEventListener('pointercancel',()=>{mapDrag=null;});
+ mapCanvas.addEventListener('wheel',e=>{e.preventDefault();zoomMap(e.deltaY<0?1.25:0.8);},{passive:false});
+ $('mapZoomIn')?.addEventListener('click',()=>zoomMap(1.3));
+ $('mapZoomOut')?.addEventListener('click',()=>zoomMap(1/1.3));
+ $('mapZoomReset')?.addEventListener('click',resetMapView);
 }
-function setWaypointDistance(pos){if(!target)return;const d=Math.round(Math.hypot(pos.x-target.x,pos.z-target.z));$('targetDistance').textContent=d<8?'Here':`${d} m`;}
+function setWaypointDistance(pos,viewYaw=0){if(!target)return;const info=waypointBearing(pos,target,viewYaw);$('targetDistance').textContent=info.label;const arrow=$('targetArrow');if(arrow){arrow.style.transform=`rotate(${info.arrowDeg.toFixed(1)}deg)`;arrow.setAttribute('title',`${info.cardinal} (${Math.round(info.worldBearingDeg)}°)`);}}
 let pause=()=>{},restart=()=>false,changeGraphics=()=>false;
 async function loadTerrain(){
  const src=terrainAsset;
@@ -152,8 +186,15 @@ async function start(){
   const ramp=approach.height(x,z);
   return sites.surfaces(x,z)??(ramp===null?pier.height(x,z):Math.max(ramp,landView(x,z)));
  };
- const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p),sample:(x,z,c=0)=>inManowar(x,z)||inLink(x,z)?c===1?80:courtloughLinkHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inManowar(x,z)||inLink(x,z)?courtloughLinkHeight(x,z):newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z)),accessible:(x,z)=>inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
- const shadowSurface=(x,z)=>inManowar(x,z)||inLink(x,z)?courtloughLinkHeight(x,z):newSurface(x,z)??landView(x,z);
+ const coastTerrain=(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z));
+ const inlandHeight=(x,z)=>{
+  const height=courtloughLinkHeight(x,z);
+  if(inManowar(x,z)||!inBounds(x,z))return height;
+  const near=linkNearest(x,z),weight=linkCoastWeight(near.distance,near.along);
+  return height*weight+coastTerrain(x,z)*(1-weight);
+ };
+ const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p),sample:(x,z,c=0)=>inManowar(x,z)||inLink(x,z)?c===1?80:inlandHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):coastTerrain(x,z),accessible:(x,z)=>inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
+ const shadowSurface=(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
  const sunDir=new T.Vector3(),airState=environmentUniforms(sunDir),wetness={value:0},windowGain={value:0},localLightGain={value:0};
  const atmosphere=sky(scene,airState,quality),water=sea(scene,grid,BOUNDS,airState,quality),{sun,fill}=lighting(scene,quality);
@@ -161,20 +202,65 @@ async function start(){
  const coast=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain,nightFeatures),character=await trailCharacter(scene,nightFeatures);
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
  const world={...coast,blocks:(x,z)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
- let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,linkWorld=null,linkNearPub=false;
+ let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
+ function loadPubArea(){
+  if(pubPromise)return pubPromise;
+  pubPromise=Promise.all([import('./manowar-scene.js'),import('./manowar-approach.js'),import('./manowar-photorealism.js'),import('./manowar-surroundings.js')]).then(([ms,ma,mp,su])=>{
+   pubWorld=ms.makeManowar(scene,quality,localLightGain,wetness);
+   ma.makeManowarApproach(pubWorld.root,localLightGain);
+   pubPhoto=mp.addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);
+   pubSurroundings=su.addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);
+   switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
+   return pubWorld;
+  }).catch(()=>{pubPromise=null;return null;});
+  return pubPromise;
+ }
+ function loadLinkArea(){
+  if(linkPromise)return linkPromise;
+  linkPromise=import('./link-scene.js').then(m=>{
+   linkWorld=m.makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));
+   switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
+   return linkWorld;
+  }).catch(()=>{linkPromise=null;return null;});
+  return linkPromise;
+ }
+ const ensureLink=loadLinkArea,ensurePub=loadPubArea;
  function switchArea(x,z){
   rural=inManowar(x,z);
-  const onLink=inLink(x,z),nearPub=rural||z>640,nearCoast=!rural&&z<560;
-  coast.root.visible=nearCoast;
-  if(nearPub&&!pubWorld){pubWorld=makeManowar(scene,quality,localLightGain,wetness);makeManowarApproach(pubWorld.root,localLightGain);pubPhoto=addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);pubSurroundings=addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);}
-  if(pubWorld)pubWorld.root.visible=nearPub;
-  if((onLink||z>400)&&!linkWorld)linkWorld=makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));
-  if(linkWorld){linkWorld.root.visible=z>380;linkNearPub=linkNearPub?z>688:z>712;linkWorld.setNearPub(linkNearPub);}
+  const view=areaVisibility(x,z);
+  // Lazy-load neighbouring area chunks before they become landmarks, then keep
+  // broad visibility overlap. Crossing Strand, link and Courtlough is
+  // ordinary walking, with no reload, fade or root pop at a seam.
+  if(view.buildLink&&!linkWorld)void ensureLink();
+  if(view.buildPub&&!pubWorld)void ensurePub();
+  coast.root.visible=view.coast;
+  if(pubWorld)pubWorld.root.visible=view.pub;
+  if(linkWorld){linkWorld.root.visible=view.link;linkNearPub=linkNearPub?view.linkAlong>382:view.linkAlong>398;linkWorld.setNearPub(linkNearPub);}
   // Areas are one continuous map now, so a waypoint survives crossing.
  }
+ function prebuildNeighbourAreas(){
+  const idle=fn=>window.requestIdleCallback?requestIdleCallback(fn,{timeout:8000}):setTimeout(fn,900);
+  // Let the starting area settle first, then build neighbours in idle
+  // gaps. Thresholds in switchArea still build sooner if the walker
+  // heads straight for a seam.
+  setTimeout(()=>idle(()=>{ensureLink();switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
+   setTimeout(()=>idle(()=>{ensurePub();switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);}),4000);
+  }),4000);
+ }
  const rain=drizzle(scene,!reduced);
- const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures),harbourProps=await makeHarbourProps(coast.root,pier.height);
+ const motionEffects=attachMotionEffects(T,scene);
+ const coastalExtrasNoop={group:null,update(){},clear(){},inspect:()=>({loaded:false,beaconVisible:false,beaconIntensity:0,mistVisible:false,mistOpacity:0,activeTracks:0,pierClusters:0})};
+ let coastalExtras=coastalExtrasNoop;let coastalExtrasLoaded=false;
+ const coastalExtrasPromise=import('./coastal-scene-extras.js').then(m=>{coastalExtras=m.attachCoastalExtras(T,scene,{pierHeight:pier.height});coastalExtrasLoaded=true;return coastalExtras;}).catch(()=>coastalExtrasNoop);
+ const skateChain=createSkateChainTracker();
+ const cameraFraming=createCameraFramingState({initialSide:1,shoulderOffset:1});
+ const benchRest=createBenchRestState();
+ const landmarkBanner=createLandmarkBannerTracker({zones:places.map(p=>({id:p.id,title:p.name,subtitle:p.note,x:p.x,z:p.z,radius:p.id==='approach'?26:20}))});
+ const skateCueStabilizer=createSkateCueStabilizer();
+ const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
+ let harbourProps=null;const harbourPropsPromise=import('./harbour-props.js').then(m=>m.makeHarbourProps(coast.root,pier.height)).then(p=>{harbourProps=p;return p;}).catch(()=>null);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
+const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,setLight:(id)=>setLight(id),quality:()=>graphicsMode,applyOneHand:on=>{if(settings.oneThumb!==on){settings=touchOptions({...settings,oneThumb:on});syncOptions();saveOptions();}}});
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  const deckGround=new T.Vector3(),deckPacked=new T.Vector3(),packQ=new T.Quaternion(),groundQ=new T.Quaternion(),deckAngles=new T.Euler(0,0,0,'YXZ');
  let boardOut=0,pendingDisembark=false;
@@ -183,19 +269,21 @@ async function start(){
  const mapCache={};
  const requested=initialSpawn??query.get('start');
  const askedStart=requested===null?null:spawnChoices.some(choice=>choice.value===requested)?requested:'random';
+ const sharedSpot=decodeSpotLink(location.search);
  let startPoint=debug&&askedStart===null?{...places[0],id:'fixture'}:startingSpot(askedStart,routes,grid,world.blocks);
+ if(sharedSpot&&sharedSpot.x!==null&&sharedSpot.z!==null&&gamePassable(grid,sharedSpot.x,sharedSpot.z,world.blocks)){startPoint={id:'shared',name:'Shared spot',x:sharedSpot.x,z:sharedSpot.z,yaw:sharedSpot.yaw,pitch:sharedSpot.pitch};}
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
- let yaw=startPoint.yaw,pitch=.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25,shoulderOffset=compact?.42:.80;
+ let yaw=startPoint.yaw,pitch=Number.isFinite(startPoint.pitch)?startPoint.pitch:.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25,shoulderOffset=compact?.42:.80;
  let keyboardSteering=false,steerEase=0,keyFace=0,swimming=false,swimBlend=0,swimPhase=0,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,boardSteer=0,boardPush=0,boardBrake=0,boardGround='grass',trick=null,trickAfter=0,lastTrick=null,vx=0,vz=0,parkour=null,lastVault=null,vaultAfter=0,nextVaultProbe=0,jumpQueued=false;
- wireTargets(pos);
+ wireTargets(pos);prebuildNeighbourAreas();
  const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
  let phoneInput=touch,followAim=null,settings=touchOptions(),inspectionAltitude=null;
  try{settings=touchOptions(JSON.parse(localStorage.getItem(TOUCH_STORAGE_KEY)||'null'));}catch{/* Controls still work when storage is unavailable. */}
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
  const clearMouseLookCursor=()=>canvas.style.removeProperty('cursor');
  const halt=()=>{clearMouseLookCursor();jumpQueued=false;keys.clear();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=null;$('stick').style.transform='';$('viewStick').style.transform='';};
- pause=()=>{halt();running=false;$('runButton').setAttribute('aria-pressed','false');audio.stop();for(const d of [mapDialog,help])if(d.open)d.close();vx=vz=boardSpeed=0;};
- const blocked=()=>!isActive()||mapDialog.open||help.open;
+ pause=()=>{halt();running=false;$('runButton').setAttribute('aria-pressed','false');audio.stop();for(const d of [mapDialog,help,livingDialog])if(d.open)d.close();vx=vz=boardSpeed=0;};
+ const blocked=()=>!isActive()||mapDialog.open||help.open||livingDialog.open;
  const oneThumb=()=>phoneInput&&settings.oneThumb&&!flying&&!keyboardSteering;
  function refreshTouchMode(){
   const single=oneThumb();root.classList.toggle('one-thumb',single);$('movePadLabel').textContent=single?'MOVE & TURN':'MOVE';
@@ -218,7 +306,9 @@ async function start(){
   if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=null;
   if(move.id!==null)move.anchor=null;
   startPoint=stayLocal&&rural?{...inlandRandom(pos.x,pos.z),id:'manowar'}:startingSpot(preset,routes,grid,world.blocks,{x:pos.x,z:pos.z});pos.set(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
-  setWaypointDistance(pos);yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;character.resetMotion?.();zoom=cameraDistance=5.25;movement=0;forceShadow=true;
+  motionEffects.clear();coastalExtras.clear();skateChain.bail();skateCueStabilizer.reset();
+  const sc=$('skateCue');if(sc)sc.hidden=true;const ch=$('skateChain');if(ch)ch.hidden=true;
+  setWaypointDistance(pos,startPoint.yaw);yaw=displayYaw=startPoint.yaw;pitch=displayPitch=.20;face=Math.PI-yaw;character.root.rotation.y=face;character.resetMotion?.();zoom=cameraDistance=5.25;movement=0;forceShadow=true;
   toast(startPoint.id==='random'?(preset==='random'?'New starting spot':'That spot is blocked. Started somewhere else.'):('Start: '+spawnChoices.find(o=>o.value===startPoint.id).label));
   return startPoint.id===preset;
  }
@@ -275,7 +365,7 @@ async function start(){
 
  function queueJump(){
   if(blocked()||flying||parkour||swimming)return;
-  if(trick){if(!pendingDisembark&&beginKickflip(trick,trick.t)){lastTrick=trick.kind;toast('Kickflip');}return;}
+  if(trick){if(!pendingDisembark&&beginKickflip(trick,trick.t)){lastTrick=trick.kind;skateCombo=comboScore(skateCombo,'kickflip',boardSpeed);toast(`Kickflip · combo x${skateCombo.combo}`);syncLiving();}return;}
   if(clock>=(skating?trickAfter:vaultAfter))jumpQueued=true;
  }
  tap('jumpButton',queueJump);
@@ -294,8 +384,52 @@ async function start(){
  tap('zoomIn',()=>zoomBy(-1.2));tap('zoomOut',()=>zoomBy(1.2));
  tap('mapButton',()=>open(mapDialog));tap('helpButton',()=>open(help));tap('creditsButton',()=>{open(help);$('sources').open=true;$('sources').scrollIntoView({block:'nearest'});});
  tap('resetButton',()=>{if(help.open)help.close();reset('random',true);});
+ function syncLiving(){
+  document.body.classList.toggle('large-labels',living.largeLabels);
+  document.body.classList.toggle('colourblind-markers',living.colourblind);
+  for(const [id,key] of [['dayCycle','dayCycle'],['soundWalk','soundWalk'],['largeLabels','largeLabels'],['colourblind','colourblind'],['reducedMotion','reducedMotion'],['oneHand','oneHand'],['subtitles','subtitles']])$(id).checked=living[key];
+  for(const b of $('weatherChoices').children)b.setAttribute('aria-pressed',String(b.dataset.weather===living.weather));
+  for(const b of $('seasonChoices').children)b.setAttribute('aria-pressed',String(b.dataset.season===living.season));
+  $('bikeButton').textContent=bikeRiding?'Leave bike':living.bikeUnlocked?'Ride bike':'Unlock bike at Strand Street rack';
+  $('postcardSummary').textContent=`${living.postcards.length} of ${POSTCARDS.length} postcards collected. Stand at a gold ring viewpoint to collect its stamp.`;
+  $('postcardList').replaceChildren(...POSTCARDS.map(p=>{const b=document.createElement('button');b.type='button';b.textContent=(living.postcards.includes(p.id)?'Stamped: ':'Find: ')+p.name;b.title=p.note;b.addEventListener('click',()=>toast(p.note));return b;}));
+  $('miniScores').textContent=Object.entries(MINI_GAMES).map(([id,g])=>`${g.name}: ${living.scores[id]}`).join(' · ');
+  const chip=$('comboChip');chip.hidden=skateCombo.combo<1;chip.textContent=skateCombo.combo?`Skate combo x${skateCombo.combo} · ${skateCombo.score}`:'';
+  livingWorld.apply(living);saveLiving();
+ }
+ function setLiving(patch){living=mergeLivingState(living,patch);syncLiving();}
+ for(const weather of WEATHERS){const b=document.createElement('button');b.type='button';b.textContent=weather[0].toUpperCase()+weather.slice(1);b.dataset.weather=weather;b.addEventListener('click',()=>setLiving({weather}));$('weatherChoices').append(b);}
+ for(const season of SEASONS){const b=document.createElement('button');b.type='button';b.textContent=season[0].toUpperCase()+season.slice(1);b.dataset.season=season;b.addEventListener('click',()=>setLiving({season}));$('seasonChoices').append(b);}
+ for(const [id,key] of [['dayCycle','dayCycle'],['soundWalk','soundWalk'],['largeLabels','largeLabels'],['colourblind','colourblind'],['reducedMotion','reducedMotion'],['oneHand','oneHand'],['subtitles','subtitles']])$(id).addEventListener('change',()=>setLiving({[key]:$(id).checked}));
+ function toggleBike(){
+  if(bikeRiding){bikeRiding=false;toast('Bike parked');syncLiving();return;}
+  const nearRack=Math.hypot(pos.x+262,pos.z-398)<28||Math.hypot(pos.x+240,pos.z-468)<28;
+  if(!living.bikeUnlocked&&!nearRack){toast('Find a bike rack on Strand Street to unlock the bike');return;}
+  if(skating)skateMode(false,true);if(flying)flyMode(false);
+  bikeRiding=true;setLiving({bikeUnlocked:true});toast('Bike ready. G rings the bell.');
+ }
+ function feedGull(){
+  if(Math.hypot(pos.x+105,pos.z+195)>85){toast('Gulls gather by the harbour');return;}
+  setLiving({gullFed:true});toast('One gull will follow you now');subtitle('[A hopeful gull follows]');
+ }
+ function interactLiving(){
+  const mini=Object.entries(MINI_GAMES).find(([,g])=>Math.hypot(pos.x-g.x,pos.z-g.z)<24);
+  if(mini){playMini(mini[0]);return;}
+  feedGull();
+ }
+ function playMini(game){
+  const result=livingWorld.playMini(game,clock);
+  setLiving({scores:{...living.scores,[game]:living.scores[game]+result.points}});
+ }
+ tap('livingButton',()=>open(livingDialog));tap('closeLiving',()=>livingDialog.close());
+ tap('bikeButton',toggleBike);tap('feedGull',feedGull);
+ for(const b of document.querySelectorAll('[data-mini]'))b.addEventListener('click',()=>playMini(b.dataset.mini));
+ tap('pinHere',()=>{setLiving({pin:{x:pos.x,z:pos.z}});$('pinNote').textContent='Custom pin set here. Distance and walking time show on the map.';drawMap(mapMode);});
+ tap('clearPin',()=>{setLiving({pin:null});$('pinNote').textContent='Visited places turn green. North is up.';drawMap(mapMode);});
+ syncLiving();
+
  // Physical positions keep the same controls on QWERTY, Dvorak and other layouts.
- const gameplayCodes={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',KeyQ:'q',KeyE:'e',KeyM:'m',KeyB:'b',KeyF:'f',KeyR:'r',KeyK:'k',Equal:'+',NumpadAdd:'+',Minus:'-',NumpadSubtract:'-',Space:' ',ArrowUp:'arrowup',ArrowDown:'arrowdown',ArrowLeft:'arrowleft',ArrowRight:'arrowright',ShiftLeft:'shift',ShiftRight:'shift'};
+ const gameplayCodes={KeyW:'w',KeyA:'a',KeyS:'s',KeyD:'d',KeyQ:'q',KeyE:'e',KeyM:'m',KeyB:'b',KeyF:'f',KeyR:'r',KeyK:'k',KeyV:'v',KeyG:'g',KeyZ:'z',KeyT:'t',KeyL:'l',KeyC:'c',KeyX:'x',KeyN:'n',Equal:'+',NumpadAdd:'+',Minus:'-',NumpadSubtract:'-',Space:' ',ArrowUp:'arrowup',ArrowDown:'arrowdown',ArrowLeft:'arrowleft',ArrowRight:'arrowright',ShiftLeft:'shift',ShiftRight:'shift'};
  const gameKey=e=>e.code&&e.code!=='Unidentified'?(gameplayCodes[e.code]||''):e.key.toLowerCase();
  const valid=new Set(['w','a','s','d','q','e','arrowup','arrowdown','arrowleft','arrowright','shift']);
  async function keysOnScreen(){
@@ -315,8 +449,14 @@ async function start(){
   if(k==='m'&&!e.repeat&&!help.open){e.preventDefault();mapDialog.open?mapDialog.close():open(mapDialog);return;}
   if(blocked())return;
   if(k==='k'&&!e.repeat&&!touch){e.preventDefault();setKeyboardSteering(!keyboardSteering);return;}
+  if(k==='z'&&!e.repeat){e.preventDefault();toggleLookoutZoom();return;}
+  if(k==='t'&&!e.repeat){e.preventDefault();cycleMood();return;}
+  if(k==='l'&&!e.repeat){e.preventDefault();void copySpotLink();return;}
+  if(k==='c'&&!e.repeat){e.preventDefault();swapCameraShoulder();return;}
+  if(k==='x'&&!e.repeat){e.preventDefault();toggleBenchRest();return;}
+  if(k==='n'&&!e.repeat&&skating){e.preventDefault();const cur=skateChain.snapshot().manualActive;const next=skateChain.setManual(!cur,clock);toast(next.manualActive?'Manual balance!':'Manual landed');return;}
   if(k==='+'||k==='-'){e.preventDefault();zoomBy(k==='+'?-1.2:1.2);return;}
-  if(k==='f'&&!e.repeat){flyMode(!flying);return;}if(k==='b'&&!e.repeat){skateMode(!skating);return;}if(k===' '){e.preventDefault();if(!e.repeat)queueJump();return;}if(k==='r'&&!e.repeat){reset();return;}if(!valid.has(k))return;e.preventDefault();keys.add(k);
+  if(k==='v'&&!e.repeat){toggleBike();return;}if(k==='t'&&!e.repeat){interactLiving();return;}if(k==='g'&&!e.repeat){if(bikeRiding)livingWorld.bell();else if(skating){if(skateCombo.combo>=3&&boardSpeed<2.1){skateCombo=bailResult(skateCombo);boardSpeed*=.25;toast('Bail. Combo lost.');}else{skateCombo=comboScore(skateCombo,'kickflip',boardSpeed);skateChain.recordTrick('kickflip',clock);toast('Risky trick landed');}setLiving({comboBest:skateCombo.best});}return;}if(k==='f'&&!e.repeat){flyMode(!flying);return;}if(k==='b'&&!e.repeat){skateMode(!skating);return;}if(k===' '){e.preventDefault();if(!e.repeat)queueJump();return;}if(k==='r'&&!e.repeat){reset();return;}if(!valid.has(k))return;e.preventDefault();keys.add(k);
  });
  addEventListener('keyup',e=>keys.delete(gameKey(e)));addEventListener('blur',halt);document.addEventListener('visibilitychange',()=>{halt();if(document.hidden)audio.stop();else if(isActive())void audio.start();});
  const invalidate=(e)=>{if(e.pointerId===pointer.id){pointer.id=null;clearMouseLookCursor();}};
@@ -342,7 +482,13 @@ async function start(){
  stick($('movePad'),$('stick'),move,'move');stick($('viewPad'),$('viewStick'),look,'look');
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();halt();loading.hidden=false;status.textContent='The 3D graphics context was lost. Reload this page to restart.';renderer.setAnimationLoop(null);});
  let graphicsMode=startQuality,ratio=baseRatio(graphicsMode,compact,devicePixelRatio,low),adapt=adaptiveResolution(),adaptiveStep=0,frameInactive=true;
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=compact&&w<h?65:56;camera.updateProjectionMatrix();}
+ const lookoutZoom=createLookoutZoomState({baseFov:compact&&host.clientWidth<host.clientHeight?65:56});
+ function currentBaseFov(){return compact&&host.clientWidth<host.clientHeight?65:56;}
+ function syncLookoutBtn(){const lb=$('lookoutButton');if(lb)lb.setAttribute('aria-pressed',String(lookoutZoom.active));}
+ function toggleLookoutZoom(){const on=lookoutZoom.toggle();syncLookoutBtn();toast(on?'Lookout zoom on':'Lookout zoom off');}
+ function swapCameraShoulder(){const s=cameraFraming.swapShoulder();toast(s<0?'Camera: left shoulder':'Camera: right shoulder');}
+ function toggleBenchRest(forceBench){const b=forceBench||findNearestBench(pos.x,pos.z,{maxDist:6.5});if(benchRest.active){benchRest.stand();toast('Stood up');return false;}if(!b){toast('Move closer to a bench to rest');return false;}halt();if(flying)flyMode(false);if(skating)skateMode(false,true);pos.set(b.x,grid.terrain(b.x,b.z),b.z);yaw=displayYaw=b.viewYaw;pitch=displayPitch=0.12;benchRest.sit(b);toast(`Resting at ${b.name}`);return true;}
+ function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=lookoutZoom.active?lookoutZoom.fov:currentBaseFov();camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>inManowar(x,z)||inLink(x,z)||(x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1);
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
@@ -393,7 +539,63 @@ async function start(){
   b.addEventListener('click',()=>{setLight(id);help.close();canvas.focus({preventScroll:true});toast(preset.name);});$('scenePresets').append(b);
  }
  shadowToggle.addEventListener('change',()=>setLight(sceneKind));
- setLight(query.get('scene'));
+ const initialLight=sharedSpot?.light&&Object.hasOwn(lightPresets,sharedSpot.light)?sharedSpot.light:query.get('scene');
+ setLight(initialLight);
+ function currentSpotData(label='Saved spot'){
+  const mode=flying?'fly':skating?'skate':swimming?'swim':'walk';
+  return {label,x:pos.x,z:pos.z,yaw,pitch,scene:'red-island',mode,light:sceneKind};
+ }
+ function buildSpotUrl(){
+  const qs=encodeSpotLink(currentSpotData());
+  return `${location.origin}${location.pathname}${qs}`;
+ }
+ async function copySpotLink(){
+  const url=buildSpotUrl();
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(url);toast('Spot link copied');return url;}}catch{}
+  try{window.prompt('Copy spot link:',url);toast('Spot link ready');}catch{toast('Spot link ready');}
+  return url;
+ }
+ function cycleMood(){
+  const next=nextMoodPreset(sceneKind);
+  setLight(next.id);
+  toast('Mood: '+next.label);
+ }
+ let favourites=[];
+ try{favourites=parseFavourites(localStorage.getItem(FAVOURITE_STORAGE_KEY));}catch{}
+ function saveFavourites(){try{localStorage.setItem(FAVOURITE_STORAGE_KEY,serializeFavourites(favourites));}catch{}}
+ function warpToSpot(spot){
+  if(!spot||spot.x===null||spot.z===null)return;
+  if(!gamePassable(grid,spot.x,spot.z,world.blocks)){toast('That spot is blocked');return;}
+  halt();vx=vz=boardSpeed=0;if(flying)flyMode(false);if(skating)skateMode(false,true);
+  pos.set(spot.x,grid.terrain(spot.x,spot.z),spot.z);switchArea(spot.x,spot.z);
+  yaw=displayYaw=spot.yaw||0;pitch=displayPitch=clamp(spot.pitch??.2,-.48,1.18);face=Math.PI-yaw;
+  character.root.rotation.y=face;movement=0;forceShadow=true;motionEffects.clear();
+  if(spot.light&&Object.hasOwn(lightPresets,spot.light))setLight(spot.light);
+  mapDialog.close();canvas.focus({preventScroll:true});toast('Moved to '+spot.label);
+ }
+ function renderFavourites(){
+  const list=$('favouriteList');if(!list)return;
+  list.replaceChildren();
+  if(!favourites.length){const hint=document.createElement('span');hint.className='map-note';hint.textContent='No saved spots yet.';list.append(hint);return;}
+  for(const spot of favourites){
+   const item=document.createElement('div');item.className='favourite-item';
+   const go=document.createElement('button');go.type='button';go.textContent=spot.label;go.addEventListener('click',()=>warpToSpot(spot));
+   const del=document.createElement('button');del.type='button';del.className='fav-del';del.setAttribute('aria-label','Remove '+spot.label);del.textContent='×';
+   del.addEventListener('click',()=>{favourites=removeFavouriteSpot(favourites,spot.id);saveFavourites();renderFavourites();toast('Removed spot');});
+   item.append(go,del);list.append(item);
+  }
+ }
+ renderFavourites();
+ $('lookoutButton')?.addEventListener('click',()=>toggleLookoutZoom());
+ $('shoulderButton')?.addEventListener('click',()=>swapCameraShoulder());
+ $('restButton')?.addEventListener('click',()=>toggleBenchRest());
+ $('benchButton')?.addEventListener('click',()=>{mapDialog.close();const near=findNearestBench(pos.x,pos.z,{maxDist:9999});if(near)toggleBenchRest(near);});
+ $('shareSpotButton')?.addEventListener('click',()=>{void copySpotLink();});
+ $('moodButton')?.addEventListener('click',()=>cycleMood());
+ $('saveSpotButton')?.addEventListener('click',()=>{
+  const spotLabel=lightPresets[sceneKind]?`${Math.round(pos.x)}, ${Math.round(pos.z)} (${lightPresets[sceneKind].name})`:`${Math.round(pos.x)}, ${Math.round(pos.z)}`;
+  favourites=addFavouriteSpot(favourites,currentSpotData(spotLabel));saveFavourites();renderFavourites();toast('Spot saved');
+ });
  const fpsLabel=$('fps');let fpsValue=-1;
  function update(ms){
   const frame=(ms-old)/1000,dt=clamp(frame,0,.105);old=ms;
@@ -427,7 +629,7 @@ async function start(){
    const sin=Math.sin(yaw),cos=Math.cos(yaw);
    const f=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'))-(follow?0:move.y)+(skating&&intent?(intent.brake?-intent.amount:intent.amount):0);
    const s=(keyboardSteering&&!skating?0:steer)+(follow?0:move.x);
-   const len=Math.max(1,Math.hypot(f,s)),pace=flying?56:swimming?(keys.has('shift')||running?2.9:1.9):keys.has('shift')||running?SPRINT_PACE:WALK_PACE;
+   const len=Math.max(1,Math.hypot(f,s)),pace=flying?56:swimming?(keys.has('shift')||running?2.9:1.9):bikeRiding?bikePace(boardGroundAt(pos.x,pos.z),grid.terrain(pos.x+Math.sin(yaw)*4,pos.z-Math.cos(yaw)*4)-pos.y,keys.has('shift')||running):keys.has('shift')||running?SPRINT_PACE:WALK_PACE;
    if(skating&&!trick){
     if(boardSpeed<.40&&f>.1&&!keyboardSteering&&!follow)boardYaw=yaw;
     boardGround=boardGroundAt(pos.x,pos.z);const ground=boardSurfaces[boardGround];
@@ -458,6 +660,8 @@ async function start(){
     if(!stopped&&skating&&!trick&&clock>=trickAfter){
      trick={...planSkateTrick([pos.x,pos.y,pos.z],boardYaw,boardSpeed,grid,world),t:0};
      boardPush=boardBrake=boardSteer=0;lastTrick=trick.kind;
+     skateChain.recordTrick(trick.track?'boardslide':(trick.kind==='kickflip'?'kickflip':'ollie'),clock);
+     skateCombo=comboScore(skateCombo,trick.kind==='ollie'?'ollie':'grind',boardSpeed);toast(`${trick.kind==='ollie'?'Ollie':'Grind'} · combo x${skateCombo.combo}`);syncLiving();
     }else if(!stopped&&!skating&&!parkour&&clock>=vaultAfter){
      const pace=Math.hypot(intentX,intentZ),heading=pace>.7?Math.atan2(intentX,-intentZ):Math.PI-face;
      beginVault(pickMantle(pos.x,pos.z,heading,grid,world)??pickVault(pos.x,pos.z,heading,grid,world,true)??pickHop(pos.x,pos.z,heading,pace,grid,world));
@@ -468,7 +672,7 @@ async function start(){
     boardPose=skateTrickPose(trick,trick.t);pos.set(boardPose.x,boardPose.y,boardPose.z);boardYaw=boardPose.yaw;
     if(keyboardSteering||oneThumb())yaw=boardYaw;
     face=Math.PI-boardYaw;vMode=boardPose.mode;vPhase=boardPose.phase;
-    if(trick.t>=trick.pop+trick.slide+trick.out){boardSpeed=trick.speed*(trick.track?.72:1);audio.foot(boardGroundAt(pos.x,pos.z),1.8);trick=null;trickAfter=clock+.19;if(pendingDisembark)skateMode(false);}
+    if(trick.t>=trick.pop+trick.slide+trick.out){const landSurface=boardGroundAt(pos.x,pos.z);motionEffects.emitLandingDust(pos.x,pos.y,pos.z,landSurface,trick.track?1.15:.85,{lite:graphicsMode==='fast'||adaptiveStep>1,reduced});boardSpeed=trick.speed*(trick.track?.72:1);audio.foot(landSurface,1.8);trick=null;trickAfter=clock+.19;if(pendingDisembark)skateMode(false);}
    }else if(parkour){
     if(!stopped)parkour.t=Math.min(1,parkour.t+dt/parkour.duration);
     const t=parkour.t,progress=t*t*(3-2*t);
@@ -501,7 +705,7 @@ async function start(){
    character.root.position.copy(pos);if(!boardPose)character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
    swimBlend=T.MathUtils.damp(swimBlend,swimming&&vMode==='walk'?1:0,6,dt);if(swimBlend>.02&&vMode==='walk')vMode='swim';
    if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut)}))audio.foot(rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
-   showDeck(boardPose);
+   if(boardPose&&skateChain.snapshot().manualActive)boardPose.deckPitch=(boardPose.deckPitch||0)+0.22;showDeck(boardPose);
   }
   switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
   contactShadow.update(pos.x,pos.z,character.root.rotation.y,pos.y-grid.terrain(pos.x,pos.z),shadowSurface,!flying&&swimBlend<.3);
@@ -509,8 +713,18 @@ async function start(){
   if(!keyboardSteering||skating)keyFace=Math.PI-yaw;displayYaw=T.MathUtils.damp(displayYaw,yaw,keyboardSteering&&!skating?12:18,dt);displayPitch=T.MathUtils.damp(displayPitch,pitch,19,dt);
   const sy=Math.sin(displayYaw),cy=Math.cos(displayYaw),sp=Math.sin(displayPitch),cp=Math.cos(displayPitch);
   if(flying){camera.position.copy(flyer);camera.lookAt(aim.set(flyer.x+sy*cp*50,flyer.y-sp*50,flyer.z-cy*cp*50));}
+  else if(benchRest.active&&benchRest.bench){
+   const by=benchRest.bench.viewYaw+(reduced?0:Math.sin(clock*.22)*.14);
+   const bsy=Math.sin(by),bcy=Math.cos(by);
+   const dist=6.8,h=2.55;
+   aim.set(pos.x+bsy*10,pos.y+1.45,pos.z-bcy*10);
+   ideal.set(pos.x-bsy*dist+bcy*1.9,pos.y+h,pos.z+bcy*dist+bsy*1.9);
+   camera.position.lerp(ideal,reduced?1:Math.min(1,dt*4.5));
+   camera.lookAt(aim);
+  }
   else{
-  const shoulder=keyboardSteering||oneThumb()?0:compact&&camera.aspect<1?.42:.80;
+  const shoulderBase=keyboardSteering||oneThumb()?0:compact&&camera.aspect<1?.42:.80;
+  const shoulder=shoulderBase*cameraFraming.step(dt,{reduced});
   shoulderOffset=T.MathUtils.damp(shoulderOffset,shoulder,15,dt);
   aim.set(pos.x+cy*shoulderOffset,pos.y+1.36-swimBlend*.42,pos.z+sy*shoulderOffset);
   const distance=cameraClearance(zoom,i=>{
@@ -523,12 +737,27 @@ async function start(){
   }
   let fishCount=0;if(pubWorld?.root.visible){pubWorld.update();pubPhoto?.update(clock);pubSurroundings?.update(clock);}if(coast.root.visible){visitors.update(clock,camera.position);quay.update(clock);fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2,camera);}
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
-  rain.update(sceneKind==='rain'&&rainToggle.checked,camera,clock);groundDetail.update();
+  const baseFovNow=currentBaseFov();
+  const targetZoomFov=lookoutZoom.step(dt,{reduced,blocked:stopped});
+  const nextCamFov=lookoutZoom.active||Math.abs(targetZoomFov-baseFovNow)>.05?targetZoomFov:baseFovNow;
+  if(Math.abs(camera.fov-nextCamFov)>.02){camera.fov=nextCamFov;camera.updateProjectionMatrix();}
+  syncLookoutBtn();
+  const liteFx=graphicsMode==='fast'||adaptiveStep>1;
+  motionEffects.update(dt,{swimming,speed:movement,x:pos.x,z:pos.z,lite:liteFx,reduced});
+  const currentGround=rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11?'sand':(grid.accessible(pos.x,pos.z)?'concrete':'grass');
+  const rainActive=sceneKind==='rain'&&rainToggle.checked;
+  coastalExtras.update(dt,{clock,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,playerX:pos.x,playerY:pos.y,playerZ:pos.z,playerYaw:displayYaw,speed:movement,skating,swimming,flying,surface:currentGround,surfaceY:(sx,sz)=>grid.terrain(sx,sz),raining:rainActive,waterLevel:WATER,night:sceneKind==='night'?1:sceneKind==='golden'?0.35:0,overcast:sceneKind==='rain'?0.9:0.1,mist:sceneKind==='rain'?0.65:0.18,wetness:wetness.value,coastVisible:coast.root.visible,lite:liteFx,reduced});
+  if(skating&&!stopped)skateChain.step(dt,clock,{steer:boardSteer,speed:boardSpeed});
+  rain.update(rainActive,camera,clock,reduced);groundDetail.update();const livingFrame=livingWorld.update({time:clock,dt,pos,yaw,sceneKind,rainActive,fps:fpsValue,graphicsMode,skating,bikeRiding,boardGround});if(livingFrame.collected&&!living.postcards.includes(livingFrame.collected.id)){setLiving({postcards:[...living.postcards,livingFrame.collected.id]});toast(`Postcard stamped: ${livingFrame.collected.name}`);subtitle(livingFrame.collected.note);}
   atmosphere.uniforms.uTime.value=clock*(reduced?.22:1);water.uniforms.uTime.value=clock*(reduced?.25:1);if(coast.root.visible)world.plants.update(pos.x,pos.z,clock*(reduced?.3:1));
-  if(ms>uiAt){uiAt=ms+95;compass(yaw);if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos);}
+  if(ms>uiAt){uiAt=ms+95;compass(yaw);const seen=landmarks.filter(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<26).map(p=>p.id);if(seen.some(id=>!living.visited.includes(id)))setLiving({visited:[...living.visited,...seen]});$('livingPerf').textContent=`Performance: ${fpsValue>0?fpsValue+' FPS':'measuring FPS'} · Graphics ${graphicsMode} · Living groups culled by distance · Instanced harbour and seasonal props.`;if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(pos,yaw);
+   const nearBench=findNearestBench(pos.x,pos.z,{maxDist:6.5});const restBtn=$('restButton');if(restBtn){const showRest=benchRest.active||(!flying&&!skating&&!swimming&&!!nearBench);restBtn.hidden=!showRest;restBtn.setAttribute('aria-pressed',String(benchRest.active));restBtn.textContent=benchRest.active?'Stand up':'Sit & rest';}
+   const cueEl=$('skateCue');if(cueEl){const cue=skateCueStabilizer.update(evaluateSkateCue({skating,swimming,flying,pendingDisembark,trick,trickTime:trick?.t??0,speed:boardSpeed,from:[pos.x,pos.y,pos.z],yaw:boardYaw,grid,world,touch}),clock);cueEl.hidden=!cue;if(cue){cueEl.textContent=cue.label;cueEl.dataset.urgency=cue.urgency;}
+   const chainEl=$('skateChain');if(chainEl){const cs=skateChain.snapshot();const showChain=skating&&cs.active&&cs.count>0;chainEl.hidden=!showChain;if(showChain)chainEl.textContent=`${cs.manualActive?'Manual · ':''}${cs.count}× line · ${cs.totalScore}`;}
+   const lmEl=$('landmarkBanner');if(lmEl){const lm=stopped?null:landmarkBanner.update(flying?flyer.x:pos.x,flying?flyer.z:pos.z,clock);lmEl.hidden=!lm;if(lm){$('landmarkTitle').textContent=lm.title;$('landmarkSubtitle').textContent=lm.subtitle||'';}}}}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={swimming,swimBlend,x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),groundDetail:groundDetail.counts,harbourProps:harbourProps.counts,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':inLink(pos.x,pos.z)?'link':'coast',activeRegion:inManowar(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'manowar':inLink(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'link':'coast',coastVisible:coast.root.visible,pubVisible:!!pubWorld?.root.visible,linkVisible:!!linkWorld?.root.visible,linkNearPub,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER};
+  if(debug)window.__walk={swimming,swimBlend,x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),groundDetail:groundDetail.counts,harbourProps:harbourProps?.counts??null,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':inLink(pos.x,pos.z)?'link':'coast',activeRegion:inManowar(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'manowar':inLink(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'link':'coast',coastVisible:coast.root.visible,pubVisible:!!pubWorld?.root.visible,linkVisible:!!linkWorld?.root.visible,linkBuilt:!!linkWorld,pubBuilt:!!pubWorld,linkNearPub,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),living:{...living,bikeRiding,combo:skateCombo,counts:livingWorld.counts,weather:livingFrame.weather,culled:livingFrame.culled},speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER,lookoutActive:lookoutZoom.active,fov:camera.fov,spotLink:buildSpotUrl(),favouritesCount:favourites.length,cameraSide:cameraFraming.side,landmark:landmarkBanner.current?.id??null,skateChain:skateChain.snapshot(),resting:benchRest.active,restingBench:benchRest.bench?.id??null,scenicCameraActive:benchRest.active,rainWind:rain.wind,mapView:{zoom:mapZoom,panX:mapPanX,panY:mapPanY},customTarget:target?{id:target.id,name:target.name,x:target.x,z:target.z}:null,inlandLazy:{pubLoaded:!!pubWorld,linkLoaded:!!linkWorld},coastalExtras:{loaded:coastalExtrasLoaded,...coastalExtras.inspect()},harbourPropsLoaded:!!harbourProps};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{

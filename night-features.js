@@ -2,13 +2,14 @@ import * as T from 'three';
 import { WATER } from './geography.js';
 import { nightLayout,bakeNightField,nightFieldBounds } from './night-layout.js';
 
+export const harbourGlowUniform={value:.72};
 export function makeNightFeatures(data,grid,deck,lit){
  const lights=nightLayout(data,grid,deck),b=nightFieldBounds;
  const samples=bakeNightField(lights,(x,z)=>deck(x,z)!==null||grid.sample(x,z,1)>.6&&grid.terrain(x,z)>WATER+.03);
  const map=new T.DataTexture(samples,b.width,b.height,T.RedFormat,T.UnsignedByteType);
  map.minFilter=map.magFilter=T.LinearFilter;map.needsUpdate=true;
  const bounds=new T.Vector4(b.x0,b.z0,1/(b.x1-b.x0),1/(b.z1-b.z0));
- return {lights,lit,addFloor(mat){
+ return {lights,lit,glow:harbourGlowUniform,addFloor(mat){
   const parent=mat.onBeforeCompile;
   mat.onBeforeCompile=s=>{
    parent.call(mat,s);Object.assign(s.uniforms,{uLocalLights:lit,uNightMap:{value:map},uNightBounds:{value:bounds}});
@@ -54,11 +55,11 @@ export function fixtureMeshes(group,{lights,lit},metal,accent,haloRoot=group){
  // extra lights, and the same lit uniform drives it so daylight is clean.
  if(haloAt.length){
   const mat=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-   uniforms:{uLit:lit},
-   vertexShader:`uniform float uLit;varying vec2 vUv;varying float vFade;
+   uniforms:{uLit:lit,uGlow:harbourGlowUniform},
+   vertexShader:`uniform float uLit,uGlow;varying vec2 vUv;varying float vFade;
     void main(){vUv=uv;vec4 center=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);
     float dist=max(-center.z,.1);
-    vFade=uLit*(1.-smoothstep(55.,150.,dist));
+    vFade=uLit*mix(.86,1.12,uGlow)*(1.-smoothstep(55.,150.,dist));
     center.xy+=position.xy*length(instanceMatrix[0].xyz);
     gl_Position=projectionMatrix*center;}`,
    fragmentShader:`varying vec2 vUv;varying float vFade;
