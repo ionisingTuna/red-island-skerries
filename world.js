@@ -9,6 +9,7 @@ import {roadJunctions} from './road-junctions.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
 import {windowGlow} from './light-cycle.js';
 import {fixtureMeshes,towerAccent} from './night-features.js';
+import {makeHeadlandDetails} from './red-island-headland.js';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BOUNDS, WATER, clamp, smooth, pointInPolygon, segmentDistance, fenceSpan, playgroundEdges, renderedGround } from './geography.js';
 import atlas from './surfaces.webp?url';
@@ -674,6 +675,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
+ makeHeadlandDetails(structures,grid,data,sites,nightFeatures,build.blockers);
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
  for(const b of build.blockers)for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
   const key=ix+','+iz;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(b);
