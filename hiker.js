@@ -1,3 +1,4 @@
+import {wardrobeHex} from './hiker-wardrobe.js';
 import * as T from 'three';
 import {angleDifference} from './geography.js';
 const mat=(color,roughness=.88)=>new T.MeshStandardMaterial({color,roughness});
@@ -9,8 +10,16 @@ const cube=(p,ma,x,y,z,a,b,c)=>m(p,box,ma,x,y,z,a,b,c);
 function joint(p,x,y,z){const g=new T.Group();g.position.set(x,y,z);p.add(g);return g;}
 function seam(parent,ma,points,r=.003){const path=new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v)));return m(parent,new T.TubeGeometry(path,12,r,5,false),ma,0,0,0);}
 function shell(parent,ma,x,y,z,pts,sx=1,sz=1){return m(parent,new T.LatheGeometry(pts.map(v=>new T.Vector2(...v)),26),ma,x,y,z,sx,1,sz);}
-export function hiker(scene){
- const root=new T.Group(),main=joint(root,0,0,0),M=materials;scene.add(root);
+export function hiker(scene,wetness={value:0}){
+ const root=new T.Group(),main=joint(root,0,0,0),M={...materials};scene.add(root);
+ for(const name of ['coat','warm','darkCoat','pack','strapEdge'])M[name]=M[name].clone();
+ let lastWet=-1;const shoulderColour=M.warm.color.clone();
+ function setWardrobe({coat,pack}){
+  const a=wardrobeHex('coat',coat),b=wardrobeHex('pack',pack);
+  for(const name of ['coat','warm','darkCoat']){const colour=M[name].color;colour.copy(materials[name].color);if(a!==null)colour.setHex(a).multiplyScalar(name==='warm'?1.08:name==='darkCoat'?.66:.87);}
+  shoulderColour.copy(M.warm.color);lastWet=-1;
+  for(const name of ['pack','strapEdge']){const colour=M[name].color;colour.copy(materials[name].color);if(b!==null)colour.setHex(b).multiplyScalar(name==='strapEdge'?1.14:.78);}
+ }
  shell(main,M.coat,0,1.0,0,[[0,0],[.153,.00],[.182,.055],[.174,.140],[.192,.246],[.213,.342],[.219,.426],[.201,.474],[.114,.500],[0,.500]],1,.67);
  const hem=sph(main,M.darkCoat,0,1.045,-.005,.181,.036,.122);hem.scale.y=.034;
  sph(main,M.warm,0,1.415,-.075,.157,.120,.104);
@@ -55,7 +64,8 @@ export function hiker(scene){
  let phase=0, lastHalf=0, blend=0;
  // Two-link foot targets give the stance phase a firm heel-to-toe contact.
  const upper=.365, lower=.35, neutralHip=.94, saturate=T.MathUtils.clamp;
- return {root,packSocket,update(dt,speed,yaw){
+ return {root,packSocket,setWardrobe,update(dt,speed,yaw){
+  if(lastWet!==wetness.value){lastWet=wetness.value;M.warm.color.copy(shoulderColour).multiplyScalar(1.-lastWet*.32);}
   root.rotation.y += angleDifference(root.rotation.y,yaw)*(1-Math.exp(-13*dt));
   blend=T.MathUtils.damp(blend,saturate(speed/.92,0,1),13,dt);
   const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.22+speed*.46;
