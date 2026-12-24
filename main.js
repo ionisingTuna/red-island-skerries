@@ -8,7 +8,7 @@ import { DEFAULT_SCENE, lightPresets, lightPreset, solarDirection } from './ligh
 import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
-import { trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
+import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { walkers } from './visitors.js';
 import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
@@ -152,6 +152,7 @@ async function start(){
  renderer.setClearColor(0x9caeac);renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.shadowMap.enabled=!compact&&!low;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
  const canvas=renderer.domElement;canvas.setAttribute('aria-label','Drag to look around the 3D scene');canvas.tabIndex=0;$('world').append(canvas);
  const scene=new T.Scene();scene.fog=new T.FogExp2(0xbcc7c5,.00074);
+ const loadingCharacter=preloadTrailCharacter();
  const [raw,maps]=await Promise.all([loadTerrain(),surfaces(!compact&&!low)]);
  const ground=makeGrid(raw),inlandTerrain=(x,z)=>manowarHeight(...toManowar(x,z)),quality=!compact&&!low,sites=shoreSites(data,ground.terrain),pier=pierSurface(data);
  const landView=(x,z)=>renderedGround(ground.terrain,x,z,quality),approach=pierApproach(data,pier,landView);
@@ -172,7 +173,9 @@ async function start(){
  const sunDir=new T.Vector3(),airState=environmentUniforms(sunDir),wetness={value:0},windowGain={value:0},localLightGain={value:0};
  const atmosphere=sky(scene,airState,quality),water=sea(scene,grid,BOUNDS,airState,quality),{sun,fill}=lighting(scene,quality);
  const nightFeatures=makeNightFeatures(data,{...ground,terrain:shadowSurface},pier.height,localLightGain);
- const coast=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain,nightFeatures),character=await trailCharacter(scene,nightFeatures);
+ const coast=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain,nightFeatures);
+ // Load the hiker and the pier props together. Both must be ready for the first frame.
+ const [character,harbourProps]=await Promise.all([trailCharacter(scene,nightFeatures,loadingCharacter),makeHarbourProps(coast.root,pier.height)]);
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
  const world={...coast,blocks:(x,z)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
  let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,linkWorld=null,linkNearPub=false;
@@ -201,7 +204,7 @@ async function start(){
   }),4000);
  }
  const rain=drizzle(scene,!reduced);
- const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures),harbourProps=await makeHarbourProps(coast.root,pier.height);
+ const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
 const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,setLight:(id)=>setLight(id),quality:()=>graphicsMode,applyOneHand:on=>{if(settings.oneThumb!==on){settings=touchOptions({...settings,oneThumb:on});syncOptions();saveOptions();}}});
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
