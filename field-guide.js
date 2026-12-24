@@ -1,0 +1,24 @@
+// Original vector drawings, based on the identification details in the cited references.
+const shore='<path d="M0 116Q43 94 92 116T200 118V144H0Z" fill="#233c3b"/><path d="M0 128Q38 119 81 129T200 129" fill="none" stroke="#476769" stroke-width="2"/>';
+const pink='<path d="M79 129Q86 106 119 96M85 128Q66 105 48 103M93 129Q99 99 113 91M71 129Q70 103 56 91M97 130Q120 109 133 112M83 129Q87 99 78 98" fill="none" stroke="#7ca283" stroke-width="3" stroke-linecap="round"/><path d="M79 127L66 61M91 128L106 45M99 128L132 75" fill="none" stroke="#b5ba7d" stroke-width="3"/><g fill="#efa6be">'+[[66,56],[106,40],[132,70]].map(([x,y])=>`<g transform="translate(${x} ${y})"><circle r="10"/><circle cx="-7" cy="-3" r="5"/><circle cx="5" cy="-7" r="5"/><circle cx="8" cy="2" r="5"/><path d="M-8 3L-2 6 5 1M-4 -5L0 -2 6 -4" fill="none" stroke="#ba7097" stroke-width="1.3"/></g>`).join('')+'</g>';
+const plantain='<g fill="#91aa62" stroke="#bad08b" stroke-width="1.2"><path d="M95 125Q59 119 37 96l19 7-4-13 17 20 12-5 12 16ZM96 125Q74 103 71 77l10 15 2-13 6 24 10 10ZM100 125q11-37 46-45l-13 13 10 2-21 10-2 11ZM102 128q34-23 67-16l-17 5 1 6-24-1Z"/></g><path d="M98 126q-8-35 9-68m-8 70q11-35 24-54" fill="none" stroke="#a9b785" stroke-width="2"/><path d="M106 60l3-16m13 33 7-14" stroke="#c2ac80" stroke-width="4" stroke-linecap="round"/>';
+const oyster='<path d="M99 92l-5 28-12 3m22-32 10 25 12 3" fill="none" stroke="#d58073" stroke-width="3.2" stroke-linecap="round"/><path d="M47 86q23-28 73-25 19 2 34-6l-2 22-12 9q-2 19-38 18-31-1-54-16l-9 4Z" fill="#f0e6d7"/><path d="M46 86q18-18 50-23l28 2q9-2 10-21 4-17 20-14 13 1 16 12l-2 17-20 8-11 19-20-2-10-5-23 12-23-3-16 5-7-4Z" fill="#1c2327"/><path d="M165 43l25 5-23 6Z" fill="#fe6941"/><circle cx="158" cy="43" r="2.8" fill="#ed6851"/><circle cx="158" cy="43" r="1.2" fill="#141a1c"/>';
+const turn='<path d="M88 96l-3 23-9 3m25-25 7 21 10 2" fill="none" stroke="#f0a24f" stroke-width="3.3" stroke-linecap="round"/><path d="M47 83q22-26 70-25l12-16q10-15 24-7l10 13-4 10-12 6-4 16q-2 17-41 23-37 4-56-13l-13 2Z" fill="#efe7d9"/><path d="M37 87q29-25 56-26l31 2q-3 16-20 20l-15-2-19 10-10-5-19 7Z" fill="#685045"/><path d="M140 37q12 0 19 10l-12 1-8 12 8 10-4 12-15-3-12-17 10-12Z" fill="#303036"/><path d="M161 46l13 7-16 6Z" fill="#202829"/><circle cx="151" cy="46" r="2" fill="#111617"/><path d="M74 68l-10 10 12-4 10-9m7 10-5 7 12-5" fill="none" stroke="#d9bb9d" stroke-width="2"/>';
+const guide=[
+ {kind:'Plants',name:'Sea thrift',ga:'Rabhán',latin:'Armeria maritima',note:'Look for a tight tuft of narrow leaves and round heads of small pink flowers above it. It grows on sea-sprayed rock and cliffs.',shape:pink,source:'https://www.kew.org/plants/thrift',sourceName:'Royal Botanic Gardens, Kew'},
+ {kind:'Plants',name:'Buck’s-horn plantain',latin:'Plantago coronopus',note:'Look close to the ground for a rosette. The narrow leaves can be deeply toothed, like little antlers. The flower spikes are small and easy to miss.',shape:plantain,source:'https://flora-burren.linnaeus.naturalis.nl/linnaeus_ng/app/views/species/taxon.php?id=38311',sourceName:'Flora of the Burren and Southeast Connemara'},
+ {kind:'Birds',name:'Eurasian oystercatcher',ga:'Roilleach',latin:'Haematopus ostralegus',note:'A black-and-white shorebird with a long orange-red bill. Watch from the path while it feeds on the exposed rocks.',shape:oyster,source:'https://dublinbirding.ie/site-guide-skerries-bnag',sourceName:'Dublin Birding: Skerries'},
+ {kind:'Birds',name:'Turnstone',ga:'Piardálaí trá',latin:'Arenaria interpres',note:'A sturdy little wader with short orange legs. It flips seaweed and pebbles with its bill as it searches for food.',shape:turn,source:'https://birdwatchireland.ie/turning-stones-from-dublin-to-the-azores/',sourceName:'BirdWatch Ireland'}
+];
+export function mountGuide(el){
+ const dest=el('guideEntries');
+ for(const {kind,name,ga,latin,note,shape,source,sourceName} of guide){
+  const article=document.createElement('article'),art=document.createElement('div'),caption=document.createElement('div'),h=document.createElement('h2'),description=document.createElement('p'),ref=document.createElement('a');
+  art.innerHTML=`<svg aria-hidden="true" viewBox="0 0 200 144" focusable="false"><rect width="200" height="144" fill="#192b32"/>${shore}${shape}</svg>`;
+  const group=document.createElement('span');group.className='eyebrow';group.textContent=kind;
+  h.lang='en';h.textContent=name;const species=document.createElement('i');species.textContent=latin;
+  caption.append(group,h,species);if(ga){const label=document.createElement('span');label.className='guide-ga';label.lang='ga';label.textContent=ga;caption.append(label);}
+  description.textContent=note;ref.href=source;ref.target='_blank';ref.rel='noreferrer';ref.textContent=sourceName;
+  caption.append(description,ref);article.append(art,caption);dest.append(article);
+ }
+}
