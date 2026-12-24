@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {WATER} from './geography.js';
+import {MOON_DIRECTION_GLSL,MOON_DISC_INNER_COS,MOON_DISC_OUTER_COS} from './moon-harbour.js';
 const common=`
 uniform float uOvercast,uNight,uLowSun;
 const vec3 noonHorizon=vec3(.64,.75,.79), wetHorizon=vec3(.47,.54,.56), nightHorizon=vec3(.024,.040,.067);
@@ -41,6 +42,9 @@ export function sky(scene,lighting,quality=true){
  float star=smoothstep(.30,.04,length(fract(d*110.)-.5))*step(.992,starHash);
  float twinkle=.72+.28*sin(uTime*(1.5+starHash*3.)+starHash*40.);
  c+=vec3(.82,.88,1.)*star*twinkle*uNight*(1.-uOvercast*.82)*smoothstep(.015,.22,h)*.85;
+ // Lunar disc and soft halo share the sea moon-glint direction.
+ float md=dot(d,${MOON_DIRECTION_GLSL}),mVis=uNight*(1.-uOvercast*.78);
+ c+=(vec3(.92,.95,1.)*smoothstep(${MOON_DISC_OUTER_COS.toFixed(4)},${MOON_DISC_INNER_COS.toFixed(4)},md)+vec3(.42,.50,.66)*pow(max(md,0.),96.)*.34)*mVis;
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -73,7 +77,7 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  // A broken sun streak sells the reflected sky without a planar reflection pass.
  float streak=pow(max(dot(reflected,uSun),0.),16.)*(.30+.70*noise2(vec2(p.x*.32,p.y*2.15)+uTime*.16));
  c+=vec3(.92,.72,.42)*streak*.24*(1.-uOvercast)*(1.-uNight);
- vec3 moon=normalize(vec3(-.45,.62,-.35));
+ vec3 moon=${MOON_DIRECTION_GLSL};
  float moonGlint=pow(max(dot(reflected,moon),0.),140.);
  c+=vec3(.62,.72,.88)*moonGlint*.55*uNight*(1.-uOvercast*.75);
  // Wind-ruffled whitecaps build with cloud cover, kept off the calm scenes.
