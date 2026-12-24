@@ -100,3 +100,27 @@
 #mapDialog[data-map-mode=link] .map-actions button[data-region=headland]{display:none}
 #mapDialog[data-map-mode=link] #mapCanvas{max-height:52dvh;object-fit:contain;background:#1d3432}
 #mapDialog[data-map-mode=manowar] #mapCanvas{max-height:min(47dvh,390px);object-fit:contain;background:#1d3432}
+#bindingRows{display:grid;grid-template-columns:1fr minmax(90px,auto);align-items:center;gap:4px 12px}
+#bindingRows button,#resetKeys,#interfaceLanguage{min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:7px;background:#233e3a;color:#f9f7ee;font:inherit}
+#bindingRows button[aria-pressed=true]{border-color:#f3ce8e;background:#443d2c}
+#inputTestOutput{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;min-height:2.7em}
+.large-controls #helpDialog :is(p,dd,dt,details,summary,legend,label,small,select,button,output){font-size:max(1rem,.98em);line-height:1.5}
+.large-controls #helpDialog .panel-head .quiet{font-size:1.55rem}
+.large-controls #notice{font-size:1rem;width:max-content;max-width:min(90vw,36rem);white-space:normal;overflow-wrap:anywhere}
+.contrast-hud :is(#location,#compass,#target,#hint,#notice,.tools button,#movementActions button,#touchActions button,.credit){background:#111;color:#fff;border:1px solid #fff;box-shadow:none;backdrop-filter:none}
+.contrast-hud :is(#location,#compass,#target,#hint,.tools,#movementActions) :is(span,b,strong){color:#fff}
+.contrast-hud :is(button[aria-pressed=true], button:focus-visible){outline:3px solid #ffe173;outline-offset:2px}
+.motion-comfort #notice{transition:none}
+.using-gamepad #hint{display:block;max-width:min(72vw,48rem);white-space:normal}
+.using-gamepad footer{justify-content:space-between}
+.guide-open{padding:7px 12px;min-height:40px}
+#guideEntries{display:grid;gap:11px}
+#guideEntries article{display:grid;grid-template-columns:minmax(92px,37%) 1fr;gap:12px;align-items:start;border:1px solid var(--line);border-radius:10px;overflow:hidden;padding:9px}
+#guideEntries svg{display:block;width:100%;height:auto;border-radius:5px}
+#guideEntries h2{margin:3px 0;font-size:1rem}
+#guideEntries i,#guideEntries a,.guide-ga{font-size:.78rem}
+.guide-ga{display:block;color:#dfccaa}
+#guideEntries p{margin:4px 0 6px}
+
+#helpDialog>.panel-head,#guideDialog>.panel-head{position:sticky;top:calc(0px - var(--controls-inset,19px));z-index:1;margin:calc(0px - var(--controls-inset,19px)) calc(0px - var(--controls-inset,19px)) 0;padding:var(--controls-inset,19px) var(--controls-inset,19px) 2px;background:#162b2a}
+@media(max-width:560px){#helpDialog,#guideDialog{--controls-inset:12px}}

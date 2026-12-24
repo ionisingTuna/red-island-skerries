@@ -1,3 +1,4 @@
+import {rainFinish} from './visual-weather.js';
 import {buildStrand} from './strand-scene.js';
 import {strandDistance,strandRoads,strandFootway} from './strand-layout.js';
 import {skateTrack} from './skate-tricks.js';
@@ -82,7 +83,7 @@ function terrainTiles(group,grid,material,columns,rows,tile){
   g.setIndex(new T.BufferAttribute(indices,1));g.computeBoundingSphere();mesh(group,g,material,0,0,0,false);
  }
 }
-function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
+function terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud){
  const {x0,x1,z0,z1,width,height}=BOUNDS;
  const stagger=quality?1:2,columns=(width-1)/stagger,rows=(height-1)/stagger;const geo=new T.PlaneGeometry(x1-x0,z1-z0,columns,rows);geo.rotateX(-Math.PI/2);geo.translate((x0+x1)/2,0,(z0+z1)/2);
  const p=geo.attributes.position, attr=new Float32Array(p.count);
@@ -92,9 +93,18 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
  const grainGLSL=quality?'groundNoise(p*1.65)*.52+groundNoise(p*6.1+17.)*.31+groundNoise(p*17.3+43.)*.17':'groundNoise(p*1.65)*.65+groundNoise(p*6.1+17.)*.35';
  const heightGLSL=quality?'groundNoise(p*2.7+4.)*.62+groundNoise(p*8.9+21.)*.38':'groundNoise(p*2.7+4.)';
  mat.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uCover:{value:coverTex},uConcrete:{value:maps[3]},uWetness:wetness});
-  s.vertexShader=`attribute float coastDistance;varying vec3 vGround;varying vec3 vGroundNormal;varying float vShore;\n`+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvGround=position;vGroundNormal=normal;vShore=coastDistance;');
-  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying vec3 vGroundNormal;varying float vShore;uniform float uWetness;
+  Object.assign(s.uniforms,{uGrass:{value:maps[0]},uRock:{value:maps[1]},uGravel:{value:maps[2]},uPath:{value:mask},uCover:{value:coverTex},uConcrete:{value:maps[3]},uWetness:wetness,uCloudShade:cloud.shade,uCloudMode:cloud.full,uCloudTime:cloud.time});
+  s.vertexShader=`attribute float coastDistance;varying vec3 vGround;varying vec3 vGroundNormal;varying float vShore;
+  varying float vCloudShadow;uniform float uCloudShade;uniform float uCloudMode;uniform float uCloudTime;\n`+s.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+   vGround=position;vGroundNormal=normal;vShore=coastDistance;vCloudShadow=0.;
+   // Broad, soft shadows can interpolate over the existing terrain vertices.
+   if(uCloudShade>.001){
+    vec2 drift=vGround.xz*vec2(.011,.018)+vec2(-.014,.006)*uCloudTime;
+    float coverShape=sin(drift.x)*cos(drift.y);
+    if(uCloudMode>.5)coverShape=coverShape*.73+sin(drift.x*1.9+drift.y*.49+.8)*cos(drift.y*1.23)*.27;
+    vCloudShadow=smoothstep(-.2,.70,coverShape)*uCloudShade;
+   }`);
+  s.fragmentShader=`uniform sampler2D uGrass;uniform sampler2D uRock;uniform sampler2D uGravel;uniform sampler2D uPath;uniform sampler2D uCover;uniform sampler2D uConcrete;varying vec3 vGround;varying vec3 vGroundNormal;varying float vShore;uniform float uWetness;varying float vCloudShadow;
   float gRock=0.,gHard=0.,gWetSand=0.,gSlope=0.,gGrain=.5,gHeight=0.;
   float groundHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
   float groundNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(groundHash(i),groundHash(i+vec2(1,0)),f.x),mix(groundHash(i+vec2(0,1)),groundHash(i+vec2(1,1)),f.x),f.y);}
@@ -130,6 +140,16 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   float seam=sin(p.x*.95-p.y*.38+sin(p.y*.125)*.8+vGround.y*2.7);
   float layers=smoothstep(.55,.99,seam);
   stone*=mix(.68,1.19,layers*.62+bands*.38);
+  // A few stable fins in mapped exposed rock. Procedural chipped bands use only the shader, never the terrain mesh.
+  float outcrop=0.,chip=0.;
+  if(crag>.45 && abs(vGroundNormal.y)<.91 && length(vViewPosition)<120.){
+   vec2 field=p*.070;float pick=groundHash(floor(field));
+   outcrop=smoothstep(.52,.82,pick)*(1.-smoothstep(.19,.46,length(fract(field)-.5)))*crag;
+   float breakup=groundNoise(p*2.53+vGround.y*.28);
+   float stratum=fract(vGround.y*1.55+p.x*.083-p.y*.11+(breakup-.5)*.19);
+   chip=smoothstep(.68,.78,stratum)*(1.-smoothstep(.86,.94,stratum));
+   stone*=1.+outcrop*(chip*.23-smoothstep(.54,.67,stratum)*(1.-smoothstep(.74,.83,stratum))*.25);
+  }
   float tideDamp=mix(.45,1.,smoothstep(-.7,4.8,vShore));stone*=tideDamp;sand*=mix(.53,1.,smoothstep(-2.,5.5,vShore));
   float edge=1.-smoothstep(1.+vein*2.,5.+bands*2.8,vShore);
   vec3 paths=texture2D(uPath,mUv).rgb;
@@ -165,12 +185,12 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures){
   gWetSand=beach*(1.-smoothstep(1.5,7.,vShore));
   gSlope=smoothstep(.94,.58,abs(normalize(vGroundNormal).y));
   gHeight=(${heightGLSL})*mix(.25,1.,max(gRock,gHard))
-   +sin(p.x*.95-p.y*.38+vGround.y*2.7)*.16*gRock;
+   +sin(p.x*.95-p.y*.38+vGround.y*2.7)*.16*gRock+outcrop*chip*.26;
   base*=.86+.28*grain;
   // Slope, crevice and shore contact occlusion ground the terrain where
   // the single directional shadow map cannot resolve small relief.
   base*=1.-gSlope*.22-(1.-crevice)*gRock*.17-edge*.09;
-  diffuseColor.rgb*=mix(base,safety,play)*(1.-uWetness*.19);
+  diffuseColor.rgb*=mix(base,safety,play)*(1.-uWetness*.19)*(1.-vCloudShadow);
   `).replace('#include <roughnessmap_fragment>',`#include <roughnessmap_fragment>
   float poolR=smoothstep(.66,.92,sin(vGround.x*.19+sin(vGround.z*.23)*2.2)*sin(vGround.z*.17-vGround.x*.09+2.)*.5+.5);
   roughnessFactor=.97+(gGrain-.5)*.07;
@@ -266,7 +286,7 @@ function windowMaterial(gain){
  };
  return mat;
 }
-function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
+function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness){
  const walls=standard(0xc1b9a6,maps[5],{side:T.DoubleSide}), topStone=standard(0xb5af9d,maps[5]);
  const towerTrim=standard(0x757771);
  const headlandWall=standard(0xc5c0b5,maps[5],{side:T.DoubleSide});
@@ -277,6 +297,9 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
  // importing its original pigment into the painted frontage colours.
  quayWall.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;',
   'float grain=dot(sampledDiffuseColor.rgb,vec3(.2126,.7152,.0722));diffuseColor.rgb*=mix(.76,.99,smoothstep(.045,.47,grain));'));};
+ for(const mat of [...plaster,quayWall])rainFinish(mat,'plaster',wetness);
+ roof.forEach((mat,index)=>rainFinish(mat,index===3?'metal':'slate',wetness));
+ quayFinishes.forEach((mat,index)=>rainFinish(mat,index===2?'metal':'slate',wetness));
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
  const townRoads=strandRoads(data);
@@ -306,7 +329,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures){
    mesh(group,new T.CylinderGeometry(radius*.90,radius*.90,.13,segments),towerTrim,x,bottom+h+.63,z);
    const feature=(angle,w,tall,dy,mat,d=.12,offset=0)=>{const rr=radius*(1-.135*Math.min(1,dy/h))+offset;
     const box=addBox(group,w,tall,d,mat,x+Math.sin(angle)*rr,bottom+dy,z+Math.cos(angle)*rr);box.rotation.y=angle;return box;};
-   const slate=standard(0x656865),sealed=standard(0x797970),timber=standard(0x46514c);
+   const slate=rainFinish(standard(0x656865),'slate',wetness),sealed=standard(0x797970),timber=standard(0x46514c);
    const entry=1.02;
    const groundX=x+Math.sin(entry)*(radius+2.02),groundZ=z+Math.cos(entry)*(radius+2.02);
    accent={x:groundX,y:renderedGround(grid.terrain,groundX,groundZ,quality),z:groundZ,a:entry+Math.PI};
@@ -668,9 +691,9 @@ function bathingPlaces(group,sites,grid,maps){
  const s=sites.spring;for(const i of [1,2,3,4,6,8])edge(s[i],s[i+1],sites.sprY,.87);
  for(let i=0;i<5;i++)block(162.3+.08*i,-24.9+.39*i,.12,3.1,1.1-i*.18,.47,-.24,concrete);
 }
-export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,nightFeatures){
- const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures);offshore(group,data,maps);
- const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures);
+export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,nightFeatures,cloud={shade:{value:0},full:{value:0},time:{value:0}}){
+ const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud);offshore(group,data,maps);
+ const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures,wetness);
  buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
