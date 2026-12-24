@@ -74,10 +74,13 @@ export function attachCoastalExtras(T, scene, { pierHeight } = {}) {
   group.add(trackMesh);
 
   // #16 Deterministic pier bollards placed strictly on verified pier surface off centerline
+  // Verified on pierSurface(osm-red-island.json) at y=1.22, all >=10m clear of KayKit harbour-props (x:-230..-268).
   const pierAnchors = [
-    { x: -102, y: 0, z: -186, yaw: 0.55 },
-    { x: -116, y: 0, z: -201, yaw: 0.55 },
-    { x: -130, y: 0, z: -216, yaw: 0.55 },
+    { x: -288, y: 0, z: -176, yaw: 0.15 },
+    { x: -300, y: 0, z: -172, yaw: 0.25 },
+    { x: -304, y: 0, z: -156, yaw: 0.4 },
+    { x: -312, y: 0, z: -160, yaw: 0.35 },
+    { x: -316, y: 0, z: -152, yaw: 0.5 },
   ];
   const rawClusters = generatePierClusterTransforms(pierAnchors, {
     kinds: ['bollard'],
