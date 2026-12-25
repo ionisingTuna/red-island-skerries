@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {renderedGround} from './geography.js';
 import {monumentStoneFinish} from './strand-monument-stone.js';
+import {crossingHalfLength,crossingKerbLift,crossingRibbonCuts,markingClearOfCrossing} from './strand-crossing-detail.js';
 import {monumentBlocked,storefrontFace,strandCrossings,strandLandmarks,strandRoads,strandStreetLife} from './strand-layout.js';
 
 const material=(color,map=null)=>new T.MeshStandardMaterial({color,map,roughness:.82});
@@ -244,15 +245,21 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
   else {const g=new T.Group();g.position.set(p.x,y+.22,p.z);g.rotation.y=p.yaw;group.add(g);planting(g,0,0,0,1.65,i);}
  }
  const marking=material(0xd4d2bf),curb=material(0xa5a598),side=material(0xa5a29d),yellow=material(0xd8a928),tactile=material(0xb9784d);
+ // Road paint catches a little more ambient light than the surrounding asphalt.
+ marking.emissive.setHex(0xbdb9a4);marking.emissiveIntensity=.105;
  for(const mat of [marking,curb,side,yellow,tactile])lights.addFloor(mat);
  const positions=new Map([[marking,[]],[curb,[]],[side,[]],[yellow,[]],[tactile,[]]]);
  const triangle=(m,...v)=>positions.get(m).push(...v.flat());
- function ribbon(m,a,b,offset,width,lift){
+ function ribbon(m,a,b,offset,width,lift,step=1.7){
   const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.02)return;
-  const nx=-dz/l,nz=dx/l,n=Math.ceil(l/1.7);
-  const pt=(t,v)=>{const x=a[0]+dx*t+nx*v,z=a[1]+dz*t+nz*v;return [x,ground(x,z)+lift,z];};
-  for(let i=0;i<n;i++){
-   const t=i/n,u=(i+1)/n,p=pt(t,offset-width/2),q=pt(u,offset-width/2),r=pt(u,offset+width/2),s=pt(t,offset+width/2);
+  const nx=-dz/l,nz=dx/l,n=Math.ceil(l/step),shaped=typeof lift==='function';
+  const cuts=Array.from({length:n+1},(_,i)=>i/n);
+  if(shaped)cuts.push(...crossingRibbonCuts(a[1]+nz*offset,b[1]+nz*offset,strandCrossings));
+  cuts.sort((p,q)=>p-q);
+  const pt=(t,v)=>{const x=a[0]+dx*t+nx*v,z=a[1]+dz*t+nz*v;return [x,ground(x,z)+(shaped?lift(z):lift),z];};
+  for(let i=1;i<cuts.length;i++){
+   const t=cuts[i-1],u=cuts[i];if(u-t<1e-7)continue;
+   const p=pt(t,offset-width/2),q=pt(u,offset-width/2),r=pt(u,offset+width/2),s=pt(t,offset+width/2);
    triangle(m,p,r,q);triangle(m,p,s,r);
   }
  }
@@ -264,12 +271,13 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
    const t=Math.max(0,(314-a[1])/dz),u=Math.min(1,(499-a[1])/dz),A=[T.MathUtils.lerp(a[0],b[0],t),T.MathUtils.lerp(a[1],b[1],t)],B=[T.MathUtils.lerp(a[0],b[0],u),T.MathUtils.lerp(a[1],b[1],u)];
    const l=Math.hypot(B[0]-A[0],B[1]-A[1]),width=id===23404923?2.60:3.26;
    for(const s of [-1,1]){
-    ribbon(side,A,B,s*(width+1.16),2.12,.038);ribbon(curb,A,B,s*(width+.14),.23,.069);
+    ribbon(side,A,B,s*(width+1.16),2.12,.038);ribbon(curb,A,B,s*(width+.14),.23,id===23404923?.069:z=>crossingKerbLift(z,strandCrossings));
    if(id!==23404923){ribbon(yellow,A,B,s*(width-.34),.11,.092);ribbon(yellow,A,B,s*(width-.12),.11,.093);}
    }
    if(id!==23404923)for(let d=3;d+1.56<l;d+=5.4){
     const p0=[T.MathUtils.lerp(A[0],B[0],d/l),T.MathUtils.lerp(A[1],B[1],d/l)],t=(d+1.56)/l;
-    ribbon(marking,p0,[T.MathUtils.lerp(A[0],B[0],t),T.MathUtils.lerp(A[1],B[1],t)],0,.082,.039);
+    const p1=[T.MathUtils.lerp(A[0],B[0],t),T.MathUtils.lerp(A[1],B[1],t)];
+    if(markingClearOfCrossing(p0[1],p1[1],strandCrossings))ribbon(marking,p0,p1,0,.082,.039);
    }
   }
  }
@@ -280,13 +288,16 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
   return null;
  };
  for(const z of strandCrossings){
-  const a=centreAt(z-1.45),b=centreAt(z+1.45);if(!a||!b)continue;
-  for(let offset=-2.55;offset<=2.56;offset+=.85)ribbon(marking,a,b,offset,.52,.098);
+  const a=centreAt(z-crossingHalfLength),b=centreAt(z+crossingHalfLength);if(!a||!b)continue;
+  for(let offset=-2.55;offset<=2.56;offset+=.85)ribbon(marking,a,b,offset,.52,.043,.55);
   for(const sideSign of [-1,1]){
    const c=centreAt(z),dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz),nx=dz/l,nz=-dx/l;
    const px=c[0]+nx*sideSign*4.05,pz=c[1]+nz*sideSign*4.05;
-   ribbon(tactile,[px-dx/l*.55,pz-dz/l*.55],[px+dx/l*.55,pz+dz/l*.55],0,.82,.104);
-   if(quality)for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++)put('cylinder',group,0xc98a5a,px+nx*i*.15+dx/l*j*.24,ground(px,pz)+.075,pz+nz*i*.15+dz/l*j*.24,.045,.025,.045);
+   ribbon(tactile,[px-dx/l*.55,pz-dz/l*.55],[px+dx/l*.55,pz+dz/l*.55],0,.88,.056,.4);
+   if(quality)for(let i=-2;i<=2;i++)for(let j=-1;j<=1;j++){
+    const x=px+nx*i*.15+dx/l*j*.24,z=pz+nz*i*.15+dz/l*j*.24;
+    put('cylinder',group,0xc98a5a,x,ground(x,z)+.060,z,.045,.019,.045);
+   }
   }
  }
  for(let z=366;z<=492;z+=18){
