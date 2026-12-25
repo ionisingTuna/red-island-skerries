@@ -1,4 +1,5 @@
 import {rainFinish} from './visual-weather.js';
+import {captainsConcreteTint,captainsPourRows,captainsRenderedDeckHeight,captainsWidthSamples} from './captains-approach-detail.js';
 import {headlandWallMaterial,wallSheetUV} from './headland-wall-finish.js';
 import {buildStrand} from './strand-scene.js';
 import {strandDistance,strandRoads,strandFootway} from './strand-layout.js';
@@ -672,26 +673,51 @@ function offshore(group,data,maps){
  }
 }
 function bathingPlaces(group,sites,grid,maps){
- const concrete=standard(0xaaa69a,maps[3]), side=standard(0x817d70,maps[3],{side:T.DoubleSide});
+ const concrete=standard(0xaaa69a,maps[3],{vertexColors:true}), side=standard(0x817d70,maps[3],{side:T.DoubleSide});
  const rail=standard(0x344743), unit=new T.BoxGeometry(1,1,1);
+ const neutralConcrete=g=>g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3));
+ neutralConcrete(unit);
  const beam=(a,b,w,material)=>{const start=new T.Vector3(...a),end=new T.Vector3(...b),mid=start.clone().lerp(end,.5),o=mesh(group,unit,material,mid.x,mid.y,mid.z);o.scale.set(w,start.distanceTo(end),w);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),end.sub(start).normalize());};
  const block=(x,z,y,w,h,l,ang,mt=side)=>{const o=mesh(group,unit,mt,x,y+h/2,z);o.scale.set(w,h,l);o.rotation.y=ang;};
  function platform(ring,y){
   const poly=ring.slice(0,-1).map(([x,z])=>new T.Vector2(x,z)),P=[],U=[],sideP=[],sideUv=[];
   for(const tri of T.ShapeUtils.triangulateShape(poly,[]))for(const i of [tri[0],tri[2],tri[1]]){const v=poly[i];P.push(v.x,y-.018,v.y);U.push(v.x*.46,v.y*.46);}
   for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];for(const [v,h] of [[a,.05],[b,.05],[b,y],[a,.05],[b,y],[a,y]]){sideP.push(v.x,h,v.y);sideUv.push((v.x+v.y)*.5,h*.48);}}
-  for(const [points,uv,mt] of [[P,U,concrete],[sideP,sideUv,side]]){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(group,g,mt);}
+  for(const [points,uv,mt] of [[P,U,concrete],[sideP,sideUv,side]]){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));if(mt===concrete)neutralConcrete(g);g.computeVertexNormals();mesh(group,g,mt);}
  }
  platform(sites.captain,sites.capY);platform(sites.spring,sites.sprY);
  const {a,b,len,half,walkY}=sites.approach,ux=(b[0]-a[0])/len,uz=(b[1]-a[1])/len,angle=-Math.atan2(uz,ux);
- const vertices=[],uv=[];const seg=30;
+ const vertices=[],uv=[],colours=[];const seg=30;
  function pt(i,side){const t=i/seg;return [a[0]+ux*len*t-uz*side*half,walkY(t)-.024,a[1]+uz*len*t+ux*side*half];}
- for(let i=0;i<seg;i++){
-  for(const [j,side] of [[i,1],[i+1,1],[i+1,-1],[i,1],[i+1,-1],[i,-1]]){vertices.push(...pt(j,side));uv.push(j*.68,(1+side)*.57);}
-  const mx=a[0]+ux*len*(i+.5)/seg,mz=a[1]+uz*len*(i+.5)/seg;
-  if(i%4===2){const foot=Math.max(.14,grid.terrain(mx,mz)),y=walkY((i+.5)/seg);if(y>foot+.22)block(mx,mz,foot,.96,y-foot,1.58,angle);}
+ const rows=captainsPourRows(len,seg);
+ const pourVertex=({t,seam},side)=>{
+  const i=Math.min(seg-1,Math.floor(t*seg)),fraction=t*seg-i;
+  const p=pt(i,side),q=pt(i+1,side);
+  for(let axis=0;axis<3;axis++)vertices.push(T.MathUtils.lerp(p[axis],q[axis],fraction));
+  uv.push(t*len*.46,(1+side)*half*.46);colours.push(...captainsConcreteTint(t,side,seam));
+ };
+ for(let i=1;i<rows.length;i++)for(let j=captainsWidthSamples.length-1;j>0;j--){
+  const p=rows[i-1],q=rows[i],left=captainsWidthSamples[j],right=captainsWidthSamples[j-1];
+  for(const [row,side] of [[p,left],[q,left],[q,right],[p,left],[q,right],[p,right]])pourVertex(row,side);
  }
- const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.computeVertexNormals();mesh(group,g,concrete);
+ for(let i=0;i<seg;i++){
+  const mx=a[0]+ux*len*(i+.5)/seg,mz=a[1]+uz*len*(i+.5)/seg;
+  if(i%4===2){
+   const foot=Math.max(.14,grid.terrain(mx,mz)),t=(i+.5)/seg,y=walkY(t);
+   if(y>foot+.22){
+    // Follow the underside at both ends rather than letting a level
+    // support poke up through the downhill surface of the path.
+    const g=unit.clone(),p=g.attributes.position;
+    for(let k=0;k<p.count;k++){
+     const x=p.getX(k)*.96,z=p.getZ(k)*1.58;
+     const top=captainsRenderedDeckHeight(t+x/len,walkY,seg)-.008;
+     p.setXYZ(k,x,p.getY(k)>0?top-foot:0,z);
+    }
+    g.computeVertexNormals();mesh(group,g,side,mx,foot,mz).rotation.y=angle;
+   }
+  }
+ }
+ const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Float32BufferAttribute(colours,3));g.computeVertexNormals();mesh(group,g,concrete);
  for(const side of [-1,1]) for(let i=8;i<seg;i+=2){const p=pt(i,side),next=pt(Math.min(i+2,seg),side);beam(p,[p[0],p[1]+1.03,p[2]],.061,rail);for(const h of [.52,1.02])beam([p[0],p[1]+h,p[2]],[next[0],next[1]+h,next[2]],.065,rail);}
  // Low outer walls and representative concrete steps; these are not an elevation survey.
  const edge=(a,b,y,height)=>{const dx=b[0]-a[0],dz=b[1]-a[1];block((a[0]+b[0])/2,(a[1]+b[1])/2,y,Math.hypot(dx,dz),height,.24,-Math.atan2(dz,dx));};
