@@ -1,5 +1,6 @@
 import {rainFinish} from './visual-weather.js';
 import {fastRock,detailedRock} from './coastal-rock-meshes.js';
+import {fastShrub,detailedShrub} from './coastal-shrub-meshes.js';
 import {springersEdgeRuns,springersFaceRows,springersFaceTint} from './springers-landing-detail.js';
 import {captainsConcreteTint,captainsPourRows,captainsRenderedDeckHeight,captainsWidthSamples} from './captains-approach-detail.js';
 import {headlandWallMaterial,wallSheetUV} from './headland-wall-finish.js';
@@ -496,15 +497,19 @@ function chunkInstances(group,geometry,material,size,castShadow=false){
   }
  }};
 }
+function texturedPrefab({positions,uv}){
+ const g=new T.BufferGeometry();
+ g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+ g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+ g.computeVertexNormals();
+ return g;
+}
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
  // Only the template changes. Keep the seeded positions, colour, path
  // clearances and spatial batches, with the existing textured material.
- const template=quality?detailedRock:fastRock, rockGeometry=new T.BufferGeometry();
- rockGeometry.setAttribute('position',new T.Float32BufferAttribute(template.positions,3));
- rockGeometry.setAttribute('uv',new T.Float32BufferAttribute(template.uv,2));
- rockGeometry.computeVertexNormals();
+ const rockGeometry=texturedPrefab(quality?detailedRock:fastRock);
  const rockCount=quality?1960:680, stone=chunkInstances(group,rockGeometry,rockMat,40);
  let count=0, attempts=0;
  while(count<rockCount && attempts++<34000){
@@ -584,9 +589,17 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
  const leafMat=standard(0x87918a,maps[0]),trunkMat=standard(0x4b4234),leafGeo=rockGeo(12,quality?2:2),trunk=new T.CylinderGeometry(.095,.155,1,7);
  const lp=leafGeo.attributes.position,ln=leafGeo.attributes.normal;
  for(let i=0;i<lp.count;i++){const a=new T.Vector3(lp.getX(i),lp.getY(i),lp.getZ(i)).normalize();ln.setXYZ(i,a.x,a.y,a.z);}
- const trees=chunkInstances(group,leafGeo,leafMat,48,true),shrubs=chunkInstances(group,leafGeo,leafMat,34);
+ // Keep mapped trees as they were. Only the low coastal shrub batch swaps mesh.
+ const shrubGeo=texturedPrefab(quality?detailedShrub:fastShrub),sp=shrubGeo.attributes.position,sn=shrubGeo.attributes.normal;
+ const normal=new T.Vector3(),round=new T.Vector3();
+ for(let i=0;i<sp.count;i++){
+  round.fromBufferAttribute(sp,i).normalize();
+  normal.fromBufferAttribute(sn,i).lerp(round,.65).normalize();
+  sn.setXYZ(i,normal.x,normal.y,normal.z);
+ }
+ const trees=chunkInstances(group,leafGeo,leafMat,48,true),shrubs=chunkInstances(group,shrubGeo,leafMat,34);
  let lt=0,ls=0;
- const leaf=(inst,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();color.setHSL(.17+r()*.11,.21+r()*.18,.25+r()*.22);inst.add(x,z,o.matrix,color);};
+ const leaf=(inst,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();color.setHSL(.17+r()*.11,.21+r()*.18,.25+r()*.22);if(inst===shrubs)color.offsetHSL(0,.08,.07);inst.add(x,z,o.matrix,color);};
  for(const [,type,[x,z]] of data.props){
   if(type!=='tree'||lt>=350||grid.sample(x,z,1)<4)continue;
   const y=grid.terrain(x,z),h=3.7+r()*2.1;

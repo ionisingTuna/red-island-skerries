@@ -1,4 +1,4 @@
-"""Bake two CC0 Kenney Nature Kit 2.1 rocks into the existing game material.
+"""Bake CC0 Kenney Nature Kit 2.1 scenery into the existing game materials.
 
 Usage: python bake-coastal-rocks.py '/path/to/Nature Kit (2.1).zip'
 """
@@ -9,7 +9,7 @@ import zipfile
 from pathlib import Path
 
 
-def bake(source, name):
+def bake(source, name, material=None):
     data = source.read(f'Models/GLTF format/{name}.glb')
     magic, version, size, json_size, json_type = struct.unpack_from('<4s4I', data)
     assert (magic, version, size, json_type) == (b'glTF', 2, len(data), 0x4E4F534A)
@@ -25,10 +25,16 @@ def bake(source, name):
                                   binary_start + v.get('byteOffset', 0) + a.get('byteOffset', 0))
 
     parts = doc['meshes'][0]['primitives']
+    if material:
+        parts = [p for p in parts if doc['materials'][p['material']]['name'] == material]
     attr = parts[0]['attributes']['POSITION']
     pos = read_accessor(attr, 'f', 3, 5126, 'VEC3')
     info = doc['accessors'][attr]
     lo, hi = info['min'], info['max']
+    if material:
+        used = {i for p in parts for i in read_accessor(p['indices'], 'I', 1, 5125, 'SCALAR')}
+        lo = [min(pos[i*3+k] for i in used) for k in range(3)]
+        hi = [max(pos[i*3+k] for i in used) for k in range(3)]
     pos = tuple(2 * (v - lo[i % 3]) / (hi[i % 3] - lo[i % 3]) - 1 for i, v in enumerate(pos))
     p, uv = [], []
     for part in parts:
@@ -46,7 +52,11 @@ def bake(source, name):
 
 if __name__ == '__main__':
     with zipfile.ZipFile(sys.argv[1]) as archive:
-        output = '// Kenney Nature Kit 2.1 (CC0), baked by bake-coastal-rocks.py. See SOURCES.md.\n'
-        for name, asset in [('fastRock', 'rock_smallA'), ('detailedRock', 'rock_largeC')]:
-            output += f'export const {name}=' + json.dumps(bake(archive, asset), separators=(',', ':')) + ';\n'
-    Path(__file__).with_name('coastal-rock-meshes.js').write_text(output, encoding='utf-8')
+        for filename, assets in [
+            ('coastal-rock-meshes.js', [('fastRock', 'rock_smallA'), ('detailedRock', 'rock_largeC')]),
+            ('coastal-shrub-meshes.js', [('fastShrub', 'tree_fat', 'leafsGreen'), ('detailedShrub', 'tree_small', 'leafsGreen')]),
+        ]:
+            output = '// Kenney Nature Kit 2.1 (CC0), baked by bake-coastal-rocks.py. See SOURCES.md.\n'
+            for name, *asset in assets:
+                output += f'export const {name}=' + json.dumps(bake(archive, *asset), separators=(',', ':')) + ';\n'
+            Path(__file__).with_name(filename).write_text(output, encoding='utf-8')
