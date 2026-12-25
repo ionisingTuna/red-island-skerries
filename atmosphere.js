@@ -76,9 +76,9 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  ${waterNormal}vec3 eye=normalize(cameraPosition-vWorld);float fres=pow(1.-max(dot(n,eye),0.),4.);
  vec3 reflected=reflect(-eye,n);vec3 c=mix(mix(vec3(.037,.16,.19),vec3(.09,.255,.225),1.-smoothstep(0.,26.,-d)),air(reflected,uSun),.15+fres*.52);
  // Use a broad diffuse crest in the shallows. Its positive phase speed takes
- // each band toward smaller shore distances, without glints or travelling foam.
+ // each band toward smaller shore distances without adding specular glints.
  float depth=max(-d,0.);
- float swellPhase=depth*.51+uTime*2.62+.32*sin(dot(p,vec2(.055,.083)));
+ float swellPhase=depth*.51+uTime*2.62+2.96+.32*sin(dot(p,vec2(.055,.083)));
  float swellCover=smoothstep(.25,2.25,depth)*(1.-smoothstep(16.,29.,depth));
  float swellDetail=1.-smoothstep(.27,1.35,fwidth(swellPhase));
  float swellLight=cos(swellPhase)*.76+cos(swellPhase*2.+.25)*.22;
@@ -100,6 +100,15 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  if(shallow>0.&&swellFade>0.){
   float lightPatch=noise2(p*.46+vec2(.045,-.028)*uTime);
   c+=vec3(.35,.60,.53)*lightPatch*shallow*swellFade*.026*(1.-uOvercast*.68)*(1.-uNight*.88);
+ }
+ // The breaking wash follows the same crest toward shore. Large, stable
+ // patches break up the foam rather than a second scrolling texture.
+ if(d<.7&&depth<11.&&swellDetail>0.){
+  float foamBelt=(1.-smoothstep(5.5,11.,depth))*(1.-smoothstep(.06,.70,d));
+  float foamCrest=smoothstep(.49,.97,cos(swellPhase));
+  float foamPatch=mix(.45,1.,smoothstep(.24,.79,noise2(p*.31)));
+  float washAmount=foamBelt*foamCrest*foamPatch*swellDetail*.28;
+  c=mix(c,mix(vec3(.69,.77,.73),vec3(.058,.076,.089),uNight),washAmount*mix(1.,.17,uNight));
  }
  // A narrow broken wash breathes at the edge instead of sending bright bands
  // across several metres of water. The water plane and collision stay fixed.
