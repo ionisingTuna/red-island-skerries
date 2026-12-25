@@ -131,7 +131,7 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
   const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0,roofGrip=null}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
-  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='roof-grab'||mode==='roof-drop'||mode==='jump'||mode==='fence'||mode==='swim';
+  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='roof-grab'||mode==='roof-drop'||mode==='jump'||mode==='fence'||mode==='rail'||mode==='swim';
   const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
   root.rotation.y+=yawDelta;
   const turnRate=dt>0?yawDelta/dt:0,pace=clamp(speed/WALK_PACE,0,1);
@@ -187,7 +187,7 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
     pose('armL',1.84*reach+.52*pull,0,-.16*reach);pose('armR',1.84*reach+.44*pull,0,.16*reach);
     pose('foreL',-.65*pull-.18*reach);pose('foreR',-.70*pull-.16*reach);
     pose('left',-1.45*step,0,.06*pull);pose('right',-.75*pull,0,-.06*pull);pose('kneeL',1.62*step);pose('kneeR',1.10*pull);if(roofGrip)gripRoof(roofGrip);
-   }else if(mode==='fence'){
+   }else if(mode==='fence'||mode==='rail'){
     const window=(a,b)=>Math.sin(Math.PI*clamp((phase-a)/(b-a),0,1)),tuck=window(.06,.92),lead=window(.10,.82),trail=window(.21,.94);
     frame.rotation.x=.41*tuck;pose('body',.12*tuck);pose('head',-.14*tuck);
     pose('left',-1.21*lead,0,.12*lead);pose('right',-.96*trail,0,-.08*trail);pose('kneeL',1.60*lead);pose('kneeR',1.38*trail);

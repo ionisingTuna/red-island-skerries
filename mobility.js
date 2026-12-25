@@ -93,21 +93,25 @@ export function rideStep(speed, thrust, ground, dt) {
  if(target>speed)return Math.min(target,speed+dt*ground.push);
  return Math.max(target,speed-dt*ground.roll);
 }
-export function pickVault(x,z,yaw,grid,world,fenceOnly=false,manualLowWall=false){
+export function pickVault(x,z,yaw,grid,world,fenceOnly=false,manualLowWall=false,railOnly=false){
  const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z);
- const contact=(a,b)=>fenceOnly?(world.fenceContact?.(a,b,vx,vz)??0):manualLowWall&&!world.vaultContact?.(a,b,vx,vz)?0:(world.vaultable?.(a,b)??0);
- let crossing=null;
+ const contact=(a,b)=>fenceOnly?((railOnly?world.railContact?.(a,b,vx,vz):world.fenceContact?.(a,b,vx,vz))??0):manualLowWall&&!world.vaultContact?.(a,b,vx,vz)?0:(world.vaultable?.(a,b)??0);
+ let crossing=null,previous=y;
  for(let d=.25;d<3.7;d+=.19){
   const a=x+vx*d,b=z+vz*d;if(a<=BOUNDS.x0+9||a>=BOUNDS.x1-9||b<=BOUNDS.z0+9||b>=BOUNDS.z1-9||grid.sample(a,b,1)<3)return null;
   const wall=contact(a,b),solid=world.blocks(a,b),step=grid.terrain(a,b)-y;
-  if(world.unsafe?.(a,b)||solid&&!wall)return null;
-  if(manualLowWall&&[-.26,.26].some(u=>{const xx=a+vz*u,zz=b-vx*u;return world.unsafe?.(xx,zz)||world.blocks(xx,zz)&&!contact(xx,zz);}))return null;
-  if(!crossing&&((wall&&wall<=1.25)||(!fenceOnly&&!manualLowWall&&step>.39&&step<1.24))){if(d>1.60)return null;crossing={d,high:Math.max(wall,step),stepped:!wall};}
+  if(world.unsafe?.(a,b)||solid&&!wall||wall>1.25||railOnly&&grid.sample(a,b,1)<4.5)return null;
+  if((manualLowWall||railOnly)&&[-.26,.26].some(u=>{const xx=a+vz*u,zz=b-vx*u;return world.unsafe?.(xx,zz)||world.blocks(xx,zz)&&!contact(xx,zz)||railOnly&&grid.sample(xx,zz,1)<4.5;}))return null;
+  const lip=step>.39&&step<1.24&&(!manualLowWall||y+step-previous>.20&&[-.23,.23].every(u=>Math.abs(grid.terrain(a+vz*u,b-vx*u)-y-step)<.23));
+  previous=y+step;
+  if(!crossing&&(wall||!fenceOnly&&lip)){if(d>1.60)return null;crossing={d,high:Math.max(wall,step),stepped:!wall};}
   if(crossing&&wall)crossing.high=Math.max(wall,crossing.high);
   if(crossing&&d>crossing.d+.64&&!solid&&step<1.24&&step>-.57&&grid.terrain(a,b)>WATER+.35){
    // Reserve an actual standing buffer, not merely a free point on a collider edge.
    const safe=standingFootprint(grid,world,a,b,vx,vz,[[0,0],[-.28,.17],[.28,.17],[0,.34],...(manualLowWall?[[-.27,0],[.27,0]]:[])]);
-   if(safe&&(!fenceOnly||[-.27,.27].every(u=>!world.blocks(a+vz*u,b-vx*u))))return {x:a,z:b,y:y+step,arc:clamp(crossing.high+.35,.69,1.48),duration:fenceOnly?.61:crossing.stepped?.59:.48,climb:!fenceOnly&&(crossing.stepped||step>.36),kind:fenceOnly?'fence':undefined};
+   if(crossing.stepped&&manualLowWall&&(step<crossing.high-.22||[-.28,.28].some(u=>Math.abs(grid.terrain(a+vz*u,b-vx*u)-y-step)>.25)))continue;
+   if(railOnly&&[-.28,0,.28].some(u=>grid.sample(a+vz*u+vx*.36,b-vx*u+vz*.36,1)<4.5))continue;
+   if(safe&&(!fenceOnly||[-.27,.27].every(u=>!world.blocks(a+vz*u,b-vx*u))))return {x:a,z:b,y:y+step,arc:clamp(crossing.high+.35,.69,1.48),duration:fenceOnly?.61:crossing.stepped?.59:.48,climb:!fenceOnly&&(crossing.stepped||step>.36),kind:railOnly?'rail':fenceOnly?'fence':undefined};
   }
  }
  return null;
@@ -120,7 +124,7 @@ const standingFootprint=(grid,world,x,z,vx,vz,offsets)=>offsets.every(([u,v])=>{
 // The button uses the same obstacle types as auto-vault, but never guesses a
 // direction or climbs an unmarked obstacle. Try the specialised moves first.
 export function pickObstacleJump(x,z,yaw,grid,world){
- return pickMantle(x,z,yaw,grid,world)??pickVault(x,z,yaw,grid,world,true)??pickVault(x,z,yaw,grid,world,false,true);
+ return pickMantle(x,z,yaw,grid,world)??pickVault(x,z,yaw,grid,world,true)??pickVault(x,z,yaw,grid,world,true,false,true)??pickVault(x,z,yaw,grid,world,false,true);
 }
 
 // Only spend time looking for a landing at a wall contact or a step that stopped walking.
