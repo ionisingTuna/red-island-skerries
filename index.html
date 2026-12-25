@@ -21,6 +21,7 @@
   </nav>
   <nav id="movementActions" aria-label="Movement modes"><button id="steerButton" class="glass" type="button" aria-pressed="false" title="Toggle keyboard steering">Keyboard steering</button><button id="skateButton" class="glass" type="button" aria-pressed="false">Skate</button><button id="lookoutButton" class="glass" type="button" aria-pressed="false" title="Toggle lookout zoom (Z)">Zoom</button><button id="restButton" class="glass" type="button" aria-pressed="false" hidden>Sit &amp; rest</button><button id="resetButton" class="glass" type="button">Spawn again</button></nav>
   <div id="trialHud" class="glass" hidden><span id="trialProgress"></span><strong id="trialTimer"></strong><span id="trialDirection" aria-hidden="true">↑</span></div>
+  <div id="parkourHud" class="glass" hidden><div class="parkour-status" role="status" aria-live="polite" aria-atomic="true"><strong id="parkourTitle"></strong><span id="parkourTask"></span></div><time id="parkourTimer" aria-hidden="true"></time><button id="endParkour" type="button" aria-label="Exit parkour challenge">×</button></div>
   <div id="subtitleBar" class="glass" role="status" aria-live="polite" hidden></div><div id="comboChip" class="glass" hidden></div><div id="notice" role="status" aria-live="polite"></div>
   <div id="target" class="glass" hidden><span id="targetArrow" aria-hidden="true">↑</span><span id="targetName"></span><strong id="targetDistance"></strong><button id="clearTarget" type="button" aria-label="Clear waypoint">×</button></div>
   <div id="landmarkBanner" class="glass" role="status" aria-live="polite" hidden><strong id="landmarkTitle"></strong> <span id="landmarkSubtitle"></span></div>
@@ -67,6 +68,7 @@
   </dialog>
   <dialog id="livingDialog" aria-labelledby="livingTitle"><div class="panel-head"><div><span class="eyebrow">RED ISLAND LIVING WORLD</span><h1 id="livingTitle">Explore Skerries</h1></div><button type="button" id="closeLiving" class="quiet" aria-label="Close explore panel">×</button></div>
 <p id="livingSummary">Living harbour, pub ambience, bike, gulls, weather, neighbours, postcards and mini games.</p>
+<details class="scene-options" id="parkourOptions" open><summary>Parkour challenges</summary><p>Pick a course to start at the obstacle. Clear the marked objectives in order. Best times stay on this device when storage is available.</p><div id="parkourCourses" class="parkour-courses"></div></details>
 <details class="scene-options" open><summary>Play</summary><div class="panel-actions">
 <button type="button" id="bikeButton">Ride bike</button><button type="button" id="feedGull">Feed a gull</button>
 <button type="button" data-mini="skim">Stone skimming</button><button type="button" data-mini="crab">Crab spotting</button>
