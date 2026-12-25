@@ -877,13 +877,16 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
  };
  if(debug){
   window.__findSkateFixture=kind=>{
+   const compact=['kerb','ledge','short-rail'].includes(kind),target=kind==='short-rail'?'rail':kind;
    for(const track of [...world.skateTracks].sort((a,b)=>Math.hypot(a.x-44,a.z+181)-Math.hypot(b.x-44,b.z+181))){
-    if(track.kind!==kind||track.length<5.5)continue;
+    if(track.kind!==target||(!compact&&track.length<5.5)||(kind==='short-rail'&&track.length>=3.15))continue;
     const {x,z,length,ux,uz}=track;
-    for(const dir of [1,-1])for(const u of [.12,.25,.45])for(const side of [1,-1]){
-     const d=length*(dir>0?u:1-u),a=x+ux*d-uz*side*1.12,b=z+uz*d+ux*side*1.12,y=Math.atan2(ux*dir,-uz*dir);
+    const entries=compact?[-.40,-.22,0,.18,.36,.58]:[length*.12,length*.25,length*.45];
+    for(const dir of [1,-1])for(const u of entries)for(const side of [1,-1]){
+     const d=dir>0?u:length-u,a=x+ux*d-uz*side*1.12,b=z+uz*d+ux*side*1.12,y=Math.atan2(ux*dir,-uz*dir);
      if(!gamePassable(grid,a,b,world.blocks))continue;
-     const plans=[.60,1.25,1.88].map((step,i)=>{const ax=a+ux*dir*step,bz=b+uz*dir*step;return gamePassable(grid,ax,bz,world.blocks)?planSkateTrick([ax,grid.terrain(ax,bz),bz],y,[1.7,2.3,2.8][i],grid,world):null;});
+     const offsets=compact?[.30,.48,.64]:[.60,1.25,1.88];
+     const plans=offsets.map((step,i)=>{const ax=a+ux*dir*step,bz=b+uz*dir*step;return gamePassable(grid,ax,bz,world.blocks)?planSkateTrick([ax,grid.terrain(ax,bz),bz],y,(compact?[1.45,1.65,1.85]:[1.7,2.3,2.8])[i],grid,world):null;});
      if(plans.every(p=>p?.track===track))return {fixture:[a,b,y],plan:plans[0]};
     }
    }return null;
