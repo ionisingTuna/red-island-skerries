@@ -235,19 +235,19 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   gulls.push({root,wings,i});
  }
  const hazards=[...boat.map(b=>({x:b.x,z:b.z,r:2.4})),...buoys.map(b=>({x:b.x,z:b.z,r:.75}))];
- return {hazards,update(t){
+ return {hazards,update(t,waterTime=t){
   for(const b of boat){
-   b.root.position.y=WATER+.071*Math.sin(t*1.61+b.z);
-   b.root.rotation.set(.021*Math.sin(t*1.20+b.x),b.heading+Math.sin(t*.88+b.z)*.027,.035*Math.sin(t*1.46-b.z));
+   b.root.position.y=WATER+.071*Math.sin(waterTime*1.61+b.z);
+   b.root.rotation.set(.021*Math.sin(waterTime*1.20+b.x),b.heading+Math.sin(waterTime*.88+b.z)*.027,.035*Math.sin(waterTime*1.46-b.z));
    b.flag.rotation.y=Math.sin(t*5.2+b.x)*.38;b.flag.scale.x=1+Math.sin(t*7.1+b.z)*.12;
   }
   for(const b of buoys){
-   b.root.position.y=WATER+.09*Math.sin(t*1.45+b.i*1.9);
-   b.root.rotation.set(.10*Math.sin(t*1.2+b.i),b.i,.13*Math.sin(t*1.05-b.i));
+   b.root.position.y=WATER+.09*Math.sin(waterTime*1.45+b.i*1.9);
+   b.root.rotation.set(.10*Math.sin(waterTime*1.2+b.i),b.i,.13*Math.sin(waterTime*1.05-b.i));
   }
   for(const r of rings){
-   const k=((t*.16+r.phase)%1+1)%1;
-   r.m.scale.setScalar(r.scale*(.65+k*.75));r.m.material.opacity=.12*(1-k);
+   const k=((waterTime*.16+r.phase)%1+1)%1;
+   r.m.scale.setScalar(r.scale*(.65+k*.75));r.m.material.opacity=.12*T.MathUtils.smoothstep(k,0,.23)*(1-k);
   }
   for(const g of gulls){
    const pose=gullPose(t,g.i);
@@ -272,11 +272,11 @@ export function shoals(scene,grid,compact){
   return {x,z,r,i,root,silver,fins};
  });
  const fish=new T.Object3D(),part=new T.Object3D(),model=new T.Matrix4(),cameraMatrix=new T.Matrix4(),frustum=new T.Frustum(),bounds=new T.Sphere();
- function update(t,eye,enabled=true,camera){
+ function update(t,eye,enabled=true,camera,retain=false){
   let live=0;
   if(enabled&&camera){camera.updateMatrixWorld();frustum.setFromProjectionMatrix(cameraMatrix.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));}
   for(const {x,z,r,i,root,silver,fins} of pool){
-  let show=enabled&&(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32;
+  let show=enabled&&(retain||(x-eye.x)**2+(z-eye.z)**2<108**2&&eye.y<32);
   if(show&&camera){bounds.center.copy(root.position);bounds.radius=silver.boundingSphere.radius;show=frustum.intersectsSphere(bounds);}
   root.visible=show;if(!show)continue;
   let n=0;

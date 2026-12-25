@@ -63,14 +63,14 @@ export function walkers(scene,routes,grid,compact){
   const line=usable[(i+1)%usable.length],cum=[0];for(let j=1;j<line.length;j++)cum.push(cum.at(-1)+Math.hypot(line[j].x-line[j-1].x,line[j].z-line[j-1].z));
   group.push({line,cum,figure:figure(scene,i),offset:(i*.307+.11)*cum.at(-1),speed:1.28+(i%3)*.18,pause:4+(i%3)*1.5,state:{paused:false}});
  }
- function update(t,eye){for(const a of group){
+ function update(t,eye,retain=false){for(const a of group){
   const total=a.cum.at(-1),state=visitorCycle(total,a.speed,a.pause,t,a.offset/a.speed);a.state=state;
   const d=Math.max(0,Math.min(total,state.distance));
   const k=Math.min(a.cum.length-2,Math.max(0,a.cum.findIndex(v=>v>d)-1));
   const p=a.line[k],q=a.line[k+1],w=Math.max(0,Math.min(1,(d-a.cum[k])/(a.cum[k+1]-a.cum[k]))),x=p.x+(q.x-p.x)*w,z=p.z+(q.z-p.z)*w;
   const root=a.figure.root,amount=Math.max(0,Math.min(1,state.amount));
   root.position.set(x,grid.terrain(x,z)+Math.abs(Math.sin(d*4.36))*.028*amount,z);
-  root.visible=eye.distanceToSquared(root.position)<(compact?96:158)**2;
+  root.visible=retain||eye.distanceToSquared(root.position)<(compact?96:158)**2;
   const yaw=Math.atan2(q.x-p.x,q.z-p.z)+(state.reverse?Math.PI:0)+(state.look||0);
   root.rotation.y+=Math.atan2(Math.sin(yaw-root.rotation.y),Math.cos(yaw-root.rotation.y))*(state.paused?.045:.19);
   root.rotation.x=amount*.035;

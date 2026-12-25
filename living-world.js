@@ -24,7 +24,7 @@ function figure(parent,color,x,z){
  return {group:g,armL,armR};
 }
 
-export function createLivingWorld(scene,{grid,toast,subtitle,setLight,applyOneHand,quality=()=>'auto'}){
+export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLight,applyOneHand,quality=()=>'auto'}){
  const root=new T.Group();root.name='living-world';scene.add(root);
  const animated=[],cullGroups=[];
  const register=(group,x,z)=>{group.userData.centre={x,z};cullGroups.push(group);root.add(group);return group;};
@@ -275,7 +275,7 @@ export function createLivingWorld(scene,{grid,toast,subtitle,setLight,applyOneHa
   postcardMarkers.forEach(m=>{
    const done=state.postcards.includes(m.id);
    m.ring.material.color.set(done?0x69a86b:state.colourblind?0x56b4e9:0xddbf87);
-   m.card.rotation.y=time*.55*motion;m.group.visible=!shouldCull(Math.hypot(pos.x-m.x,pos.z-m.z),quality());
+   m.card.rotation.y=time*.55*motion;m.group.visible=!capture&&!shouldCull(Math.hypot(pos.x-m.x,pos.z-m.z),quality());
   });
   // Bike follows the rider and wheels turn with speed.
   bike.visible=Boolean(bikeRiding);
@@ -312,11 +312,11 @@ export function createLivingWorld(scene,{grid,toast,subtitle,setLight,applyOneHa
   let culled=0;
   for(const group of cullGroups){
    const c=group.userData.centre;if(!c)continue;
-   const visible=!shouldCull(Math.hypot(pos.x-c.x,pos.z-c.z),graphicsMode||quality());
+   const visible=capture||!shouldCull(Math.hypot(pos.x-c.x,pos.z-c.z),graphicsMode||quality());
    if(group.visible&&!visible)culled++;
    group.visible=visible;
   }
-  harbour.visible=true;pub.visible=Math.hypot(pos.x+507,pos.z-793)<240;
+  harbour.visible=true;pub.visible=capture||Math.hypot(pos.x+507,pos.z-793)<240;
   return {weather,collected,culled,fps,gulls:gulls.length,npcs:npcs.length,postcards:state.postcards.length,chipState};
  }
  function playMini(game,time){
