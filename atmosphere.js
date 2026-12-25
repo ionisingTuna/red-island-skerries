@@ -67,14 +67,23 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  float footprint=max(length(dFdx(p)),length(dFdy(p)));
  float swellFade=1.-smoothstep(.8,3.4,footprint);
  float rippleFade=1.-smoothstep(.19,1.0,footprint);
- vec2 grad=swellFade*(a*(.115*cos(dot(p,a)+uTime*1.7))+b*(.070*cos(dot(p,b)+uTime*1.45)));
+ vec2 grad=swellFade*(a*(.155*cos(dot(p,a)+uTime*1.7))+b*(.090*cos(dot(p,b)+uTime*1.45)));
  grad+=(1.-uLite*.55)*rippleFade*r*(.019*cos(dot(p,r)+uTime*2.05));
  vec3 n=normalize(vec3(-${quality?'.19':'.16'}*grad.x,.58,-${quality?'.19':'.16'}*grad.y));`;
  const material=new T.ShaderMaterial({uniforms:{...lighting,uCoast:{value:coast},uLite:{value:0},uTime:{value:0},uBounds:{value:new T.Vector4(bounds.x0,bounds.z0,bounds.x1-bounds.x0,bounds.z1-bounds.z0)}},vertexShader:`varying vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,fragmentShader:`varying vec3 vWorld;uniform sampler2D uCoast;uniform vec3 uSun;uniform vec4 uBounds;uniform float uTime,uFog,uLite;${common}
 
  void main(){vec2 p=vWorld.xz;vec2 uv=(p-uBounds.xy)/uBounds.zw;float d=-36.;if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.))))d=(texture2D(uCoast,uv).r*255.-128.)*.25;
  ${waterNormal}vec3 eye=normalize(cameraPosition-vWorld);float fres=pow(1.-max(dot(n,eye),0.),4.);
- vec3 reflected=reflect(-eye,n);vec3 c=mix(mix(vec3(.037,.16,.19),vec3(.09,.255,.225),1.-smoothstep(0.,26.,-d)),air(reflected,uSun),.15+fres*.52);c*=mix(1.,.155,uNight);
+ vec3 reflected=reflect(-eye,n);vec3 c=mix(mix(vec3(.037,.16,.19),vec3(.09,.255,.225),1.-smoothstep(0.,26.,-d)),air(reflected,uSun),.15+fres*.52);
+ // Use a broad diffuse crest in the shallows. Its positive phase speed takes
+ // each band toward smaller shore distances, without glints or travelling foam.
+ float depth=max(-d,0.);
+ float swellPhase=depth*.51+uTime*2.62+.32*sin(dot(p,vec2(.055,.083)));
+ float swellCover=smoothstep(.25,2.25,depth)*(1.-smoothstep(16.,29.,depth));
+ float swellDetail=1.-smoothstep(.27,1.35,fwidth(swellPhase));
+ float swellLight=cos(swellPhase)*.76+cos(swellPhase*2.+.25)*.22;
+ c+=vec3(.68,.87,.86)*swellLight*swellCover*swellDetail*.062;
+ c*=mix(1.,.155,uNight);
  float sunAngle=max(dot(reflected,uSun),0.);
  float glint=pow(sunAngle,38.);c+=vec3(1.1,.83,.46)*glint*.28*(1.-uOvercast)*(1.-uNight);
  // A soft sun streak keeps the water luminous without blinking highlights.
@@ -83,7 +92,7 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  vec3 moon=${MOON_DIRECTION_GLSL};
  float moonGlint=pow(max(dot(reflected,moon),0.),63.);
  c+=vec3(.62,.72,.88)*moonGlint*.34*uNight*(1.-uOvercast*.75);
- // Keep the suggestion of surface flecks in overcast weather, without hard caps.
+ // Keep the suggestion of whitecaps in overcast weather, without sharp speckles.
  float caps=smoothstep(.67,.95,noise2(p*.43+uTime*.06));
  c=mix(c,mix(vec3(.72,.80,.78),vec3(.10,.13,.15),uNight),caps*uOvercast*.055*rippleFade);
  // Use diffuse light under the shallows instead of bright moving caustic webs.
