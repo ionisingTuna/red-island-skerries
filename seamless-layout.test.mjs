@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { areaVisibility, linkCoastWeight, routeDistance, targetBearing } from './seamless-layout.js';
+import { areaVisibility, routeDistance, targetBearing } from './seamless-layout.js';
 import { inLink, linkBlocked, linkGateAlong, linkLandmarks, linkLength, linkPoint } from './link-layout.js';
-import { manowarMarker } from './manowar-layout.js';
+import { manowarJunction, manowarMarker } from './manowar-layout.js';
 
 test('neighbouring areas overlap instead of switching at a seam', () => {
   const strand = areaVisibility(-279.35, 326.45);
@@ -26,19 +26,6 @@ test('neighbouring areas overlap instead of switching at a seam', () => {
   assert.equal(harbour.buildPub, false);
 });
 
-test('link terrain fades into coastal terrain at the corridor edge', () => {
-  assert.equal(linkCoastWeight(0, 0), 1);
-  assert.ok(linkCoastWeight(78, 0) < .25);
-  assert.equal(linkCoastWeight(96, 0), 0);
-  assert.equal(linkCoastWeight(78, 170), 1);
-  let previous = 1;
-  for (let distance = 0; distance <= 96; distance += 4) {
-    const weight = linkCoastWeight(distance, 20);
-    assert.ok(weight <= previous + 1e-9);
-    previous = weight;
-  }
-});
-
 test('waypoint distance follows the walkable route between areas', () => {
   const harbour = { x: -200, z: -180.41 };
   const strand = { x: -279.35, z: 326.45 };
@@ -50,7 +37,8 @@ test('waypoint distance follows the walkable route between areas', () => {
 
   const mid = linkPoint(224, 0);
   const midToPub = routeDistance(mid, manowarMarker);
-  assert.ok(midToPub > 195 && midToPub < 225, `mid link to pub ${midToPub}`);
+  const lastLeg=Math.hypot(manowarMarker.x-manowarJunction.x,manowarMarker.z-manowarJunction.z);
+  assert.ok(Math.abs(midToPub-(linkLength-224+lastLeg))<1e-8, `mid link to pub ${midToPub}`);
 });
 
 test('target bearing is relative to the camera heading', () => {

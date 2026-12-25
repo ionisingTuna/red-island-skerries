@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, mix } from './geography.js';
-import { linkRoute, linkBounds, linkHeight, linkNearest, linkPoint, linkLength, linkBuildingSpots, linkGateAlong } from './link-layout.js';
+import { linkRoute, linkBounds, linkHeight, linkNearest, linkPoint, linkLength, linkBuildingSpots, linkGateAlong, linkTownLimit, linkTownLength, linkSceneryStart, linkSigns } from './link-layout.js';
 import { LINK_SIGN_DEPTH, linkSignBoardPose } from './link-sign-mount.js';
 
 // Aerial reference note: field parcel colours below are procedural and
@@ -26,10 +26,11 @@ function box(list, w, h, d, x, y, z, yaw = 0) {
 function terrainMesh(heightAt, quality) {
   const step = quality ? 4 : 8;
   const nx = Math.ceil((linkBounds.x1 - linkBounds.x0) / step);
-  const nz = Math.ceil((linkBounds.z1 - linkBounds.z0) / step);
-  const geo = new T.PlaneGeometry(linkBounds.x1 - linkBounds.x0, linkBounds.z1 - linkBounds.z0, nx, nz);
+  const z0=linkTownLimit;
+  const nz = Math.ceil((linkBounds.z1 - z0) / step);
+  const geo = new T.PlaneGeometry(linkBounds.x1 - linkBounds.x0, linkBounds.z1 - z0, nx, nz);
   geo.rotateX(-Math.PI / 2);
-  geo.translate((linkBounds.x0 + linkBounds.x1) / 2, 0, (linkBounds.z0 + linkBounds.z1) / 2);
+  geo.translate((linkBounds.x0 + linkBounds.x1) / 2, 0, (z0 + linkBounds.z1) / 2);
   const p = geo.attributes.position, colours = new Float32Array(p.count * 3);
   const r = rand(90210), grain = new Float32Array(p.count).map(() => (r() - .5) * .09);
   for (let i = 0; i < p.count; i++) {
@@ -70,9 +71,9 @@ function roadRibbon(heightAt) {
   });
   texture.wrapS = texture.wrapT = T.RepeatWrapping;
   const pos = [], uv = [], index = [];
-  const samples = Math.floor(linkLength / 3);
+  const first=linkTownLength-9,samples=Math.floor((linkLength-first)/3);
   for (let i = 0; i <= samples; i++) {
-    const along = linkLength * i / samples;
+    const along = mix(first,linkLength,i/samples);
     for (const side of [-3.1, 3.1]) {
       const p = linkPoint(along, side);
       pos.push(p.x, heightAt(p.x, p.z) + .055, p.z);
@@ -84,9 +85,19 @@ function roadRibbon(heightAt) {
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.setIndex(index); geo.computeVertexNormals();
-  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({
-    map: texture, roughness: .94, polygonOffset: true, polygonOffsetFactor: -1,
-  }));
+  const surface=new T.MeshStandardMaterial({
+    map:texture,roughness:.94,polygonOffset:true,polygonOffsetFactor:-1,
+    transparent:true,depthWrite:false,
+  });
+  // Ease the rural asphalt onto the existing coastal asphalt before the
+  // terrain ends. Both meshes use the same ground height in the overlap.
+  surface.onBeforeCompile=s=>{
+    s.uniforms.uLinkAsphaltFirst={value:first/9};
+    s.uniforms.uLinkAsphaltJoin={value:(linkTownLength-.3)/9};
+    s.fragmentShader='uniform float uLinkAsphaltFirst;\nuniform float uLinkAsphaltJoin;\n'+s.fragmentShader.replace('#include <alphatest_fragment>',
+      'diffuseColor.a *= smoothstep(uLinkAsphaltFirst,uLinkAsphaltJoin,vMapUv.y);\n#include <alphatest_fragment>');
+  };
+  const mesh=new T.Mesh(geo,surface);
   mesh.name = 'Road to Courtlough asphalt';
   mesh.receiveShadow = true;
   return mesh;
@@ -94,9 +105,9 @@ function roadRibbon(heightAt) {
 
 function footpath(heightAt) {
   const pos = [], index = [];
-  const samples = Math.floor(linkLength / 4);
+  const first=linkTownLength,samples=Math.floor((linkLength-first)/4);
   for (let i = 0; i <= samples; i++) {
-    const along = linkLength * i / samples;
+    const along = mix(first,linkLength,i/samples);
     for (const side of [-4.75, -3.35, 3.35, 4.75]) {
       const p = linkPoint(along, side);
       pos.push(p.x, heightAt(p.x, p.z) + .07, p.z);
@@ -120,7 +131,7 @@ function hedgesAndTrees(heightAt, quality) {
   const group = new T.Group();
   const hedgeGeos = [], trunkGeos = [], canopyGeos = [];
   const r = rand(7311);
-  for (let along = 16; along < linkLength - 14; along += 3.4) {
+  for (let along = linkSceneryStart+1.8; along < linkLength - 14; along += 3.4) {
     for (const side of [-6.4, 6.4]) {
       const driveway = linkBuildingSpots.some(b => Math.abs(b.along - along) < 5.5 && Math.sign(b.side) === Math.sign(side));
       const gate = linkGateAlong.some(gateAlong => Math.abs(gateAlong - along) < 3.8);
@@ -132,7 +143,7 @@ function hedgesAndTrees(heightAt, quality) {
   }
   const treeCount = quality ? 64 : 34;
   for (let i = 0; i < treeCount; i++) {
-    const along = 12 + r() * (linkLength - 24);
+    const along = mix(linkSceneryStart+10,linkLength-12,r());
     const side = (r() < .5 ? -1 : 1) * (10 + r() * 30);
     const p = linkPoint(along, side), y = heightAt(p.x, p.z);
     const trunkH = 2.1 + r() * 1.5;
@@ -174,7 +185,7 @@ function gatesAndMarkers(heightAt) {
   }
   // Cream-topped waymarkers every 50 m make the compressed route read
   // as one continuous walk in both directions, even in fog or at night.
-  for (let along = 50; along < linkLength - 20; along += 50) {
+  for (let along = 100; along < linkLength - 20; along += 50) {
     const side = Math.floor(along / 50) % 2 ? -5.25 : 5.25;
     const p = linkPoint(along, side), y = heightAt(p.x, p.z);
     const post = new T.CylinderGeometry(.07, .09, .92, 6);
@@ -273,7 +284,7 @@ function signpost(heightAt, along, side, lines) {
 function lamps(heightAt, lit) {
   const group = new T.Group();
   const poleGeos = [], heads = [];
-  for (let along = 30; along < linkLength - 20; along += 58) {
+  for (let along = linkSceneryStart+26; along < linkLength - 20; along += 58) {
     const side = Math.floor(along / 58) % 2 ? -5.3 : 5.3;
     const p = linkPoint(along, side), y = heightAt(p.x, p.z);
     const pole = new T.CylinderGeometry(.06, .08, 4.4, 6);
@@ -312,9 +323,9 @@ export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   root.add(gatesAndMarkers(heightAt));
   root.add(houses);
   root.add(lampGroup);
-  root.add(signpost(heightAt, 38, 5.6, [['Man O\'War 390 m', Math.PI], ['Skerries', 0]]));
-  root.add(signpost(heightAt, 224, 5.8, [['Man O\'War 200 m', Math.PI], ['Skerries 230 m', 0]]));
-  root.add(signpost(heightAt, linkLength - 26, -5.6, [['Skerries 400 m', 0], ['Man O\'War', Math.PI]]));
+  root.add(signpost(heightAt, linkSigns.town, 5.6, [['Man O\'War', Math.PI], ['Skerries', 0]]));
+  root.add(signpost(heightAt, 224, 5.8, [['Man O\'War', Math.PI], ['Skerries', 0]]));
+  root.add(signpost(heightAt, linkLength - 26, -5.6, [['Skerries', 0], ['Man O\'War', Math.PI]]));
   scene.add(root);
   // Around the pub the surveyed Courtlough ground already covers the
   // fields, so cull only the duplicate link terrain there. Hedges,

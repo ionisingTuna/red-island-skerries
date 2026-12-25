@@ -1,4 +1,4 @@
-import { BOUNDS, smooth } from './geography.js';
+import { BOUNDS } from './geography.js';
 import { inLink, linkLength, linkNearest, linkRoute } from './link-layout.js';
 import { inManowar, manowarJunction, manowarMarker } from './manowar-layout.js';
 
@@ -26,16 +26,6 @@ export function areaVisibility(x, z) {
     linkAlong: link.along,
     pubDistance,
   };
-}
-
-// Where the link fields overlap the mapped coast, fade the graded link
-// height into the coastal terrain at the corridor edge. The road centre
-// keeps the link height, so there is no terrain cliff or invisible step
-// when leaving the road sideways near Strand Street.
-export function linkCoastWeight(distance, along) {
-  const edge = 1 - smooth(44, 92, distance);
-  const fade = 1 - smooth(90, 170, along);
-  return 1 - (1 - edge) * fade;
 }
 
 const linkStart = { x: linkRoute[0][0], z: linkRoute[0][1] };

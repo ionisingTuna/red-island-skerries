@@ -26,8 +26,8 @@ import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
 // Inland Man O'War / Courtlough scene modules are lazy-loaded in switchArea() (#10).
 import {manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
-import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkNearest} from './link-layout.js';
-import {areaVisibility,linkCoastWeight} from './seamless-layout.js';
+import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkLength,linkDepartureHeight} from './link-layout.js';
+import {areaVisibility} from './seamless-layout.js';
 // Link road scene module is lazy-loaded in switchArea() (#10).
 import {makeGroundDetail} from './ground-detail.js';
 import {mountGuide} from './field-guide.js';
@@ -215,9 +215,7 @@ async function start(){
  const coastTerrain=(x,z)=>newSurface(x,z)??(approach.nearStart?.(x,z)?landView(x,z):ground.terrain(x,z));
  const inlandHeight=(x,z)=>{
   const height=courtloughLinkHeight(x,z);
-  if(inManowar(x,z)||!inBounds(x,z))return height;
-  const near=linkNearest(x,z),weight=linkCoastWeight(near.distance,near.along);
-  return height*weight+coastTerrain(x,z)*(1-weight);
+  return inManowar(x,z)?height:linkDepartureHeight(x,z,coastTerrain,height);
  };
  const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p),sample:(x,z,c=0)=>inManowar(x,z)||inLink(x,z)?c===1?80:inlandHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):coastTerrain(x,z),accessible:(x,z)=>inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
  const shadowSurface=(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):newSurface(x,z)??landView(x,z);
@@ -264,7 +262,7 @@ async function start(){
   if(view.buildPub&&!pubWorld)void ensurePub();
   coast.root.visible=view.coast;
   if(pubWorld)pubWorld.root.visible=view.pub;
-  if(linkWorld){linkWorld.root.visible=view.link;linkNearPub=linkNearPub?view.linkAlong>382:view.linkAlong>398;linkWorld.setNearPub(linkNearPub);}
+  if(linkWorld){linkWorld.root.visible=view.link;linkNearPub=linkNearPub?view.linkAlong>linkLength-45:view.linkAlong>linkLength-29;linkWorld.setNearPub(linkNearPub);}
   // Areas are one continuous map now, so a waypoint survives crossing.
  }
  function prebuildNeighbourAreas(){
