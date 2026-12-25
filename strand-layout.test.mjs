@@ -1,3 +1,6 @@
+import * as T from 'three';
+import {pointInPolygon} from './geography.js';
+import {buildStrandStation,strandStationId,strandStationSite} from './strand-station.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
@@ -17,4 +20,37 @@ test('Strand street life stays on footway edges and clear of landmarks',()=>{
  }
  assert.deepEqual(strandStreetLife(data),life);
  assert.deepEqual(strandCrossings,[382,458]);
+});
+
+test('station fronts Strand Street at the mapped church-side row, without moving the footprint',()=>{
+ const ring=id=>data.buildings.find(v=>v[0]===id)[1];
+ const station=ring(strandStationId),neighbour=ring(1222366977),church=ring(299257772);
+ const shared=(a,b)=>a.slice(0,-1).filter(p=>b.some(q=>p[0]===q[0]&&p[1]===q[1]));
+ assert.equal(shared(station,neighbour).length,2);
+ assert.equal(shared(neighbour,church).length,2);
+ const roads=strandRoads(data),site=strandStationSite(station,roads);
+ assert.ok(site);
+ const {x,z,nx,nz,w,depth}=site;
+ assert.ok(nx>.95&&w>12&&w<13&&depth>8&&depth<9);
+ assert.ok(pointInPolygon(x-nx*.5,z-nz*.5,station));
+ assert.ok(!pointInPolygon(x+nx*.5,z+nz*.5,station));
+ assert.ok(strandDistance(x+nx*4.5,z+nz*4.5,roads)>10);
+ assert.deepEqual(strandStationSite([...station].reverse(),roads),site);
+ assert.equal(strandStationSite(station,[]),null);
+ assert.equal(strandStationSite(station.slice(0,-1),roads),null);
+});
+
+test('station render has a single material and stays within a 2,100 triangle budget',()=>{
+ const target=new T.Group();
+ const site=strandStationSite(data.buildings.find(v=>v[0]===strandStationId)[1],strandRoads(data));
+ buildStrandStation(target,site,()=>5,{addFloor(){}});
+ const materials=new Set();let triangles=0;
+ target.traverse(o=>{
+  if(!o.isMesh)return;
+  materials.add(o.material);
+  assert.equal(o.geometry.attributes.color.count,o.geometry.attributes.position.count);
+  triangles+=(o.geometry.index?.count??o.geometry.attributes.position.count)/3;
+ });
+ assert.equal(materials.size,1);
+ assert.ok(triangles>0&&triangles<=2100);
 });

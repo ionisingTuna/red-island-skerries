@@ -1,3 +1,4 @@
+import {buildStrandStation,strandStationId,strandStationSite} from './strand-station.js';
 import * as T from 'three';
 import {renderedGround} from './geography.js';
 import {monumentStoneFinish} from './strand-monument-stone.js';
@@ -169,6 +170,8 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
   put('box',aframe,0xc95f3d,0,.72,.25,.38,.09,.012,-.22);
   bikeRack(shop,w*.42,0,1.35,0);
  }
+ const station=strandStationSite(data.buildings.find(p=>p[0]===strandStationId)?.[1],strandRoads(data));
+ if(station)buildStrandStation(group,station,ground,lights);
  const chapel=data.buildings.find(p=>p[0]===299257772)?.[1];
  if(chapel){
   // The clipped short east edge faces Strand Street. Long walls run back along Convent Lane.
