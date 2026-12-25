@@ -1,4 +1,5 @@
 import {rainFinish} from './visual-weather.js';
+import {fastRock,detailedRock} from './coastal-rock-meshes.js';
 import {springersEdgeRuns,springersFaceRows,springersFaceTint} from './springers-landing-detail.js';
 import {captainsConcreteTint,captainsPourRows,captainsRenderedDeckHeight,captainsWidthSamples} from './captains-approach-detail.js';
 import {headlandWallMaterial,wallSheetUV} from './headland-wall-finish.js';
@@ -498,7 +499,13 @@ function chunkInstances(group,geometry,material,size,castShadow=false){
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
- const rockCount=quality?1960:680, stone=chunkInstances(group,rockGeo(22,quality?1:0),rockMat,40);
+ // Only the template changes. Keep the seeded positions, colour, path
+ // clearances and spatial batches, with the existing textured material.
+ const template=quality?detailedRock:fastRock, rockGeometry=new T.BufferGeometry();
+ rockGeometry.setAttribute('position',new T.Float32BufferAttribute(template.positions,3));
+ rockGeometry.setAttribute('uv',new T.Float32BufferAttribute(template.uv,2));
+ rockGeometry.computeVertexNormals();
+ const rockCount=quality?1960:680, stone=chunkInstances(group,rockGeometry,rockMat,40);
  let count=0, attempts=0;
  while(count<rockCount && attempts++<34000){
   const x=-228+r()*478,z=-286+r()*302,d=grid.sample(x,z,1);if(x<-78&&r()<.68 || d < -3.8 || d > 23 || walkway(x,z)||blocks(x,z))continue;
