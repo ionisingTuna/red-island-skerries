@@ -93,22 +93,34 @@ export function rideStep(speed, thrust, ground, dt) {
  if(target>speed)return Math.min(target,speed+dt*ground.push);
  return Math.max(target,speed-dt*ground.roll);
 }
-export function pickVault(x,z,yaw,grid,world,fenceOnly=false){
+export function pickVault(x,z,yaw,grid,world,fenceOnly=false,manualLowWall=false){
  const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z);
+ const contact=(a,b)=>fenceOnly?(world.fenceContact?.(a,b,vx,vz)??0):manualLowWall&&!world.vaultContact?.(a,b,vx,vz)?0:(world.vaultable?.(a,b)??0);
  let crossing=null;
  for(let d=.25;d<3.7;d+=.19){
   const a=x+vx*d,b=z+vz*d;if(a<=BOUNDS.x0+9||a>=BOUNDS.x1-9||b<=BOUNDS.z0+9||b>=BOUNDS.z1-9||grid.sample(a,b,1)<3)return null;
-  const wall=(fenceOnly?world.fenceContact?.(a,b,vx,vz):world.vaultable?.(a,b))??0, solid=world.blocks(a,b),step=grid.terrain(a,b)-y;
-  if(solid&&!wall)return null;
-  if(!crossing&&((wall&&wall<=1.25)||(!fenceOnly&&step>.39&&step<1.24))){if(d>1.60)return null;crossing={d,high:Math.max(wall,step),stepped:!wall};}
+  const wall=contact(a,b),solid=world.blocks(a,b),step=grid.terrain(a,b)-y;
+  if(world.unsafe?.(a,b)||solid&&!wall)return null;
+  if(manualLowWall&&[-.26,.26].some(u=>{const xx=a+vz*u,zz=b-vx*u;return world.unsafe?.(xx,zz)||world.blocks(xx,zz)&&!contact(xx,zz);}))return null;
+  if(!crossing&&((wall&&wall<=1.25)||(!fenceOnly&&!manualLowWall&&step>.39&&step<1.24))){if(d>1.60)return null;crossing={d,high:Math.max(wall,step),stepped:!wall};}
   if(crossing&&wall)crossing.high=Math.max(wall,crossing.high);
   if(crossing&&d>crossing.d+.64&&!solid&&step<1.24&&step>-.57&&grid.terrain(a,b)>WATER+.35){
    // Reserve an actual standing buffer, not merely a free point on a collider edge.
-   const safe=[[-.28,.17],[.28,.17],[0,.34]].every(([u,v])=>gamePassable(grid,a+vz*u+vx*v,b-vx*u+vz*v,world.blocks));
+   const safe=standingFootprint(grid,world,a,b,vx,vz,[[0,0],[-.28,.17],[.28,.17],[0,.34],...(manualLowWall?[[-.27,0],[.27,0]]:[])]);
    if(safe&&(!fenceOnly||[-.27,.27].every(u=>!world.blocks(a+vz*u,b-vx*u))))return {x:a,z:b,y:y+step,arc:clamp(crossing.high+.35,.69,1.48),duration:fenceOnly?.61:crossing.stepped?.59:.48,climb:!fenceOnly&&(crossing.stepped||step>.36),kind:fenceOnly?'fence':undefined};
   }
  }
  return null;
+}
+const standingFootprint=(grid,world,x,z,vx,vz,offsets)=>offsets.every(([u,v])=>{
+ const a=x+vz*u+vx*v,b=z-vx*u+vz*v;
+ return !world.unsafe?.(a,b)&&gamePassable(grid,a,b,world.blocks);
+});
+
+// The button uses the same obstacle types as auto-vault, but never guesses a
+// direction or climbs an unmarked obstacle. Try the specialised moves first.
+export function pickObstacleJump(x,z,yaw,grid,world){
+ return pickMantle(x,z,yaw,grid,world)??pickVault(x,z,yaw,grid,world,true)??pickVault(x,z,yaw,grid,world,false,true);
 }
 
 // Only spend time looking for a landing at a wall contact or a step that stopped walking.
@@ -126,11 +138,11 @@ export function autoVaultPlan(x,z,dx,dz,intentX,intentZ,grid,world,xx,zz){
 // open takeoff space and a clear standing footprint on the far side.
 export function pickMantle(x,z,yaw,grid,world){
  const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z),probe=(d,u=0)=>[x+vx*d+vz*u,z+vz*d-vx*u];
- const land=(a,b)=>gamePassable(grid,a,b,world.blocks)&&grid.sample(a,b,1)>=3;
+ const land=(a,b)=>!world.unsafe?.(a,b)&&gamePassable(grid,a,b,world.blocks)&&grid.sample(a,b,1)>=3;
  let first=0,wallId,top=-Infinity;
  for(let n=1;n<=23;n++){
   const d=n*.13,p=probe(d),hit=world.mantleContact?.(...p,vx,vz),solid=world.blocks(...p);
-  if(grid.sample(...p,1)<3||!Number.isFinite(grid.terrain(...p)))return null;
+  if(world.unsafe?.(...p)||grid.sample(...p,1)<3||!Number.isFinite(grid.terrain(...p)))return null;
   if(!first&&d>1.56)return null;
   if(solid){
    if(!hit||hit.top-y<1.24||hit.top-y>2.15||wallId!==undefined&&hit.id!==wallId)return null;
@@ -169,5 +181,5 @@ export function pickHop(x,z,yaw,pace,grid,world,sprintHeld=false){
   if(!fits||Math.abs(next-y)>.38||Math.abs(next-previous)>.19)break;
   a=xx;b=zz;previous=next;
  }
- return {kind:'jump',x:a,z:b,y:previous,yaw,arc:sprintHop?1.32:1.05,duration:sprintHop?.73:.63,sprintHop};
+ return {kind:'jump',x:a,z:b,y:previous,yaw,arc:sprintHop?1.62:1.32,duration:sprintHop?.81:.70,sprintHop};
 }

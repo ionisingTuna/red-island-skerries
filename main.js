@@ -11,7 +11,7 @@ import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
-import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
+import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { walkers } from './visitors.js';
 import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
 import data from './osm-red-island.json';
@@ -269,6 +269,7 @@ async function start(){
  const landmarkBanner=createLandmarkBannerTracker({zones:places.map(p=>({id:p.id,title:p.name,subtitle:p.note,x:p.x,z:p.z,radius:p.id==='approach'?26:20}))});
  const skateCueStabilizer=createSkateCueStabilizer();
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
+ const afloat=(x,z)=>quay.hazards.some(h=>(x-h.x)**2+(z-h.z)**2<h.r*h.r),parkourWorld={...world,unsafe:afloat};
  let harbourProps=null;const harbourPropsPromise=import('./harbour-props.js').then(m=>m.makeHarbourProps(coast.root,pier.height)).then(p=>{harbourProps=p;return p;}).catch(()=>null);
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
 const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,setLight:(id)=>setLight(id),quality:()=>graphicsMode,applyOneHand:on=>{if(settings.oneThumb!==on){settings=touchOptions({...settings,oneThumb:on});syncOptions();saveOptions();}}});
@@ -698,7 +699,6 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    }
   }
   let dx=0,dz=0,intentX=0,intentZ=0,sprintJumpHeld=false;
-  const afloat=(x,z)=>quay.hazards.some(h=>(x-h.x)**2+(z-h.z)**2<h.r*h.r);
   const swimOk=(x,z)=>!inManowar(x,z)&&!inLink(x,z)&&grid.inBounds(x,z,8)&&grid.terrain(x,z)<=WATER+.16&&grid.sample(x,z,1)>-140&&!world.blocks(x,z)&&!afloat(x,z);
   if(!stopped){
    if(flying||skating||parkour||trick)swimming=false;
@@ -754,7 +754,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
      skateCombo=comboScore(skateCombo,trick.kind==='ollie'?'ollie':'grind',boardSpeed);toast(`${trick.kind==='ollie'?'Ollie':'Grind'} · combo x${skateCombo.combo}`);syncLiving();
     }else if(!stopped&&!skating&&!parkour&&clock>=vaultAfter){
      const pace=Math.hypot(intentX,intentZ),heading=pace>.7?Math.atan2(intentX,-intentZ):Math.PI-face;
-     beginVault(pickMantle(pos.x,pos.z,heading,grid,world)??pickVault(pos.x,pos.z,heading,grid,world,true)??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
+     const obstacle=bikeRiding?(pickMantle(pos.x,pos.z,heading,grid,parkourWorld)??pickVault(pos.x,pos.z,heading,grid,parkourWorld,true)):pickObstacleJump(pos.x,pos.z,heading,grid,parkourWorld);
+     beginVault(obstacle??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
     }
    }
    if(trick){
@@ -779,7 +780,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
      if(pass(xx,zz)){pos.x=xx;pos.z=zz;}else if(skating){boardSpeed*=.28;break;}else{
       if(!stopped&&!swimming&&clock>=vaultAfter&&clock>=nextVaultProbe){
        nextVaultProbe=clock+.13;
-       const exit=autoVaultPlan(pos.x,pos.z,dx,dz,intentX,intentZ,grid,world,xx,zz);
+       const exit=autoVaultPlan(pos.x,pos.z,dx,dz,intentX,intentZ,grid,parkourWorld,xx,zz);
        if(exit){beginVault(exit);break;}
       }
       if(pass(xx,pos.z))pos.x=xx;if(pass(pos.x,zz))pos.z=zz;
@@ -821,7 +822,11 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   aim.set(pos.x+cy*shoulderOffset,pos.y+1.36-swimBlend*.42,pos.z+sy*shoulderOffset);
   const distance=cameraClearance(zoom,i=>{
    const x=aim.x-sy*cp*i,z=aim.z+cy*cp*i,y=aim.y+sp*i,floor=grid.terrain(x,z);
-   return y<Math.max(floor,WATER)+.32||(y<floor+1.85&&world.blocks(x,z));
+   if(y<Math.max(floor,WATER)+.32)return true;
+   if(y>=floor+1.85||!world.blocks(x,z))return false;
+   // Low vaultable walls should not force the camera into the hiker on landing.
+   const lowWall=world.vaultable(x,z);
+   return !lowWall||y<floor+lowWall+.32;
   });
   // Clear space first, then ease back out after the corner instead of snapping twice.
   cameraDistance=Math.min(distance,T.MathUtils.damp(cameraDistance,distance,9,dt));
@@ -897,11 +902,11 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    }
    return null;
   };
-  window.__findVaultFixture=()=>{
+  window.__findVaultFixture=(manual=false)=>{
    for(const id of [1363381883,467987149,1363522586]){const line=data.barriers.find(a=>a[0]===id)[1];
     for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
      for(const t of [.25,.5,.75])for(const side of [-1,1]){const x=a[0]+dx*t+side*dz/l*1.65,z=a[1]+dz*t-side*dx/l*1.65,yaw=Math.atan2(-side*dz,-side*dx);
-      if(gamePassable(grid,x,z,world.blocks)){const goal=pickVault(x,z,yaw,grid,world);if(goal)return [x,z,yaw];}
+      if(gamePassable(grid,x,z,world.blocks)){const goal=pickVault(x,z,yaw,grid,parkourWorld,false,manual);if(goal)return [x,z,yaw];}
      }
     }
    }
