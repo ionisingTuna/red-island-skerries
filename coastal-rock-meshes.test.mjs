@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {fastRock,detailedRock} from './coastal-rock-meshes.js';
+import {fastShrub,detailedShrub} from './coastal-shrub-meshes.js';
 
-for(const [name,mesh,count,limit] of [['Fast',fastRock,16,20],['detailed',detailedRock,72,80]]){
- test(`${name} coastal rock fits the existing batch and triangle budget`,()=>{
+for(const [name,mesh,count,limit] of [['Fast coastal rock',fastRock,16,20],['detailed coastal rock',detailedRock,72,80],['Fast coastal shrub',fastShrub,40,180],['detailed coastal shrub',detailedShrub,52,180]]){
+ test(`${name} fits the existing batch and triangle budget`,()=>{
   const {positions,uv}=mesh;
   assert.equal(positions.length,count*9);
   assert.ok(count<=limit);
