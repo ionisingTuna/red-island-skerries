@@ -12,8 +12,8 @@ A third-person browser walk around the headland in Skerries, Co. Dublin. The out
 
 ## Play
 
-- **Browser (phone or desktop):** open an authorised hosted copy in Safari, Chrome or another current WebGL 2 browser. For phones, use the hosted page rather than the browser's downloaded-file preview. GitHub's file preview is not a game host. This repo is private and GitHub Pages is not enabled here.
-- **Desktop offline:** sign in to GitHub, open `Red-Island-Skerries.html`, click **Download raw file**, then open the saved HTML in a current browser. It makes no network requests during play. The credits link to documentation when you choose to open them.
+- **Browser (phone or desktop):** [Play Red Island, Skerries](https://red-island-skerries.bman3210.workers.dev/) in a current browser with WebGL 2. On a phone, use this hosted version rather than the downloaded-file preview.
+- **Desktop offline:** open [the standalone HTML file](Red-Island-Skerries.html) on GitHub, choose **Download raw file**, then open the downloaded file in your browser. It makes no network requests during play. The credits link to documentation when you choose to open them.
 - **From source:** use Node.js 22.12+ or 20.19+, then `npm ci` and `npm run dev`. Open the local URL Vite shows.
 
 | Input | Controls |
