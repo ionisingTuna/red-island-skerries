@@ -1,4 +1,5 @@
 import {rainFinish} from './visual-weather.js';
+import {springersEdgeRuns,springersFaceRows,springersFaceTint} from './springers-landing-detail.js';
 import {captainsConcreteTint,captainsPourRows,captainsRenderedDeckHeight,captainsWidthSamples} from './captains-approach-detail.js';
 import {headlandWallMaterial,wallSheetUV} from './headland-wall-finish.js';
 import {buildStrand} from './strand-scene.js';
@@ -673,19 +674,31 @@ function offshore(group,data,maps){
  }
 }
 function bathingPlaces(group,sites,grid,maps){
- const concrete=standard(0xaaa69a,maps[3],{vertexColors:true}), side=standard(0x817d70,maps[3],{side:T.DoubleSide});
+ const concrete=standard(0xaaa69a,maps[3],{vertexColors:true}), side=standard(0x817d70,maps[3],{side:T.DoubleSide,vertexColors:true});
  const rail=standard(0x344743), unit=new T.BoxGeometry(1,1,1);
  const neutralConcrete=g=>g.setAttribute('color',new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count*3).fill(1),3));
  neutralConcrete(unit);
  const beam=(a,b,w,material)=>{const start=new T.Vector3(...a),end=new T.Vector3(...b),mid=start.clone().lerp(end,.5),o=mesh(group,unit,material,mid.x,mid.y,mid.z);o.scale.set(w,start.distanceTo(end),w);o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),end.sub(start).normalize());};
  const block=(x,z,y,w,h,l,ang,mt=side)=>{const o=mesh(group,unit,mt,x,y+h/2,z);o.scale.set(w,h,l);o.rotation.y=ang;};
- function platform(ring,y){
-  const poly=ring.slice(0,-1).map(([x,z])=>new T.Vector2(x,z)),P=[],U=[],sideP=[],sideUv=[];
+ function platform(ring,y,weathered=false){
+  const outline=ring.slice(0,-1),poly=outline.map(([x,z])=>new T.Vector2(x,z)),P=[],U=[],sideP=[],sideUv=[],sideC=[];
   for(const tri of T.ShapeUtils.triangulateShape(poly,[]))for(const i of [tri[0],tri[2],tri[1]]){const v=poly[i];P.push(v.x,y-.018,v.y);U.push(v.x*.46,v.y*.46);}
-  for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];for(const [v,h] of [[a,.05],[b,.05],[b,y],[a,.05],[b,y],[a,y]]){sideP.push(v.x,h,v.y);sideUv.push((v.x+v.y)*.5,h*.48);}}
-  for(const [points,uv,mt] of [[P,U,concrete],[sideP,sideUv,side]]){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));if(mt===concrete)neutralConcrete(g);g.computeVertexNormals();mesh(group,g,mt);}
+  if(weathered){
+   const bands=springersFaceRows(.05,y);
+   for(const {a,b,u0,u1} of springersEdgeRuns(outline))for(let i=1;i<bands.length;i++){
+    const low=bands[i-1],top=bands[i];
+    for(const [v,h,u] of [[a,low,u0],[b,low,u1],[b,top,u1],[a,low,u0],[b,top,u1],[a,top,u0]]){
+     sideP.push(v[0],h,v[1]);sideUv.push(u,h*.48);sideC.push(...springersFaceTint(h));
+    }
+   }
+  }else for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];for(const [v,h] of [[a,.05],[b,.05],[b,y],[a,.05],[b,y],[a,y]]){sideP.push(v.x,h,v.y);sideUv.push((v.x+v.y)*.5,h*.48);}}
+  for(const [points,uv,mt] of [[P,U,concrete],[sideP,sideUv,side]]){
+   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(points,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+   if(mt===side&&weathered)g.setAttribute('color',new T.Float32BufferAttribute(sideC,3));else neutralConcrete(g);
+   g.computeVertexNormals();mesh(group,g,mt);
+  }
  }
- platform(sites.captain,sites.capY);platform(sites.spring,sites.sprY);
+ platform(sites.captain,sites.capY);platform(sites.spring,sites.sprY,true);
  const {a,b,len,half,walkY}=sites.approach,ux=(b[0]-a[0])/len,uz=(b[1]-a[1])/len,angle=-Math.atan2(uz,ux);
  const vertices=[],uv=[],colours=[];const seg=30;
  function pt(i,side){const t=i/seg;return [a[0]+ux*len*t-uz*side*half,walkY(t)-.024,a[1]+uz*len*t+ux*side*half];}
@@ -723,7 +736,18 @@ function bathingPlaces(group,sites,grid,maps){
  const edge=(a,b,y,height)=>{const dx=b[0]-a[0],dz=b[1]-a[1];block((a[0]+b[0])/2,(a[1]+b[1])/2,y,Math.hypot(dx,dz),height,.24,-Math.atan2(dz,dx));};
  const r=sites.captain;for(const i of [4,5,6,7])edge(r[i],r[i+1],sites.capY,.82);
  const s=sites.spring;for(const i of [1,2,3,4,6,8])edge(s[i],s[i+1],sites.sprY,.87);
- for(let i=0;i<5;i++)block(162.3+.08*i,-24.9+.39*i,.12,3.1,1.1-i*.18,.47,-.24,concrete);
+ for(let i=0;i<5;i++){
+  // Keep the existing steps and profiles; lay the same metric texture on
+  // their treads and risers so thin blocks don't stretch the stone sideways.
+  const h=1.1-i*.18,y=.12+h/2,g=unit.clone().scale(3.1,h,.47),{position:p,normal:n,uv,color}=g.attributes;
+  for(let k=0;k<p.count;k++){
+   const x=p.getX(k),z=p.getZ(k),height=p.getY(k)+y;
+   if(Math.abs(n.getY(k))>.8)uv.setXY(k,x*.49,z*.49+i*.19);
+   else uv.setXY(k,(Math.abs(n.getX(k))>.8?z:x)*.49,height*.48);
+   color.setXYZ(k,...springersFaceTint(height));
+  }
+  mesh(group,g,concrete,162.3+.08*i,y,-24.9+.39*i).rotation.y=-.24;
+ }
 }
 export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,nightFeatures,cloud={shade:{value:0},full:{value:0},time:{value:0}}){
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud);offshore(group,data,maps);
