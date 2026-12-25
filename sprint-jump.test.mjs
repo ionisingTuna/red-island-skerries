@@ -9,9 +9,9 @@ const plan=(pace,sprint,grid=land,world=clear)=>pickHop(0,0,Math.PI/2,pace,grid,
 test('foot jumps rise higher and sprint input extends a moving jump, not a standing jump',()=>{
  const standing=plan(0,true),walk=plan(WALK_PACE,false),run=plan(SPRINT_PACE,true);
  assert.equal(standing.x,0);assert.equal(standing.sprintHop,false);
- assert.equal(standing.arc,1.05);assert.equal(walk.arc,1.05);
+ assert.equal(standing.arc,1.32);assert.equal(walk.arc,1.32);
  assert.ok(walk.x>1.3&&walk.x<1.6);
- assert.ok(run.x>4.3&&run.x<4.61);assert.equal(run.arc,1.32);assert.ok(run.duration>walk.duration);
+ assert.ok(run.x>4.3&&run.x<4.61);assert.equal(run.arc,1.62);assert.ok(run.duration>walk.duration);
  assert.ok(run.sprintHop);assert.ok(!plan(SPRINT_PACE,false).sprintHop);
 });
 
