@@ -146,12 +146,20 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   if(index===undefined||l<9||x<-324||nz<.52)return;
   const along=(d,out)=>[a[0]+ux*d+nx*out,a[1]+uz*d+nz*out];
   const ladder=along(l*.56,.145),ly=height(ladder[0]);
-  for(const side of [-1,1])fixture(cube,0x636763,ladder[0]+ux*side*.24,ly-.49,ladder[1]+uz*side*.24,.068,1.59,.064,heading);
+  for(const side of [-1,1]){
+   const d=l*.56+side*.24,[rx,rz]=along(d,.145),[mx,mz]=along(d,.060);
+   fixture(cube,0x636763,rx,ly-.49,rz,.068,1.59,.064,heading);
+   // Short brackets reach from the wall into the rail, leaving the rungs clear.
+   for(const drop of [.17,1.02])fixture(cube,0x615950,mx,ly-drop,mz,.105,.083,.173,heading);
+  }
   for(let k=0;k<5;k++)fixture(cube,0x7f8580,ladder[0],ly-.06-k*.27,ladder[1],.51,.05,.05,heading);
   for(const t of [.23,.84]){
-   const [px,pz]=along(l*t,.12),h=height(px);
-   fixture(cube,0x575a54,px,h-.11,pz,.052,.34,.049,heading);
-   fixture(tyre,0x303332,px+nx*.05,h-.56,pz,1,1.08,1,Math.atan2(nx,nz));
+   const d=l*t,[wx,wz]=along(d,0),[ax,az]=along(d,.050),[sx,sz]=along(d,.085),[tx,tz]=along(d,.072),h=height(wx);
+   // The torus is .082 m deep on each side: sink its back 10 mm into the wall.
+   // The strap comes out below the coping and overlaps the upper tyre bead.
+   fixture(cube,0x776456,ax,h-.075,az,.137,.112,.125,heading);
+   fixture(cube,0x57504a,sx,h-.188,sz,.047,.303,.043,heading);
+   fixture(tyre,0x303332,tx,h-.56,tz,1,1.08,1,Math.atan2(nx,nz));
   }
  }
  for(let i=0;i<ring.length;i++){
