@@ -11,6 +11,7 @@ import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
+import {closeToRoofEdge,pickRoofDeparture,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { walkers } from './visitors.js';
 import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
@@ -287,6 +288,9 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
  const pos=new T.Vector3(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
  let yaw=startPoint.yaw,pitch=Number.isFinite(startPoint.pitch)?startPoint.pitch:.20,zoom=5.25,displayYaw=yaw,displayPitch=pitch,face=Math.PI-yaw,movement=0,clock=0,cameraDistance=5.25,shoulderOffset=compact?.42:.80;
  let keyboardSteering=false,steerEase=0,keyFace=0,swimming=false,swimBlend=0,swimPhase=0,skating=false,boardSpeed=0,boardYaw=yaw,boardPhase=0,boardLean=0,boardSteer=0,boardPush=0,boardBrake=0,boardGround='grass',trick=null,trickAfter=0,lastTrick=null,vx=0,vz=0,parkour=null,lastVault=null,vaultAfter=0,nextVaultProbe=0,jumpQueued=false;
+ let roofFeet=null,roofGrip=null;
+ const footLevel=(x,z)=>roofFeet?roofFeet.heightAt(x,z):grid.terrain(x,z);
+ const roofShadowSurface=(x,z)=>roofFeet.heightAt(x,z);
  wireTargets(()=>[flying?flyer:pos,displayYaw]);prebuildNeighbourAreas();
  const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
  let phoneInput=touch,followAim=null,recenterInputYaw=null,settings=touchOptions(),inspectionAltitude=null;
@@ -372,7 +376,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
  $('oneThumb').addEventListener('change',()=>{settings=touchOptions({...settings,oneThumb:$('oneThumb').checked});halt();syncOptions();saveOptions();});
  tap('resetTouch',()=>{settings=touchOptions();halt();syncOptions();saveOptions();});syncOptions();
  function reset(preset='random',stayLocal=false,exactSpot=null){
-  cancelTrial();benchRest.stand();if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=recenterInputYaw=null;
+  cancelTrial();benchRest.stand();if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;roofFeet=roofGrip=null;vaultAfter=nextVaultProbe=0;lastVault=null;vx=vz=boardSpeed=0;followAim=recenterInputYaw=null;
   if(move.id!==null)move.anchor=null;
   startPoint=exactSpot??(stayLocal&&rural?{...inlandRandom(pos.x,pos.z),id:'manowar'}:startingSpot(preset,routes,grid,world.blocks,{x:pos.x,z:pos.z}));pos.set(startPoint.x,grid.terrain(startPoint.x,startPoint.z),startPoint.z);switchArea(pos.x,pos.z);
   motionEffects.clear();coastalExtras.clear();skateChain.bail();skateCueStabilizer.reset();
@@ -417,6 +421,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   $('padHint').hidden=!padPrompts;$('skateHint').hidden=padPrompts||!skating;$('regularHint').hidden=padPrompts||skating||keyboardSteering;$('steeringHint').hidden=padPrompts||skating||!keyboardSteering;root.classList.toggle('using-gamepad',padPrompts);
  }
  function skateMode(state,force=false){
+  if(state&&roofFeet){toast('Jump down to skate');return;}
   if(flying&&state)flyMode(false);if(state===skating||parkour&&!force||swimming&&state)return;
   if(trick&&!force){if(!state){pendingDisembark=!pendingDisembark;if(pendingDisembark)toast('Stepping off after landing.');}return;}
   if(state&&bikeRiding){bikeRiding=false;syncLiving();}
@@ -483,6 +488,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
  for(const season of SEASONS){const b=document.createElement('button');b.type='button';b.textContent=season[0].toUpperCase()+season.slice(1);b.dataset.season=season;b.addEventListener('click',()=>setLiving({season}));$('seasonChoices').append(b);}
  for(const [id,key] of [['dayCycle','dayCycle'],['soundWalk','soundWalk'],['largeLabels','largeLabels'],['colourblind','colourblind'],['reducedMotion','reducedMotion'],['oneHand','oneHand'],['subtitles','subtitles']])$(id).addEventListener('change',()=>setLiving({[key]:$(id).checked}));
  function toggleBike(){
+  if(roofFeet||parkour?.kind==='roof-grab'){toast('Jump down to use the bike');return;}
   if(bikeRiding){bikeRiding=false;toast('Bike parked');syncLiving();return;}
   const nearRack=Math.hypot(pos.x+262,pos.z-398)<28||Math.hypot(pos.x+240,pos.z-468)<28;
   if(!living.bikeUnlocked&&!nearRack){toast('Find a bike rack on Strand Street to unlock the bike');return;}
@@ -701,7 +707,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   let dx=0,dz=0,intentX=0,intentZ=0,sprintJumpHeld=false;
   const swimOk=(x,z)=>!inManowar(x,z)&&!inLink(x,z)&&grid.inBounds(x,z,8)&&grid.terrain(x,z)<=WATER+.16&&grid.sample(x,z,1)>-140&&!world.blocks(x,z)&&!afloat(x,z);
   if(!stopped){
-   if(flying||skating||parkour||trick)swimming=false;
+   if(flying||skating||parkour||trick||roofFeet)swimming=false;
    else{const depth=WATER-grid.terrain(pos.x,pos.z);if(!swimming&&depth>.95&&swimOk(pos.x,pos.z))swimming=true;else if(swimming&&depth<.70)swimming=false;}
    if(!keyboardSteering)steerEase=0;
    const padMove=pad?.move??idleAxes,padLook=pad?.look??idleAxes;heldPadAxes=Math.abs(padMove[0])+Math.abs(padMove[1]);
@@ -744,7 +750,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(18,floor+flyHeight),6,dt);
   }else{
    prev.copy(pos);
-   let vPhase=boardPhase,gaitMetres=0,boardPose=null;
+   let vPhase=boardPhase,gaitMetres=0,boardPose=null;roofGrip=null;
    if(jumpQueued&&(stopped||!skating||boardOut>=.99)){
     jumpQueued=false;
     if(!stopped&&skating&&!trick&&clock>=trickAfter){
@@ -754,8 +760,11 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
      skateCombo=comboScore(skateCombo,trick.kind==='ollie'?'ollie':'grind',boardSpeed);toast(`${trick.kind==='ollie'?'Ollie':'Grind'} · combo x${skateCombo.combo}`);syncLiving();
     }else if(!stopped&&!skating&&!parkour&&clock>=vaultAfter){
      const pace=Math.hypot(intentX,intentZ),heading=pace>.7?Math.atan2(intentX,-intentZ):Math.PI-face;
-     const obstacle=bikeRiding?(pickMantle(pos.x,pos.z,heading,grid,parkourWorld)??pickVault(pos.x,pos.z,heading,grid,parkourWorld,true)):pickObstacleJump(pos.x,pos.z,heading,grid,parkourWorld);
-     beginVault(obstacle??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
+     if(roofFeet)beginVault(pickRoofDeparture(roofFeet,pos.x,pos.z,heading,pace,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35));
+     else{
+      const obstacle=bikeRiding?(pickMantle(pos.x,pos.z,heading,grid,parkourWorld)??pickVault(pos.x,pos.z,heading,grid,parkourWorld,true)):pickObstacleJump(pos.x,pos.z,heading,grid,parkourWorld)??pickRoofLedge(pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35);
+      beginVault(obstacle??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
+     }
     }
    }
    if(trick){
@@ -768,17 +777,19 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
     if(!stopped)parkour.t=Math.min(1,parkour.t+dt/parkour.duration);
     const t=parkour.t,ease=t*t*(3-2*t),progress=parkour.sprintHop?.78*t+.22*ease:ease;
     if(parkour.kind==='mantle'){const q=mantlePose(parkour,t);pos.set(q.x,q.y,q.z);}
+    else if(parkour.kind==='roof-grab'){const q=roofClimbPose(parkour,t);pos.set(q.x,q.y,q.z);if(q.grip>0)roofGrip={x:parkour.hx,y:parkour.top+.026,z:parkour.hz,ux:parkour.ux,uz:parkour.uz,strength:q.grip};}
+    else if(parkour.kind==='roof-drop'){const q=roofDropPose(parkour,t);pos.set(q.x,q.y,q.z);}
     else{pos.x=T.MathUtils.lerp(parkour.fromX,parkour.x,progress);pos.z=T.MathUtils.lerp(parkour.fromZ,parkour.z,progress);pos.y=T.MathUtils.lerp(parkour.fromY,parkour.y,progress)+Math.sin(t*Math.PI)*parkour.arc;}
     face=parkour.yaw!==undefined?Math.PI-parkour.yaw:Math.atan2(parkour.x-parkour.fromX,parkour.z-parkour.fromZ);vMode=parkour.kind||(parkour.climb?'climb':'vault');vPhase=t;
-    if(t>=1){const mode=parkour.kind;parkour=null;vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(mode==='jump'?boardGroundAt(pos.x,pos.z):'rock',2);}
+    if(t>=1){const mode=parkour.kind;if(Object.hasOwn(parkour,'roofTarget'))roofFeet=parkour.roofTarget;parkour=null;vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(roofFeet?'rock':mode==='jump'||mode==='roof-drop'?boardGroundAt(pos.x,pos.z):'rock',2);}
    } else {
-    function pass(x,z){return !afloat(x,z)&&(gamePassable(grid,x,z,world.blocks)&&Math.abs(grid.terrain(x,z)-grid.terrain(pos.x,pos.z))<(!skating&&grid.terrain(pos.x,pos.z)<=WATER+.16?1.7:.46)||!skating&&swimOk(x,z));}
+    function pass(x,z){if(roofFeet)return roofWalkable(roofFeet,x,z,parkourWorld)&&Math.abs(footLevel(x,z)-footLevel(pos.x,pos.z))<.30;return !afloat(x,z)&&(gamePassable(grid,x,z,world.blocks)&&Math.abs(grid.terrain(x,z)-grid.terrain(pos.x,pos.z))<(!skating&&grid.terrain(pos.x,pos.z)<=WATER+.16?1.7:.46)||!skating&&swimOk(x,z));}
     // Keep collision probes close together at the higher paved board speed.
     const steps=Math.max(1,Math.ceil(dt/.024),skating?Math.ceil(boardSpeed*dt/.20):1);
     if(Math.abs(dx)+Math.abs(dz)>.01)for(let j=0;j<steps;j++){
      const xx=pos.x+dx*dt/steps,zz=pos.z+dz*dt/steps;
      if(pass(xx,zz)){pos.x=xx;pos.z=zz;}else if(skating){boardSpeed*=.28;break;}else{
-      if(!stopped&&!swimming&&clock>=vaultAfter&&clock>=nextVaultProbe){
+      if(!roofFeet&&!stopped&&!swimming&&clock>=vaultAfter&&clock>=nextVaultProbe){
        nextVaultProbe=clock+.13;
        const exit=autoVaultPlan(pos.x,pos.z,dx,dz,intentX,intentZ,grid,parkourWorld,xx,zz);
        if(exit){beginVault(exit);break;}
@@ -791,16 +802,16 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
     else if(keyboardSteering){keyFace+=angleDifference(keyFace,Math.PI-yaw)*(1-Math.exp(-12*dt));face=keyFace;}
     else if(change>.0003)face=Math.atan2(pos.x-prev.x,pos.z-prev.z);
     if(!skating&&change>.0003){const forward=(pos.x-prev.x)*Math.sin(face)+(pos.z-prev.z)*Math.cos(face);gaitMetres=forward<0?-change:change;}
-    movement=T.MathUtils.damp(movement,dt?change/dt:0,9,dt);swimPhase=(swimPhase+dt*(1.2+Math.min(movement,3)*1.5))%(Math.PI*2);pos.y=T.MathUtils.damp(pos.y,swimming?WATER-.24+Math.sin(clock*1.6)*.025:grid.terrain(pos.x,pos.z),swimming?7:18,dt);
+    movement=T.MathUtils.damp(movement,dt?change/dt:0,9,dt);swimPhase=(swimPhase+dt*(1.2+Math.min(movement,3)*1.5))%(Math.PI*2);pos.y=T.MathUtils.damp(pos.y,swimming?WATER-.24+Math.sin(clock*1.6)*.025:footLevel(pos.x,pos.z),swimming?7:18,dt);
    }
-   character.root.position.copy(pos);if(!boardPose)character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
+   character.root.position.copy(pos);if(!boardPose&&!roofFeet&&parkour?.kind!=='roof-grab')character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
    swimBlend=T.MathUtils.damp(swimBlend,swimming&&vMode==='walk'?1:0,6,dt);if(swimBlend>.02&&vMode==='walk')vMode='swim';
-   if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut)}))audio.foot(rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
+   if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut),roofGrip}))audio.foot(roofFeet?'rock':rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
    if(boardPose&&skateChain.snapshot().manualActive)boardPose.deckPitch=(boardPose.deckPitch||0)+0.22;showDeck(boardPose);
   }
   if(!stopped&&skating)updateTrial(elapsedTrial);
   switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
-  contactShadow.update(pos.x,pos.z,character.root.rotation.y,pos.y-grid.terrain(pos.x,pos.z),shadowSurface,!flying&&swimBlend<.3);
+  contactShadow.update(pos.x,pos.z,character.root.rotation.y,pos.y-footLevel(pos.x,pos.z),roofFeet?roofShadowSurface:shadowSurface,!flying&&swimBlend<.3&&parkour?.kind!=='roof-grab'&&parkour?.kind!=='roof-drop'&&(!roofFeet||!closeToRoofEdge(roofFeet,pos.x,pos.z,1.65)));
   audio.update(clock,grid.sample(flying?flyer.x:pos.x,flying?flyer.z:pos.z,1),flying);
   audio.board?.(boardGround,skating&&!trick&&!flying&&!stopped&&boardOut>=.99?boardSpeed:0,boardBrake);
   if(!keyboardSteering||skating)keyFace=Math.PI-yaw;displayYaw=T.MathUtils.damp(displayYaw,yaw,keyboardSteering&&!skating?12:18,dt);displayPitch=T.MathUtils.damp(displayPitch,pitch,19,dt);
@@ -822,6 +833,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   aim.set(pos.x+cy*shoulderOffset,pos.y+1.36-swimBlend*.42,pos.z+sy*shoulderOffset);
   const distance=cameraClearance(zoom,i=>{
    const x=aim.x-sy*cp*i,z=aim.z+cy*cp*i,y=aim.y+sp*i,floor=grid.terrain(x,z);
+   if(roofFeet?.inside(x,z)&&y<roofFeet.heightAt(x,z)+.26)return true;
    if(y<Math.max(floor,WATER)+.32)return true;
    if(y>=floor+1.85||!world.blocks(x,z))return false;
    // Low vaultable walls should not force the camera into the hiker on landing.
@@ -854,12 +866,12 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    const lmEl=$('landmarkBanner');if(lmEl){const lm=stopped?null:landmarkBanner.update(flying?flyer.x:pos.x,flying?flyer.z:pos.z,clock);lmEl.hidden=!lm;if(lm){$('landmarkTitle').textContent=lm.title;$('landmarkSubtitle').textContent=lm.subtitle||'';}}}}
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
-  if(debug)window.__walk={wardrobe:wardrobe(),reduced,padPrompts,cloudShadows:cloudSetting,cloudShade:cloud.shade.value,cloudTime:cloud.time.value,swimming,swimBlend,trialMode:trial.mode,trialGate:trial.index,trialMs:trial.ms,x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),groundDetail:groundDetail.counts,harbourProps:harbourProps?.counts??null,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':inLink(pos.x,pos.z)?'link':'coast',activeRegion:inManowar(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'manowar':inLink(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'link':'coast',coastVisible:coast.root.visible,pubVisible:!!pubWorld?.root.visible,linkVisible:!!linkWorld?.root.visible,linkBuilt:!!linkWorld,pubBuilt:!!pubWorld,linkNearPub,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,jumpStyle:parkour?.kind==='jump'?(parkour.sprintHop?'sprint':'normal'):null,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),living:{...living,bikeRiding,combo:skateCombo,counts:livingWorld.counts,weather:livingFrame.weather,culled:livingFrame.culled},speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER,lookoutActive:lookoutZoom.active,fov:camera.fov,spotLink:buildSpotUrl(),favouritesCount:favourites.length,cameraSide:cameraFraming.side,landmark:landmarkBanner.current?.id??null,skateChain:skateChain.snapshot(),resting:benchRest.active,restingBench:benchRest.bench?.id??null,scenicCameraActive:benchRest.active,rainWind:rain.wind,mapView:{zoom:mapZoom,panX:mapPanX,panY:mapPanY},customTarget:target?{id:target.id,name:target.name,x:target.x,z:target.z}:null,inlandLazy:{pubLoaded:!!pubWorld,linkLoaded:!!linkWorld},coastalExtras:{loaded:coastalExtrasLoaded,...coastalExtras.inspect()},harbourPropsLoaded:!!harbourProps};
+  if(debug)window.__walk={wardrobe:wardrobe(),reduced,padPrompts,cloudShadows:cloudSetting,cloudShade:cloud.shade.value,cloudTime:cloud.time.value,swimming,swimBlend,trialMode:trial.mode,trialGate:trial.index,trialMs:trial.ms,x:pos.x,z:pos.z,y:pos.y,scene:sceneKind,wetness:wetness.value,windowGain:windowGain.value,localLightGain:localLightGain.value,lightCount:nightFeatures.lights.length,graphicsMode,adaptiveStep,detailedShadows:renderer.shadowMap.enabled,grassCount:world.plants.grassCount(),groundDetail:groundDetail.counts,harbourProps:harbourProps?.counts??null,geometryCount:renderer.info.memory.geometries,textureCount:renderer.info.memory.textures,programCount:renderer.info.programs?.length,spawn:startPoint.id,region:rural?'manowar':inLink(pos.x,pos.z)?'link':'coast',activeRegion:inManowar(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'manowar':inLink(flying?flyer.x:pos.x,flying?flyer.z:pos.z)?'link':'coast',coastVisible:coast.root.visible,pubVisible:!!pubWorld?.root.visible,linkVisible:!!linkWorld?.root.visible,linkBuilt:!!linkWorld,pubBuilt:!!pubWorld,linkNearPub,yaw,face,displayYaw,pitch,zoom,keyboardSteering,oneThumb:oneThumb(),touchOptions:settings,stickMove:[move.x,move.y],stickLook:[look.x,look.y],cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,cameraDistance,flyX:flyer.x,flyZ:flyer.z,flying,skating,boardSpeed,boardGround,boardLean,boardPush,boardBrake,boardPhase,skateMode:vMode,skateTrick:lastTrick,boardOut,boardPlacement:flying?'hidden':boardOut===0?'backpack':boardOut===1?'ground':'transfer',pendingDisembark,deckVisible:deck.visible,deckY:skating?deckGround.y:null,deckPitch:skating?deckAngles.x:null,deckYaw:skating?deckAngles.y:null,simulationSeconds:clock,parkour:!!parkour,jumpStyle:parkour?.kind==='jump'?(parkour.sprintHop?'sprint':'normal'):null,vaultProgress:parkour?.t??0,lastVault,parkourStage:parkour?.kind==='mantle'?mantlePose(parkour,parkour.t).stage:parkour?.kind==='roof-grab'?roofClimbPose(parkour,parkour.t).stage:null,roof:roofFeet?.id??null,roofHandError:roofGrip?character.roofHandError?.()??null:null,npc:visitors.positions(),routes:routes.length,model:character.model,fishCount,joysticks:[move.id!==null,look.id!==null],audio:audio.debug(),living:{...living,bikeRiding,combo:skateCombo,counts:livingWorld.counts,weather:livingFrame.weather,culled:livingFrame.culled},speed:movement,gait:character.gaitPhase?.()??null,bodyYaw:character.root.rotation.y,turnPose:character.turnPose?.()??null,shore:grid.sample(pos.x,pos.z,1),frames,ratio,triangles:renderer.info.render.triangles,draws:renderer.info.render.calls,frameMs:frame*1000,renderCpuMs:performance.now()-renderAt,pressed:[...keys],modal:stopped,water:WATER,lookoutActive:lookoutZoom.active,fov:camera.fov,spotLink:buildSpotUrl(),favouritesCount:favourites.length,cameraSide:cameraFraming.side,landmark:landmarkBanner.current?.id??null,skateChain:skateChain.snapshot(),resting:benchRest.active,restingBench:benchRest.bench?.id??null,scenicCameraActive:benchRest.active,rainWind:rain.wind,mapView:{zoom:mapZoom,panX:mapPanX,panY:mapPanY},customTarget:target?{id:target.id,name:target.name,x:target.x,z:target.z}:null,inlandLazy:{pubLoaded:!!pubWorld,linkLoaded:!!linkWorld},coastalExtras:{loaded:coastalExtrasLoaded,...coastalExtras.inspect()},harbourPropsLoaded:!!harbourProps};
  }
  character.root.rotation.y=face;
  if(debug)window.__setWalkFixture=(x,z,newYaw,newPitch=.23)=>{
    if(!gamePassable(grid,x,z,world.blocks))throw new Error('Fixture is outside the playable land');
-   halt();vx=vz=boardSpeed=0;if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;lastVault=null;vaultAfter=nextVaultProbe=0;pos.set(x,grid.terrain(x,z),z);switchArea(x,z);yaw=displayYaw=newYaw;pitch=displayPitch=newPitch;face=Math.PI-yaw;
+   halt();vx=vz=boardSpeed=0;if(flying)flyMode(false);trick=null;trickAfter=0;lastTrick=null;if(skating)skateMode(false,true);boardOut=0;pendingDisembark=false;parkour=null;roofFeet=roofGrip=null;lastVault=null;vaultAfter=nextVaultProbe=0;pos.set(x,grid.terrain(x,z),z);switchArea(x,z);yaw=displayYaw=newYaw;pitch=displayPitch=newPitch;face=Math.PI-yaw;
    character.root.rotation.y=face;character.resetMotion?.();movement=0;zoom=cameraDistance=5.25;forceShadow=true;
  };
  if(debug){
@@ -898,6 +910,20 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
     if(l<1.1)continue;
     for(const t of [.5,.25,.75])for(const side of [-1,1]){const x=a[0]+dx*t+side*dz/l*1.31,z=a[1]+dz*t-side*dx/l*1.31,yaw=Math.atan2(-side*dz,-side*dx);
      if(gamePassable(grid,x,z,world.blocks)){const plan=pickMantle(x,z,yaw,grid,world);if(plan)return {fixture:[x,z,yaw],plan};}
+    }
+   }
+   return null;
+  };
+  window.__findRoofFixture=()=>{
+   const ids=[594691006,594691009,1363522600,1302308435];
+   for(const [id,ring] of [...data.buildings].sort((a,b)=>(ids.includes(b[0])?10-ids.indexOf(b[0]):0)-(ids.includes(a[0])?10-ids.indexOf(a[0]):0))){
+    for(let i=1;i<ring.length;i++){
+     const a=ring[i-1],b=ring[i],dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<1.2)continue;
+     for(const t of [.50,.30,.70])for(const s of [-1,1]){
+      const x=a[0]+dx*t+s*dz/l*1.35,z=a[1]+dz*t-s*dx/l*1.35,h=Math.atan2(-s*dz,-s*dx);
+      const plan=pickRoofLedge(x,z,h,grid,parkourWorld);
+      if(plan?.roofTarget.id===id&&pickRoofDeparture(plan.roofTarget,plan.x,plan.z,h+Math.PI,WALK_PACE,grid,parkourWorld,false).kind==='roof-drop')return {fixture:[x,z,h],target:[plan.x,plan.y,plan.z],rise:plan.top-grid.terrain(x,z),roof:id};
+     }
     }
    }
    return null;

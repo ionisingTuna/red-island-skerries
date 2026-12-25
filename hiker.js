@@ -64,7 +64,7 @@ export function hiker(scene,wetness={value:0}){
  let phase=0, lastHalf=0, blend=0;
  // Two-link foot targets give the stance phase a firm heel-to-toe contact.
  const upper=.365, lower=.35, neutralHip=.94, saturate=T.MathUtils.clamp;
- return {root,packSocket,setWardrobe,update(dt,speed,yaw){
+ return {root,packSocket,setWardrobe,update(dt,speed,yaw,{mode,phase:movePhase=0}={}){
   if(lastWet!==wetness.value){lastWet=wetness.value;M.warm.color.copy(shoulderColour).multiplyScalar(1.-lastWet*.32);}
   root.rotation.y += angleDifference(root.rotation.y,yaw)*(1-Math.exp(-13*dt));
   blend=T.MathUtils.damp(blend,saturate(speed/.92,0,1),13,dt);
@@ -89,6 +89,13 @@ export function hiker(scene,wetness={value:0}){
    const arm=Math.cos(t+j*Math.PI);
    a.shoulder.rotation.x=arm*(.34+sprint*.38)*blend;
    a.elbow.rotation.x=-.08-(.20+sprint*.77+Math.max(0,-arm)*.20)*blend;
+  }
+  if(mode==='roof-grab'){
+   const rise=saturate(movePhase/.25,0,1)*(1-saturate((movePhase-.66)/.27,0,1));
+   const tuck=Math.sin(Math.PI*saturate((movePhase-.32)/.68,0,1));
+   main.rotation.x=.23*tuck;
+   for(const [i,a] of axes.entries()){a.shoulder.rotation.x=-2.32*rise;a.elbow.rotation.x=.38*rise;a.hip.rotation.x=-(.70+i*.16)*tuck;a.knee.rotation.x=.86*tuck;}
+   return false;
   }
   const half=Math.floor(phase*2+.001), contact=half!==lastHalf&&speed>.55;lastHalf=half;
   return contact;

@@ -42,6 +42,8 @@ While skating, Space or the phone’s Ollie button pops the board up to 1.45 m a
 
 - Walk or run into a low wall or ledge to vault automatically if there is room on the other side. You can also face a low wall and press Space or tap Jump to vault it without having to run into it. Jump near an eligible short fence to vault it, or face a reachable taller stone wall to grab and pull over it. Try Stone wall on the play page or in Map → Start somewhere else. Buildings, high fences, taller seawalls and unsafe landings stay blocked. The mapped Harbour path has an open gap in its wall with short rails on both sides.
 
+- Choose **Low roof** under Map → Start somewhere else, or start with `?start=roof`. Face the building and press Jump to grab its low edge, pull up, and walk on the roof. Jump outward toward clear, dry ground to come down. Tall or steep roofs and unsafe landing areas stay blocked.
+
 - The Martello Tower has a revised tapered profile, a corbelled projection and hand-made grey stonework with rain marks. Mapped walls around the path have a matching coastal stone palette. The hiker’s nose is less red, without recolouring the coat.
 
 - Open Controls (?) and choose Phone controls to adjust move sensitivity, look sensitivity, and how much stick travel registers around the center. The optional one-thumb ground mode follows the direction you move; pull back to brake on a board. Flight keeps both sticks. Supported browsers remember the settings locally.
