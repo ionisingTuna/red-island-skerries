@@ -3,15 +3,27 @@ import {angleDifference,clamp,gamePassable,mix,smooth} from './geography.js';
 export const OLLIE_HEIGHT=1.45;
 const OLLIE_AIR_TIME=.76;
 
-// Tracks come from the same points as the visible rails and wall tops.
+// Tracks come from the same points as the visible rails, walls and kerbs.
+const trackRules={
+ rail:{length:2.05,edge:.38,ride:.83,rise:.36,drop:.27,lead:.78},
+ wall:{length:2.45,edge:.49,ride:1,rise:.29,drop:.20,lead:.88},
+ ledge:{length:2.35,edge:.45,ride:.92,rise:.15,drop:.10,lead:.85},
+ kerb:{length:3.15,edge:.60,ride:1.12,rise:.046,drop:.026,lead:.90},
+};
 export function skateTrack(kind,points,owner){
- const [x,,z]=points[0],end=points.at(-1),length=Math.hypot(end[0]-x,end[2]-z);
- if(length<3.15||Math.abs(end[1]-points[0][1])>length*.28)return null;
+ const [x,,z]=points[0],end=points.at(-1),length=Math.hypot(end[0]-x,end[2]-z),rules=trackRules[kind];
+ if(!rules||length<rules.length||Math.abs(end[1]-points[0][1])>length*.28)return null;
  const ux=(end[0]-x)/length,uz=(end[2]-z)/length;
- return {kind,owner,x,z,length,ux,uz,points};
+ const stops=kind==='kerb'?points.map(([px,,pz])=>(px-x)*ux+(pz-z)*uz):null;
+ return {kind,owner,x,z,length,ux,uz,points,stops};
 }
 const point=(p,d)=>{
- const i=clamp(Math.floor(d/p.length*(p.points.length-1)),0,p.points.length-2),t=clamp(d/p.length*(p.points.length-1)-i,0,1);
+ let i=clamp(Math.floor(d/p.length*(p.points.length-1)),0,p.points.length-2),t=clamp(d/p.length*(p.points.length-1)-i,0,1);
+ if(p.stops){
+  while(i>0&&d<p.stops[i])i--;
+  while(i<p.stops.length-2&&d>p.stops[i+1])i++;
+  t=clamp((d-p.stops[i])/(p.stops[i+1]-p.stops[i]),0,1);
+ }
  return [p.x+p.ux*d,p.tops?p.tops[i]:mix(p.points[i][1],p.points[i+1][1],t),p.z+p.uz*d];
 };
 function lineClear(a,b,check){
@@ -26,20 +38,23 @@ export function planSkateTrick(from,yaw,speed,grid,world){
  if(speed>=1.25)for(const track of (world.skateTracks||[])){
   const {ux,uz,length}=track,normalX=-uz,normalZ=ux,off=(x-track.x)*normalX+(z-track.z)*normalZ;
   const along=(x-track.x)*ux+(z-track.z)*uz,dot=vx*ux+vz*uz,dir=Math.sign(dot);
-  if(Math.abs(dot)<.65||Math.abs(off)<.72||Math.abs(off)>1.58||along<-.60||along>length+.60)continue;
-  const lead=clamp(.80+speed*.24,1.07,2.0),start=along+dir*lead;
-  if(start<.68||start>length-.68)continue;
-  const ride=Math.min(dir>0?length-.68-start:start-.68,1.25+speed*.59,4.45);
-  if(ride<1.32)continue;
+  const rules=trackRules[track.kind];if(!rules||along<-.60||along>length+.60||Math.abs(dot)<.65||Math.abs(off)<.72||Math.abs(off)>1.58)continue;
+  const compact=length<3.65||track.kind==='kerb',low=track.kind==='kerb'||track.kind==='ledge';
+  const edge=compact?rules.edge:.68,lead=compact?clamp(rules.lead+speed*.12,.97,1.57):clamp(.80+speed*.24,1.07,2.0),start=along+dir*lead;
+  if(start<edge||start>length-edge)continue;
+  const ride=Math.min(dir>0?length-edge-start:start-edge,1.25+speed*.59,4.45);
+  if(ride<(compact||low?rules.ride:1.32))continue;
   const take=point(track,start),leave=point(track,start+dir*ride);
-  if(take[1]-y<.36||take[1]-y>1.36||Math.abs(leave[1]-take[1])>.42)continue;
-  // Stay on the approach side, and require a full dry landing off the wall.
+  if(take[1]-y<rules.rise||take[1]-y>1.36||Math.abs(leave[1]-take[1])>(low?.30:.42))continue;
+  // Stay on the approach side and require a full dry, low-grade runout.
   const side=Math.sign(off),nx=normalX*side,nz=normalZ*side,uxDir=ux*dir,uzDir=uz*dir;
   const lx=leave[0]+nx*1.05+uxDir*.30,lz=leave[2]+nz*1.05+uzDir*.30,land=[lx,grid.terrain(lx,lz),lz];
-  if(![[0,0],[.25,0],[-.25,0],[0,.25],[0,-.25]].every(([a,b])=>dry(lx+a,lz+b)))continue;
-  if(land[1]<leave[1]-1.55||land[1]>leave[1]-.27)continue;
-  // Keep coastal safety barriers out of the trick line, even when one side is dry.
-  if(!gamePassable(grid,take[0]-nx*.88,take[2]-nz*.88)||!gamePassable(grid,leave[0]-nx*.88,leave[2]-nz*.88))continue;
+  if(![[0,0],[.26,0],[-.26,0],[0,.26],[0,-.26],[uxDir*.72,uzDir*.72],[uxDir*.72+nx*.23,uzDir*.72+nz*.23],[uxDir*.72-nx*.23,uzDir*.72-nz*.23]].every(([a,b])=>dry(lx+a,lz+b)&&Math.abs(grid.terrain(lx+a,lz+b)-land[1])<=.23))continue;
+  if(land[1]<leave[1]-(track.kind==='kerb'?.32:low?1.20:1.55)||land[1]>leave[1]-rules.drop)continue;
+  // Keep safety barriers out, including lines with a dry but steep drop beyond them.
+  const sideDry=(a,b)=>gamePassable(grid,a,b),farTake=[take[0]-nx*.88,take[1],take[2]-nz*.88],farLeave=[leave[0]-nx*.88,leave[1],leave[2]-nz*.88];
+  if(!sideDry(farTake[0],farTake[2])||!lineClear(farTake,farLeave,sideDry))continue;
+  if(low&&[take,leave].some(([a,,b])=>Math.abs(grid.terrain(a-nx*.88,b-nz*.88)-grid.terrain(a+nx*.88,b+nz*.88))>.49))continue;
   const across=(a,b)=>gamePassable(grid,a,b,(xx,zz)=>world.skateBlocked(xx,zz,track.owner));
   if(!lineClear(from,take,across)||!lineClear(take,leave,across)||!lineClear(leave,land,across))continue;
   const heading=Math.atan2(uxDir,-uzDir),cost=Math.abs(off)+Math.abs(angleDifference(yaw,heading))*.40;

@@ -469,8 +469,8 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
      const cap=addBox(group,l/n+.065,.081,thickness+.13,topStone,px,y+h+.06,pz);cap.rotation.y=dir;
      tops.push(y+h+.1005);
     }
-    if(kind==='wall'&&h<=1.18&&tops.every((y,i)=>i===0||Math.abs(y-tops[i-1])<=.10)){
-     const t=skateTrack('wall',Array.from({length:n+1},(_,j)=>[T.MathUtils.lerp(x,ex,j/n),tops[Math.min(n-1,j)],T.MathUtils.lerp(z,ez,j/n)]),owner);
+    if((kind==='wall'||kind==='retaining_wall'&&hh<=.95)&&h<=1.18&&tops.every((y,i)=>i===0||Math.abs(y-tops[i-1])<=.10)){
+     const t=skateTrack(kind==='retaining_wall'?'ledge':'wall',Array.from({length:n+1},(_,j)=>[T.MathUtils.lerp(x,ex,j/n),tops[Math.min(n-1,j)],T.MathUtils.lerp(z,ez,j/n)]),owner);
      if(t)skateTracks.push({...t,tops});
     }
    }
@@ -788,7 +788,7 @@ function bathingPlaces(group,sites,grid,maps){
 export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,nightFeatures,cloud={shade:{value:0},full:{value:0},time:{value:0}}){
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures,wetness);
- buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers);
+ buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers,build.skateTracks);
  pathBenches(structures,grid,data,build);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}

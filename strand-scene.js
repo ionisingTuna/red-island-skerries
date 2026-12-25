@@ -2,6 +2,7 @@ import * as T from 'three';
 import {renderedGround} from './geography.js';
 import {monumentStoneFinish} from './strand-monument-stone.js';
 import {crossingHalfLength,crossingKerbLift,crossingRibbonCuts,markingClearOfCrossing} from './strand-crossing-detail.js';
+import {skateTrack} from './skate-tricks.js';
 import {monumentBlocked,storefrontFace,strandCrossings,strandLandmarks,strandRoads,strandStreetLife} from './strand-layout.js';
 
 const material=(color,map=null)=>new T.MeshStandardMaterial({color,map,roughness:.82});
@@ -12,7 +13,7 @@ function signedCanvas(){
  g.fillStyle='#25312a';g.font='bold 51px Georgia';g.textAlign='center';g.textBaseline='middle';g.fillText("GERRY'S FRESH FOODS",256,39,470);
  const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;return tx;
 }
-export function buildStrand(group,grid,data,maps,quality,lights,blockers){
+export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTracks=[]){
  const ground=(x,z)=>renderedGround(grid.terrain,x,z,quality);
  const stone=material(0xb8b1a5,maps[5]),edge=material(0x9c9886),iron=material(0x222c29),plaque=material(0xd4c4a7);
  stone.vertexColors=true;
@@ -257,11 +258,21 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
   if(shaped)cuts.push(...crossingRibbonCuts(a[1]+nz*offset,b[1]+nz*offset,strandCrossings));
   cuts.sort((p,q)=>p-q);
   const pt=(t,v)=>{const x=a[0]+dx*t+nx*v,z=a[1]+dz*t+nz*v;return [x,ground(x,z)+(shaped?lift(z):lift),z];};
+  const middle=(p,q)=>[(p[0]+q[0])*.5,(p[1]+q[1])*.5,(p[2]+q[2])*.5];
+  let run=[];
+  const seal=()=>{if(run.length>1){const track=skateTrack('kerb',run,{});if(track)skateTracks.push(track);}run=[];};
   for(let i=1;i<cuts.length;i++){
    const t=cuts[i-1],u=cuts[i];if(u-t<1e-7)continue;
    const p=pt(t,offset-width/2),q=pt(u,offset-width/2),r=pt(u,offset+width/2),s=pt(t,offset+width/2);
    triangle(m,p,r,q);triangle(m,p,s,r);
+   if(m===curb){
+    const start=middle(p,s),end=middle(q,r);
+    // Keep dipped crossing ramps out of the slide. These are exact mesh strip vertices.
+    if(!shaped||Math.min(lift(p[2]),lift(q[2]),lift(r[2]),lift(s[2]))>=.0685){if(!run.length)run.push(start);run.push(end);}
+    else seal();
+   }
   }
+  seal();
  }
  for(const [id,src] of strandRoads(data)){
   if(![1496821589,6167651,23404923].includes(id))continue;

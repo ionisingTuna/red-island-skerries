@@ -52,7 +52,7 @@ export function evaluateSkateCue({
   if (speed >= MIN_TRICK_SPEED && from && grid && world) {
     const plan = planSkateTrick(from, yaw, speed, grid, world);
     if (plan?.track) {
-      const target = plan.track.kind === 'rail' ? 'rail' : 'wall';
+      const target = plan.track.kind;
       return {
         kind: 'line-ready',
         trackKind: target,

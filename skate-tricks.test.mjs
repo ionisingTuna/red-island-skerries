@@ -62,3 +62,29 @@ test('late presses, standing jumps, rail hits, and obstructed paths do not kickf
   assert.equal(beginKickflip(planSkateTrick(approach,east,speed,grid,w),t),false);
  }
 });
+
+test('short rails, low ledges and kerbs use distinct physical heights and land back on the entry side',()=>{
+ for(const [kind,length,height] of [['rail',2.65,.98],['ledge',3.1,.24],['kerb',4.7,.069]]){
+  const entry=[-.21,1,1.10],track=skateTrack(kind,[[0,1+height,0],[.74,1+height,0],[length,1+height,0]],owner);
+  assert.ok(track);
+  const t=planSkateTrick(entry,east,1.72,grid,{...world,skateTracks:[track],blocks:()=>false});
+  assert.equal(t.kind,kind);assert.ok(t.ride>=.83);
+  const slide=skateTrickPose(t,t.pop+t.slide*.5),end=skateTrickPose(t,t.pop+t.slide+t.out);
+  assert.ok(Math.abs(slide.y-1-height)<1e-8);assert.equal(slide.z,0);
+  assert.ok(slide.x>0&&slide.x<length);assert.ok(end.z>1&&Math.abs(end.y-1)<1e-8);
+ }
+});
+
+test('a low ride rejects ramp-height paint, unsafe far-side grade and a blocked or steep runout',()=>{
+ const entry=[.1,1,1.1],span=(height)=>skateTrack('kerb',[[0,1+height,0],[4.7,1+height,0]],owner);
+ const env={...world,skateTracks:[span(.069)],blocks:()=>false};
+ const clean=planSkateTrick(entry,east,1.72,grid,env);assert.equal(clean.kind,'kerb');
+ const [lx,,lz]=clean.land;
+ for(const [g,w] of [
+  [grid,{...env,skateTracks:[span(.025)]}],
+  [{...grid,terrain:(_x,z)=>z<-.70?1.78:1},env],
+  [{...grid,sample:(x,z)=>z<-.70&&x>2&&x<3?0:6},env],
+  [{...grid,terrain:(x,z)=>x>lx+.45&&z>.72?1.28:1},env],
+  [grid,{...env,blocks:(x,z)=>x>lx+.45&&Math.abs(z-lz)<.31}],
+ ])assert.equal(planSkateTrick(entry,east,1.72,g,w).kind,'ollie');
+});
