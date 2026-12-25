@@ -1,8 +1,9 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import { WATER,clamp,mix,pointInPolygon } from './geography.js';
+import {quayCopingRows,quayDeckHeight as height,quayEdgePoints,quayGradeBreaks,quayWashBreaks,quayWashColour} from './quay-edge.js';
 const PIER=299252824;
-const section=-333.5, pierTop=1.22;
+const section=-333.5;
 function clipX(ring,line,keepRight){const out=[];if(!ring.length||!Number.isFinite(line))return ring;
  for(let i=0;i<ring.length;i++){
  const a=ring[(i+ring.length-1)%ring.length],b=ring[i],ai=keepRight?a[0]>=line:a[0]<=line,bi=keepRight?b[0]>=line:b[0]<=line;
@@ -13,8 +14,7 @@ export function pierSurface(data){
  const row=data.areas.find(a=>a[0]===PIER),ring=row?clipX(row[1].slice(0,-1),section,true):[];
  const xmin=ring.reduce((m,[x])=>Math.min(m,x),Infinity),xmax=ring.reduce((m,[x])=>Math.max(m,x),-Infinity);
  const zmin=ring.reduce((m,[,z])=>Math.min(m,z),Infinity),zmax=ring.reduce((m,[,z])=>Math.max(m,z),-Infinity);
- function height(x,z){if(x<xmin||x>xmax||z<zmin||z>zmax||!pointInPolygon(x,z,ring))return null;return pierTop+(Math.min(1,Math.max(0,(x+237)/16))*.18);}
- return {ring,height};
+ return {ring,height:(x,z)=>x<xmin||x>xmax||z<zmin||z>zmax||!pointInPolygon(x,z,ring)?null:height(x)};
 }
 // The approach follows the mapped service road, not the coarse coastal height raster.
 // Its small set of triangles is also the movement/camera/shadow surface.
@@ -48,7 +48,7 @@ export function pierApproach(data,pier,land){
  const nearStart=(x,z)=>Math.abs(x-a[0])<2&&Math.abs(z-a[1])<half+1;
  return {rows,height,front,opening:[mid-half,mid+half],nearStart};
 }
-function meshArrays(p,u,mat){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.receiveShadow=true;return m;}
+function meshArrays(p,u,mat,colours){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(u,2));if(colours)g.setAttribute('color',new T.Float32BufferAttribute(colours,3));g.computeVertexNormals();const m=new T.Mesh(g,mat);m.receiveShadow=true;return m;}
 function surface(ring,style,material){const xy=ring.map(p=>new T.Vector2(...p)),P=[],U=[];
  for(const q of T.ShapeUtils.triangulateShape(xy,[]))for(const i of [q[0],q[2],q[1]]){
   const [x,z]=ring[i];P.push(x,style(x,z),z);U.push(x*.63,z*.63);
@@ -87,11 +87,10 @@ function quayDeckMap(source){
 }
 export function harbour(scene,pier,maps,grid,approach,nightFeatures){
  const {ring}=pier;if(!ring.length)return {update(){}};
- const top=std(0xa7a093,{map:quayDeckMap(maps[3]),side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide}),iron=std(0x3a4140,{roughness:.45,metalness:.65}),rope=std(0x7f7769,{roughness:1});
+ const top=std(0xa7a093,{map:quayDeckMap(maps[3]),side:T.DoubleSide}),wall=std(0x827e76,{map:maps[5],side:T.DoubleSide,vertexColors:true}),iron=std(0x3a4140,{roughness:.45,metalness:.65}),rope=std(0x7f7769,{roughness:1});
  nightFeatures?.addFloor(top);
- const height=(x)=>pierTop+Math.min(1,Math.max(0,(x+237)/16))*.18;
  // Slice at elevation changes so the drawn deck agrees with its movement height.
- const bounds=[-237,-221];
+ const bounds=quayGradeBreaks;
  for(const [i,line] of bounds.entries()){
   const lo=bounds[i-1]??-Infinity;
   const piece=clipX(clipX(ring,lo,true),line,false);
@@ -104,25 +103,42 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   for(const [x,y,z] of [nw,ne,sw,ne,se,sw]){A.push(x,y+.012,z);V.push(x*.63,z*.63);}
  }
  if(A.length)scene.add(meshArrays(A,V,top));
- const P=[],U=[], cube=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,8);
+ const P=[],U=[],C=[], cube=new T.BoxGeometry(1,1,1),cyl=new T.CylinderGeometry(1,1,1,8);
  const add=(g,mt,x,y,z,sx,sy,sz,parent=scene)=>{const m=new T.Mesh(g,mt);m.scale.set(sx,sy,sz);m.position.set(x,y,z);m.receiveShadow=true;parent.add(m);return m;};
  const fixtureMaterial=std(0xffffff,{vertexColors:true,roughness:.8,metalness:.06}),fixtureBins=new Map(),fixtureColor=new T.Color();
  const tyre=new T.TorusGeometry(.39,.082,6,12);
+ function bin(geo,x,z){const k=Math.floor(x/32)+','+Math.floor(z/32);if(!fixtureBins.has(k))fixtureBins.set(k,[]);fixtureBins.get(k).push(geo);}
  function fixture(geo,tint,x,y,z,sx,sy,sz,yaw=0){
-  const k=Math.floor(x/32)+','+Math.floor(z/32),g=geo.index?geo.toNonIndexed():geo.clone();
+  const g=geo.index?geo.toNonIndexed():geo.clone();
   g.scale(sx,sy,sz);g.rotateY(yaw);g.translate(x,y,z);fixtureColor.setHex(tint);
   const attr=new Float32Array(g.attributes.position.count*3);for(let i=0;i<attr.length;i+=3){attr[i]=fixtureColor.r;attr[i+1]=fixtureColor.g;attr[i+2]=fixtureColor.b;}
-  g.setAttribute('color',new T.BufferAttribute(attr,3));if(!fixtureBins.has(k))fixtureBins.set(k,[]);fixtureBins.get(k).push(g);
+  g.setAttribute('color',new T.BufferAttribute(attr,3));bin(g,x,z);
  }
- function retaining(a,b,lowA,lowB,highA,highB){
-  const l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l<.01)return;
-  for(const [v,y,m] of [[a,lowA,0],[b,lowB,l],[b,highB,l],[a,lowA,0],[b,highB,l],[a,highA,0]]){P.push(v[0],y,v[1]);U.push(m*.22,y*.37);}
+ function retaining(a,b,lowA,lowB,highA,highB,offset=0){
+  const l=Math.hypot(a[0]-b[0],a[1]-b[1]);if(l<.01)return 0;
+  const levels=[[lowA,lowB],...quayWashBreaks.map(y=>[clamp(y,lowA,highA),clamp(y,lowB,highB)]),[highA,highB]];
+  for(let i=1;i<levels.length;i++){
+   const [aa,bb]=levels[i-1],[aaa,bbb]=levels[i];if(aa===aaa&&bb===bbb)continue;
+   for(const [v,y,d] of [[a,aa,0],[b,bb,l],[b,bbb,l],[a,aa,0],[b,bbb,l],[a,aaa,0]]){
+    P.push(v[0],y,v[1]);U.push((offset+d)*.22,y*.37);C.push(...quayWashColour(y));
+   }
+  }
+  return l;
+ }
+ function coping(a,b,x,z){
+  const V=[],X=[],paint=[],rows=quayCopingRows(a,b),colour=new T.Color();
+  function face(pts,tint){colour.setHex(tint);for(const j of [0,1,2,0,2,3]){V.push(...pts[j]);X.push(j===1||j===2?1:0,j>=2?1:0);paint.push(colour.r,colour.g,colour.b);}}
+  for(let i=1;i<rows.length;i++)for(let j=0;j<4;j++){
+   const k=(j+1)%4;face([rows[i-1][j],rows[i][j],rows[i][k],rows[i-1][k]],j===1?0xb2a99a:0x90897d);
+  }
+  if(rows.length){face([rows[0][0],rows[0][1],rows[0][2],rows[0][3]],0x90897d);face([...rows.at(-1)].reverse(),0x90897d);bin(meshArrays(V,X,fixtureMaterial,paint).geometry,x,z);}
  }
  function edge(a,b,posts,index){
   const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.2)return;
-  retaining(a,b,-2.2,-2.2,height(a[0]),height(b[0]));
-  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=height(x),ux=dx/l,uz=dz/l,heading=-Math.atan2(dz,dx);
-  fixture(cube,0xa49c8d,x,y+.008,z,l,.13,.235,heading);
+  const points=quayEdgePoints(a,b);let offset=0;
+  for(let i=1;i<points.length;i++){const p=points[i-1],q=points[i];offset+=retaining(p,q,-2.2,-2.2,height(p[0]),height(q[0]),offset);}
+  const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,ux=dx/l,uz=dz/l,heading=-Math.atan2(dz,dx);
+  coping(a,b,x,z);
   let nx=uz,nz=-ux;if(pointInPolygon(x+nx*.7,z+nz*.7,ring)){nx=-nx;nz=-nz;}
   if(posts)for(let d=3;d<l-1;d+=12){const px=a[0]+ux*d,pz=a[1]+uz*d;fixture(cyl,0x3a4140,px,height(px)+.20,pz,.103,.44,.103);fixture(cyl,0x625148,px,height(px)+.40,pz,.148,.10,.148);}
   // Fixed berth ladders and hanging tyre fenders are documented at Skerries.
@@ -149,7 +165,7 @@ export function harbour(scene,pier,maps,grid,approach,nightFeatures){
   const [x,y,z]=approach.rows[i-1][side],[xx,yy,zz]=approach.rows[i][side];
   retaining([x,z],[xx,zz],-.20,-.20,y+.012,yy+.012);
  }
- if(P.length)scene.add(meshArrays(P,U,wall));
+ if(P.length)scene.add(meshArrays(P,U,wall,C));
  for(const parts of fixtureBins.values()){
   const g=mergeGeometries(parts);for(const p of parts)p.dispose();
   if(g){g.computeBoundingSphere();const m=new T.Mesh(g,fixtureMaterial);m.receiveShadow=true;scene.add(m);}
