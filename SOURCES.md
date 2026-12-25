@@ -78,6 +78,8 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 
 - The Garda station uses [OpenStreetMap building 299257774](https://www.openstreetmap.org/way/299257774), identified by the station, adjoining frontage and Methodist church sequence in [Fingal’s conservation statement, p. 17, fig. 17](https://www.fingal.ie/sites/default/files/2019-04/Skerries%20ACA%20SoC.pdf). The [station map pin](https://www.openstreetmap.org/node/599393337) is outside the footprint. The [National Inventory record 11311026](https://lookaroundireland.ie/heritage/fingal/11311026-skerries-garda-siochana-station) informs the four bays, sash windows, limestone doorcase, slate roof and chimney stacks. The garden and exterior heights are approximations; the existing footprint, collision and roads are unchanged. No photographs or official emblems are embedded.
 
+- [McLoughlin's Lane](https://www.openstreetmap.org/way/50459583) follows the mapped paved footway from the [Strand Street roundabout](https://www.openstreetmap.org/way/23404933) to [South Strand](https://www.openstreetmap.org/way/23404955). The map now shows the whole connection. The in-world name sign is game wayfinding, not a surveyed sign. The lane stops at the street, not at a beach entrance.
+
 ## Courtlough and Man O'War
 
 - `manowar-data.json` contains a separate ODbL vector map of public roads, mapped buildings, fields and walls around the [Man O'War building footprint](https://www.openstreetmap.org/way/65473843). [OpenStreetMap map API extract](https://api.openstreetmap.org/api/0.6/map.json?bbox=-6.1895,53.5585,-6.1782,53.5653), retrieved 22 December 2026. Use `python build-manowar.py <osm-json> <copernicus-geotiff> manowar-data.json` to rebuild.
