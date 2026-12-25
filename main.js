@@ -186,6 +186,8 @@ async function start(){
  const low=debug&&query.has('software');
  let rememberedQuality='auto';try{if(!debug)rememberedQuality=localStorage.getItem(QUALITY_STORAGE_KEY)??'auto';}catch{}
  const startQuality=qualityId(initialGraphics??query.get('graphics')??(capture?'high':rememberedQuality));
+ // Slow wave, foam and ripple motion without affecting the waterline or other clocks.
+ const seaMotionRate=.5;
  let reduced=ui.reduced(),motionClock=0;
  let renderer;
  try{renderer=new T.WebGLRenderer({antialias:!compact&&!low,powerPreference:'high-performance',alpha:false,preserveDrawingBuffer:capture});}
@@ -915,7 +917,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   coastalExtras.update(dt,{clock,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,playerX:pos.x,playerY:pos.y,playerZ:pos.z,playerYaw:displayYaw,speed:movement,skating,swimming,flying,surface:currentGround,surfaceY:(sx,sz)=>grid.terrain(sx,sz),raining:rainActive,waterLevel:WATER,night:sceneKind==='night'?1:sceneKind==='golden'?0.35:0,overcast:sceneKind==='rain'?0.9:0.1,mist:sceneKind==='rain'?0.65:0.18,wetness:wetness.value,coastVisible:coast.root.visible,lite:liteFx,reduced});
   if(skating&&!stopped)skateChain.step(dt,clock,{steer:boardSteer,speed:boardSpeed});
   rain.update(rainActive&&!reduced,camera,motionClock,reduced);groundDetail.update();const livingFrame=livingWorld.update({time:clock,dt,pos,yaw,sceneKind,rainActive,fps:fpsValue,graphicsMode,skating,bikeRiding,boardGround});if(!composition&&livingFrame.collected&&!living.postcards.includes(livingFrame.collected.id)){setLiving({postcards:[...living.postcards,livingFrame.collected.id]});toast(`Postcard stamped: ${livingFrame.collected.name}`);subtitle(livingFrame.collected.note);}
-  atmosphere.uniforms.uTime.value=motionClock;water.uniforms.uTime.value=motionClock;if(coast.root.visible)world.plants.update(pos.x,pos.z,motionClock);
+  atmosphere.uniforms.uTime.value=motionClock;water.uniforms.uTime.value=motionClock*seaMotionRate;if(coast.root.visible)world.plants.update(pos.x,pos.z,motionClock);
   if(!composition&&ms>uiAt){uiAt=ms+95;compass(displayYaw);refreshTrialHud();if(challenge.current&&!stopped)challengeTimer.textContent=trialTime(challenge.ms);const seen=landmarks.filter(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<26).map(p=>p.id);if(seen.some(id=>!living.visited.includes(id)))setLiving({visited:[...living.visited,...seen]});$('livingPerf').textContent=`Performance: ${fpsValue>0?fpsValue+' FPS':'measuring FPS'} · Graphics ${graphicsMode} · Living groups culled by distance · Instanced harbour and seasonal props.`;if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(flying?flyer:pos,displayYaw);
    const nearBench=findNearestBench(pos.x,pos.z,{maxDist:6.5});const restBtn=$('restButton');if(restBtn){const showRest=benchRest.active||(!flying&&!skating&&!swimming&&!roofFeet&&parkour?.kind!=='roof-grab'&&!!nearBench);restBtn.hidden=!showRest;restBtn.setAttribute('aria-pressed',String(benchRest.active));restBtn.textContent=benchRest.active?'Stand up':'Sit & rest';}
    const cueEl=$('skateCue');if(cueEl){const cue=skateCueStabilizer.update(evaluateSkateCue({skating,swimming,flying,pendingDisembark,trick,trickTime:trick?.t??0,speed:boardSpeed,from:[pos.x,pos.y,pos.z],yaw:boardYaw,grid,world,touch}),clock);cueEl.hidden=!cue;if(cue){cueEl.textContent=cue.label;cueEl.dataset.urgency=cue.urgency;}
