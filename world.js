@@ -123,14 +123,14 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud){
   float bands=sin(p.x*.09+sin(p.y*.082)*2.)*sin(p.y*.055-p.x*.033)*.5+.5;
   float vein=sin(p.x*.46+p.y*.12)*sin(p.y*.31-p.x*.32)*.5+.5;
   lawn*=mix(.79,1.2,bands*.74+vein*.26);
-  // Dry summer patches, darker damp hollows and clover speckle so the
-  // grass reads as meadow rather than one flat lawn colour.
+  // Dry summer patches, damp hollows and faint clover tones. Reuse the
+  // sampled grass layers so distant meadow does not sparkle as white squares.
   float dry=smoothstep(.62,.92,sin(p.x*.021+sin(p.y*.017)*2.4)*sin(p.y*.019-p.x*.013)*.5+.5);
   lawn=mix(lawn,lawn*vec3(1.28,1.12,.62),dry*.55);
   float damp=smoothstep(.68,.95,sin(p.x*.033-p.y*.021+1.7)*sin(p.y*.027+p.x*.011)*.5+.5);
   lawn=mix(lawn,lawn*vec3(.62,.86,.58),damp*.5);
-  float clover=step(.986,fract(sin(dot(floor(p*7.3),vec2(12.9898,78.233)))*43758.5));
-  lawn=mix(lawn,vec3(.86,.88,.78),clover*.5);
+  float clover=smoothstep(.022,.16,dot(lawnB-lawnA,vec3(.23,.57,.20)))*(.50+.50*bands);
+  lawn*=mix(vec3(1.),vec3(.90,1.15,.92),clover*.68);
   float blade=sin(p.x*23.7+sin(p.y*19.1)*3.)*sin(p.y*21.3-p.x*4.1);
   lawn*=1.+blade*.045;
   vec3 stone=texture2D(uRock,vec2(p.x+vGround.y*.31,p.y+vGround.y*.62)*.43).rgb*vec3(.88,.9,.87);
@@ -165,6 +165,11 @@ function terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud){
   vec3 base=mix(lawn,mix(sand,stone,.4),edge);
   base=mix(base,sand,beach*.96);base=mix(base,stone,clamp(rock*.94+crag*.06,0.,1.));
   base=mix(base,asphalt,smoothstep(.18,.72,landCover.b)*.85);
+  // Worn verge inside the mapped trail mask: dry grass over a little soil.
+  // Sealed paths and the playground keep their existing edges.
+  float trailVerge=smoothstep(.035,.23,paths.r)*(1.-smoothstep(.33,.69,paths.r));
+  trailVerge*=(1.-smoothstep(.06,.27,max(paths.g,paths.b)))*(1.-max(rock,beach));
+  base=mix(base,mix(lawn*vec3(.92,.83,.68),soil,.25),trailVerge*(.38+.20*bands));
   base=mix(base,soil,smoothstep(.09,.79,paths.r)*weather);
   base=mix(base,asphalt,smoothstep(.085,.66,paths.g)*weather);
   base=mix(base,concrete,smoothstep(.085,.66,paths.b)*weather*(1.-urban*smoothstep(.2,.7,paths.g)));
