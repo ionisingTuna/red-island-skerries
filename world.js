@@ -1,4 +1,5 @@
 import {rainFinish} from './visual-weather.js';
+import {headlandWallMaterial,wallSheetUV} from './headland-wall-finish.js';
 import {buildStrand} from './strand-scene.js';
 import {strandDistance,strandRoads,strandFootway} from './strand-layout.js';
 import {skateTrack} from './skate-tricks.js';
@@ -290,7 +291,7 @@ function windowMaterial(gain){
 function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness){
  const walls=standard(0xc1b9a6,maps[5],{side:T.DoubleSide}), topStone=standard(0xb5af9d,maps[5]);
  const towerTrim=standard(0x757771);
- const headlandWall=standard(0xc5c0b5,maps[5],{side:T.DoubleSide});
+ const headlandWall=headlandWallMaterial(nightFeatures.lit,quality);
  const plaster=[0xe0d0b1,0xd5d2c6,0xbcada5,0xb3bdb5,0xcac2a5,0xd9d4c4].map(c=>standard(c,maps[3],{side:T.DoubleSide}));
  const roof=[0x403831,0x50433a,0x675447,0x46494a,0x575950].map(c=>standard(c,maps[5],{side:T.DoubleSide}));
  const quayFinishes=[0x504f55,0x514d4a,0x595155].map(c=>standard(c,maps[5],{side:T.DoubleSide})),quayWall=standard(0xffffff,maps[3],{side:T.DoubleSide,vertexColors:true});
@@ -408,12 +409,13 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const [x,z]=a,[ex,ez]=b,l=Math.hypot(ex-x,ez-z),dx=(ex-x)/l,dz=(ez-z)/l,segments=Math.ceil(l/1.65);
   const P=[],UV=[];let old=null;
   for(let i=0;i<=segments;i++){
-   const t=i/segments,xx=x+(ex-x)*t,zz=z+(ez-z)*t,y=grid.terrain(xx,zz),u=(dist+l*t)*.52;
+   const t=i/segments,xx=x+(ex-x)*t,zz=z+(ez-z)*t,y=grid.terrain(xx,zz),u=dist+l*t;
    const make=(half)=>[xx-dz*half,zz+dx*half],left=make(.257),right=make(-.257);
    const row=[[left[0],y-.33,left[1]],[left[0],y+h-.03,left[1]],[right[0],y+h-.03,right[1]],[right[0],y-.33,right[1]]];
    if(old)for(let s=0;s<3;s++){
-    const before=u-l/segments*.52,high=s===1?.38:(h+.30)*.53;
-    for(const [p,a,b] of [[old[s],before,0],[row[s],u,0],[row[s+1],u,high],[old[s],before,0],[row[s+1],u,high],[old[s+1],before,high]]){P.push(...p);UV.push(a,b);}
+    const before=u-l/segments,high=s===1?1:h+.30,face=s===1?'top':'side',from=s===2?high:0,to=s===2?0:high;
+    const start=wallSheetUV(before,from,face),end=wallSheetUV(u,from,face),endTop=wallSheetUV(u,to,face),startTop=wallSheetUV(before,to,face);
+    for(const [p,uv] of [[old[s],start],[row[s],end],[row[s+1],endTop],[old[s],start],[row[s+1],endTop],[old[s+1],startTop]]){P.push(...p);UV.push(...uv);}
    }
    old=row;
   }
