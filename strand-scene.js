@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {renderedGround} from './geography.js';
+import {monumentStoneFinish} from './strand-monument-stone.js';
 import {monumentBlocked,storefrontFace,strandCrossings,strandLandmarks,strandRoads,strandStreetLife} from './strand-layout.js';
 
 const material=(color,map=null)=>new T.MeshStandardMaterial({color,map,roughness:.82});
@@ -13,6 +14,7 @@ function signedCanvas(){
 export function buildStrand(group,grid,data,maps,quality,lights,blockers){
  const ground=(x,z)=>renderedGround(grid.terrain,x,z,quality);
  const stone=material(0xb8b1a5,maps[5]),edge=material(0x9c9886),iron=material(0x222c29),plaque=material(0xd4c4a7);
+ stone.vertexColors=true;
  for(const mat of [edge,iron])lights.addFloor(mat);
  for(const mat of [stone,plaque]){mat.emissive.setHex(0x8f6d45);mat.emissiveIntensity=.31;mat.onBeforeCompile=s=>{s.uniforms.uMonumentLight=lights.lit;s.fragmentShader='uniform float uMonumentLight;\n'+s.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=.34+uMonumentLight;');};}
  const unit=new T.BoxGeometry(1,1,1);
@@ -88,14 +90,21 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers){
  const {monument:m,gerrys:g}=strandLandmarks;
  const base=new T.Group();base.position.set(m.x,ground(m.x,m.z),m.z);group.add(base);
  const a=m.half,c=.67,loop=[[-a+c,-a],[a-c,-a],[a,-a+c],[a,a-c],[a-c,a],[-a+c,a],[-a,a-c],[-a,-a+c]];
- function octStep(size,y,h,mat){
+ function octStep(size,y,h,tint=1){
   const sh=new T.Shape();loop.forEach(([x,z],i)=>sh[i?'lineTo':'moveTo'](x*size,-z*size));sh.closePath();
-  const g=new T.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false});g.rotateX(-Math.PI/2);add(base,g,mat,0,y,0);
+  const g=new T.ExtrudeGeometry(sh,{depth:h,bevelEnabled:false});g.rotateX(-Math.PI/2);add(base,monumentStoneFinish(g,y,tint),stone,0,y,0);
  }
- octStep(1.06,-.075,.23,edge);octStep(.68,.14,.22,stone);octStep(.54,.35,.25,edge);octStep(.43,.59,.26,stone);
- b(base,stone,1.75,1.17,1.75,0,1.43,0);b(base,edge,1.87,.13,1.87,0,2.04,0);b(base,stone,1.62,.17,1.62,0,2.19,0);
- const shaft=new T.CylinderGeometry(.54,.80,4.57,4,2,false,Math.PI/4);add(base,shaft,stone,0,4.55,0);
- add(base,new T.CylinderGeometry(.085,.54,.31,4,1,false,Math.PI/4),stone,0,6.98,0);
+ function dressed(geo,y,tint=1){return add(base,monumentStoneFinish(geo,y,tint),stone,0,y,0);}
+ octStep(1.06,-.075,.23,.85);octStep(.68,.14,.22);octStep(.54,.35,.25,.88);octStep(.43,.59,.26);
+ dressed(new T.BoxGeometry(1.75,1.17,1.75),1.43);dressed(new T.BoxGeometry(1.87,.13,1.87),2.04,.88);dressed(new T.BoxGeometry(1.62,.17,1.62),2.19);
+ function dressedShaft(top,bottom,h,bands,y){
+  // A stone obelisk has flat faces. Smooth radial normals collapse the
+  // projected U coordinate at the corners and stretch its stone grain.
+  const g=new T.CylinderGeometry(top,bottom,h,4,bands,false,Math.PI/4),flat=g.toNonIndexed();
+  g.dispose();flat.computeVertexNormals();dressed(flat,y);
+ }
+ dressedShaft(.54,.80,4.57,2,4.55);
+ dressedShaft(.085,.54,.31,1,6.98);
  for(let i=0;i<4;i++){
   const angle=i*Math.PI/2,px=Math.sin(angle),pz=Math.cos(angle);const q=b(base,plaque,.60,.47,.023,px*.884,1.49,pz*.884);q.rotation.y=angle;
   for(let j=0;j<4;j++){const line=b(base,edge,.42-j*.024,.012,.012,px*.899,1.59-j*.059,pz*.899);line.rotation.y=angle;}
