@@ -223,3 +223,6 @@ body.colourblind-markers :is(#rose,#target span:first-child,#target strong){colo
 @media(max-width:640px){#parkourHud{top:calc(187px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left))}.red-walk:has(#parkourHud:not([hidden])) #target{top:calc(273px + env(safe-area-inset-top))}}
 @media(max-width:480px) and (pointer:fine){.red-walk #parkourHud{top:calc(219px + env(safe-area-inset-top))}.red-walk:has(#parkourHud:not([hidden])) #target{top:calc(302px + env(safe-area-inset-top))}}
 @media(max-height:475px) and (orientation:landscape){#parkourHud{top:calc(124px + env(safe-area-inset-top))}}
+
+/* Offline, opt-in camera capture, without game overlays. */
+.cinematic-capture > :not(#world):not(#loading):not(script){display:none!important}
