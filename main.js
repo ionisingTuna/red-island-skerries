@@ -1,3 +1,4 @@
+import {strandLane,strandMapBounds,strandLaneWay,southStrandWay} from './strand-lane.js';
 import {prepareShot,sampleShot} from './cinematic-shot.js';
 import {wardrobeSettings} from './hiker-wardrobe.js';
 import {cloudMode,cloudStrength} from './visual-weather.js';
@@ -83,8 +84,9 @@ function compass(yaw){
  const deg=((Math.round(yaw*180/Math.PI)%360)+360)%360;
  $('rose').textContent=['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8];$('heading').textContent=String(deg).padStart(3,'0')+'°';
 }
-const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:{x0:-312,x1:-197,z0:301,z1:501},link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
-const landmarks=[...places.slice(1),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
+const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:strandMapBounds,link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
+const mappedStrandLane=strandLane(data);
+const landmarks=[...places.slice(1),...(mappedStrandLane?[mappedStrandLane.target]:[]),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
 let mapMode='headland',mapArea=mapAreas.headland,height=0,mapZoom=1,mapPanX=0,mapPanY=0;
 const clampMapPan=()=>{const maxX=Math.max(0,(width*mapZoom-width)/2),maxY=Math.max(0,(height*mapZoom-height)/2);mapPanX=clamp(mapPanX,-maxX,maxX);mapPanY=clamp(mapPanY,-maxY,maxY);};
 const resetMapView=()=>{mapZoom=1;mapPanX=0;mapPanY=0;};
@@ -132,8 +134,16 @@ function makeFieldMap(grid){
  for(const [,kind,rings] of cover){bc.beginPath();for(const ring of rings){trace(ring);bc.closePath();}bc.fillStyle=coverColours[kind];bc.fill('evenodd');}
  for(const [,ps,kind] of data.areas){if(!['pedestrian','breakwater'].includes(kind))continue;line(ps);bc.closePath();bc.fillStyle='#d6c5a7';bc.fill();}
  for(const [,ps] of data.coast){line(ps);bc.strokeStyle='#e6d4a685';bc.lineWidth=1.25;bc.stroke();}
- for(const [,ps,type] of data.paths){line(ps);const walk=['footway','path','steps','pedestrian'].includes(type);bc.strokeStyle=walk?'#283c36a5':'#524e3dbe';bc.lineWidth=walk?3.9:6;bc.stroke();bc.strokeStyle=walk?'#f2dfae':'#c8b897';bc.lineWidth=walk?1.65:3.35;bc.stroke();}
+ for(const [id,ps,type] of data.paths){line(ps);const walk=['footway','path','steps','pedestrian'].includes(type);
+  const marked=mapMode==='strand'&&mappedStrandLane&&(id===strandLaneWay||id===southStrandWay);
+  bc.strokeStyle=walk?'#283c36a5':'#524e3dbe';bc.lineWidth=marked?7:walk?3.9:6;bc.stroke();
+  bc.strokeStyle=marked?id===strandLaneWay?'#ffe5a1':'#e3d2ac':walk?'#f2dfae':'#c8b897';bc.lineWidth=marked?3.7:walk?1.65:3.35;bc.stroke();}
  for(const [,ps,type] of data.buildings){line(ps);bc.closePath();bc.fillStyle=type==='tower'?'#f4dfad':'#3e5250';bc.fill();}
+ }
+ if(mapMode==='strand'&&mappedStrandLane){
+  const [tx,tz]=toMap(...mappedStrandLane.east);
+  bc.save();bc.font='bold 19px system-ui';bc.fillStyle='#fef3d5';bc.strokeStyle='#283c36';bc.lineWidth=3;
+  bc.strokeText('South Strand',tx-45,tz-12);bc.fillText('South Strand',tx-45,tz-12);bc.restore();
  }
  bc.font='italic 18px Georgia';bc.fillStyle='#d1eeee';if(mapMode==='headland'){bc.fillText('Skerries Harbour',22,63);bc.fillText('Irish Sea',521,216);}else{bc.fillStyle='#e8ddc1';bc.fillText(isRuralMap()?'Courtlough · Old Coach Road':mapMode==='link'?'Road to Courtlough':'Strand Street',23,36);}bc.font='bold 16px system-ui';bc.fillStyle='#f2e3bd';bc.fillText('N',608,26);bc.beginPath();bc.moveTo(614,34);bc.lineTo(614,58);bc.strokeStyle='#f2e3bd';bc.lineWidth=1.7;bc.stroke();bc.beginPath();bc.moveTo(608,40);bc.lineTo(614,33);bc.lineTo(620,40);bc.stroke();
  bc.beginPath();bc.moveTo(20,height-29);bc.lineTo(20+50*width/(mapArea.x1-mapArea.x0),height-29);bc.stroke();bc.font='13px system-ui';bc.fillText('50 m',20,height-11);
@@ -145,7 +155,7 @@ function mapOverlay(bg,x,z,yaw){
  for(const p of landmarks){
   const [xx,zz]=toMap(p.x,p.z),chosen=target?.id===p.id;if(xx<8||xx>width-8||zz<8||zz>height-8)continue;ctx.save();ctx.translate(xx,zz);ctx.rotate(Math.PI/4);
   ctx.fillStyle=chosen?'#f8d394':'#192b29';ctx.strokeStyle='#f8d394';ctx.lineWidth=1.8;ctx.fillRect(-5,-5,10,10);ctx.strokeRect(-5,-5,10,10);ctx.restore();
-  ctx.fillStyle='#fef3d5';ctx.font='bold 14px system-ui';ctx.strokeStyle='#182c29';ctx.lineWidth=3;let isRight=['captains','springers','manowar'].includes(p.id);const label=p.id==='harbour'?'The Quay':p.name;const labelDy=p.id==='green'||p.id==='coach-junction'?19:-10;const labelW=ctx.measureText(label).width;let labelX=isRight?xx-10-labelW:xx+10;labelX=clamp(labelX,4,Math.max(4,width-4-labelW));ctx.textAlign='left';ctx.strokeText(label,labelX,zz+labelDy);ctx.fillText(label,labelX,zz+labelDy);if(location.search.includes('test'))window.__mapLabels=[...(window.__mapLabels||[]).filter(l=>l.label!==label),{label,x:labelX,width:labelW,right:labelX+labelW}];
+  ctx.fillStyle='#fef3d5';ctx.font=p.id==='mcloughlins-lane'?'bold 19px system-ui':'bold 14px system-ui';ctx.strokeStyle='#182c29';ctx.lineWidth=3;let isRight=['captains','springers','manowar'].includes(p.id);const label=p.id==='harbour'?'The Quay':p.name;const labelDy=p.id==='green'||p.id==='coach-junction'?19:-10;const labelW=ctx.measureText(label).width;let labelX=isRight?xx-10-labelW:xx+10;labelX=clamp(labelX,4,Math.max(4,width-4-labelW));ctx.textAlign='left';ctx.strokeText(label,labelX,zz+labelDy);ctx.fillText(label,labelX,zz+labelDy);if(location.search.includes('test'))window.__mapLabels=[...(window.__mapLabels||[]).filter(l=>l.label!==label),{label,x:labelX,width:labelW,right:labelX+labelW}];
  }
  const [xx,zz]=toMap(x,z),mx=clamp(xx,13,width-13),mz=clamp(zz,13,height-13);
  livingWorldRef?.drawMap(ctx,toMap,landmarks,living.visited,living.pin,{x,z});ctx.save();ctx.translate(mx,mz);ctx.rotate(yaw);ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(7,7);ctx.lineTo(0,4);ctx.lineTo(-7,7);ctx.closePath();ctx.fillStyle='#f4ae71';ctx.strokeStyle='#172b2a';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.restore();
