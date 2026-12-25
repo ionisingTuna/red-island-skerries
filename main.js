@@ -818,6 +818,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    }
    if(composition?.actor){
     const {xz,heading}=composition.actor;pos.set(xz[0],footLevel(...xz),xz[1]);face=Math.PI-heading;
+    if(dt===0)character.root.rotation.y=face;
     gaitMetres=Math.hypot(pos.x-prev.x,pos.z-prev.z);if((pos.x-prev.x)*Math.sin(face)+(pos.z-prev.z)*Math.cos(face)<0)gaitMetres=-gaitMetres;
     movement=dt?Math.abs(gaitMetres)/dt:0;
    }else if(trick){
@@ -1031,7 +1032,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    if(!shot||!Number.isInteger(index)||index!==shotFrame+1)throw new RangeError('Load a shot, then render frames in ascending order from zero');
    const t=Math.min(index/shot.fps,shot.duration),composition=sampleShot(shot,t);composition.dt=index?1/shot.fps:0;
    update(shotOrigin+index*1000/shot.fps,composition);shotFrame=index;
-   return {index,t,camera:camera.position.toArray(),fov:camera.fov,position:pos.toArray(),model:character.model,width:canvas.width,height:canvas.height,...(format==='png'?{image:canvas.toDataURL('image/png')}:format==='jpeg'?{image:canvas.toDataURL('image/jpeg',.94)}:{})};
+   return {index,t,camera:camera.position.toArray(),fov:camera.fov,position:pos.toArray(),heading:shot.actor?Math.PI-character.root.rotation.y:null,model:character.model,width:canvas.width,height:canvas.height,...(format==='png'?{image:canvas.toDataURL('image/png')}:format==='jpeg'?{image:canvas.toDataURL('image/jpeg',.94)}:{})};
   }
  });
 }
