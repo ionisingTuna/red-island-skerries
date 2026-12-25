@@ -61,49 +61,46 @@ export function sea(scene,grid,bounds,lighting,quality=true){
  }
  const coast=new T.DataTexture(data,w,h,T.RedFormat);coast.minFilter=coast.magFilter=T.LinearFilter;coast.needsUpdate=true;
  const waterNormal=`
- vec2 a=vec2(.39,.77),b=vec2(-1.1,.51),c0=vec2(.72,1.43),s0=vec2(2.9,2.1);
- vec2 grad=a*(.17*cos(dot(p,a)+uTime*1.7))+b*(.075*cos(dot(p,b)+uTime*1.45));
- // Wavelengths smaller than the pixel footprint wash into the surface at distance.
- float detail=1.-smoothstep(.22,1.55,length(vec2(length(dFdx(p)),length(dFdy(p)))));
- if(uLite<.5&&detail>.015)grad+=detail*(c0*(.075*cos(dot(p,c0)+uTime*2.05))+s0*(.024*cos(dot(p,s0)+uTime*2.8)));
- grad*=mix(.26,1.,detail);
+ // Band-limit the surface slopes before reflecting the sky. Narrow highlights
+ // otherwise race across sub-pixel wave crests even with a slow phase clock.
+ vec2 a=vec2(.21,.42),b=vec2(-.45,.19),r=vec2(.68,1.10);
+ float footprint=max(length(dFdx(p)),length(dFdy(p)));
+ float swellFade=1.-smoothstep(.8,3.4,footprint);
+ float rippleFade=1.-smoothstep(.19,1.0,footprint);
+ vec2 grad=swellFade*(a*(.115*cos(dot(p,a)+uTime*1.7))+b*(.070*cos(dot(p,b)+uTime*1.45)));
+ grad+=(1.-uLite*.55)*rippleFade*r*(.019*cos(dot(p,r)+uTime*2.05));
  vec3 n=normalize(vec3(-${quality?'.19':'.16'}*grad.x,.58,-${quality?'.19':'.16'}*grad.y));`;
  const material=new T.ShaderMaterial({uniforms:{...lighting,uCoast:{value:coast},uLite:{value:0},uTime:{value:0},uBounds:{value:new T.Vector4(bounds.x0,bounds.z0,bounds.x1-bounds.x0,bounds.z1-bounds.z0)}},vertexShader:`varying vec3 vWorld;void main(){vWorld=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.);}`,fragmentShader:`varying vec3 vWorld;uniform sampler2D uCoast;uniform vec3 uSun;uniform vec4 uBounds;uniform float uTime,uFog,uLite;${common}
 
  void main(){vec2 p=vWorld.xz;vec2 uv=(p-uBounds.xy)/uBounds.zw;float d=-36.;if(all(greaterThanEqual(uv,vec2(0.)))&&all(lessThanEqual(uv,vec2(1.))))d=(texture2D(uCoast,uv).r*255.-128.)*.25;
  ${waterNormal}vec3 eye=normalize(cameraPosition-vWorld);float fres=pow(1.-max(dot(n,eye),0.),4.);
  vec3 reflected=reflect(-eye,n);vec3 c=mix(mix(vec3(.037,.16,.19),vec3(.09,.255,.225),1.-smoothstep(0.,26.,-d)),air(reflected,uSun),.15+fres*.52);c*=mix(1.,.155,uNight);
- float glint=pow(max(dot(reflected,uSun),0.),90.);c+=vec3(1.1,.83,.46)*glint*.65*(1.-uOvercast)*(1.-uNight);
- // A broken sun streak sells the reflected sky without a planar reflection pass.
- float streak=pow(max(dot(reflected,uSun),0.),16.)*(.30+.70*noise2(vec2(p.x*.32,p.y*2.15)+uTime*.16));
- c+=vec3(.92,.72,.42)*streak*.24*(1.-uOvercast)*(1.-uNight);
+ float sunAngle=max(dot(reflected,uSun),0.);
+ float glint=pow(sunAngle,38.);c+=vec3(1.1,.83,.46)*glint*.28*(1.-uOvercast)*(1.-uNight);
+ // A soft sun streak keeps the water luminous without blinking highlights.
+ float streak=pow(sunAngle,12.)*mix(.82,1.,noise2(p*.20));
+ c+=vec3(.92,.72,.42)*streak*.13*(1.-uOvercast)*(1.-uNight);
  vec3 moon=${MOON_DIRECTION_GLSL};
- float moonGlint=pow(max(dot(reflected,moon),0.),140.);
- c+=vec3(.62,.72,.88)*moonGlint*.55*uNight*(1.-uOvercast*.75);
- // Wind-ruffled whitecaps build with cloud cover, kept off the calm scenes.
- float caps=smoothstep(.68,.92,noise2(p*.85+uTime*.35)*.62+noise2(p*2.6-uTime*.5)*.38);
- c=mix(c,mix(vec3(.72,.80,.78),vec3(.10,.13,.15),uNight),caps*uOvercast*.20*(1.-smoothstep(60.,260.,length(cameraPosition-vWorld))));
- // Moving caustic webs in the shallow strip, where the seabed is close
- // enough for refracted sunlight to read. Lite mode keeps one layer.
- if(d<1.5&&d>-20.){
-  vec2 cp=p*1.35+vec2(uTime*.10,-uTime*.07);
-  float web=pow(1.-abs(sin(cp.x+sin(cp.y*1.37+uTime*.31)*1.8)*sin(cp.y-sin(cp.x*1.21-uTime*.24)*1.8)),7.);
-  if(uLite<.5){
-   vec2 cq=p*2.65-vec2(uTime*.13,uTime*.09);
-   web=max(web,pow(1.-abs(sin(cq.x+sin(cq.y*1.53)*1.4)*sin(cq.y-sin(cq.x*1.07)*1.4)),9.)*.72);
-  }
-  float shallow=(1.-smoothstep(2.,10.,-d))*(1.-smoothstep(-.5,1.5,d));
-  c+=vec3(.50,.72,.68)*web*shallow*.15*(1.-uOvercast*.68)*(1.-uNight*.88);
+ float moonGlint=pow(max(dot(reflected,moon),0.),63.);
+ c+=vec3(.62,.72,.88)*moonGlint*.34*uNight*(1.-uOvercast*.75);
+ // Keep the suggestion of surface flecks in overcast weather, without hard caps.
+ float caps=smoothstep(.67,.95,noise2(p*.43+uTime*.06));
+ c=mix(c,mix(vec3(.72,.80,.78),vec3(.10,.13,.15),uNight),caps*uOvercast*.055*rippleFade);
+ // Use diffuse light under the shallows instead of bright moving caustic webs.
+ float shallow=(1.-smoothstep(1.,8.,-d))*(1.-smoothstep(-.5,1.5,d));
+ if(shallow>0.&&swellFade>0.){
+  float lightPatch=noise2(p*.46+vec2(.045,-.028)*uTime);
+  c+=vec3(.35,.60,.53)*lightPatch*shallow*swellFade*.026*(1.-uOvercast*.68)*(1.-uNight*.88);
  }
- // Only the shore strip can show foam. Skip those noise samples in the open sea.
- if(abs(d)<12.){
-  float span=noise2(p*.22),depth=max(-d,0.);
-  float swell=sin(depth*.89-uTime*1.58+span*2.8);
-  float fleck=noise2(p*1.45+uTime*.25)*.66+noise2(p*5.2)*.34;
-  // Fragments of the wash remain at the edge between incoming wave crests.
-  float lace=(1.-smoothstep(.28,1.38,abs(d+.56+(span-.5)*.62)))*smoothstep(.27,.72,fleck);
-  float crest=(1.-smoothstep(1.,8.5,depth))*smoothstep(.69,.97,swell)*smoothstep(.25,.71,fleck);
-  c=mix(c,mix(vec3(.76,.88,.82),vec3(.055,.072,.085),uNight),clamp(lace*.42+crest*.42,0.,.62)*mix(1.,.10,uNight));
+ // A narrow broken wash breathes at the edge instead of sending bright bands
+ // across several metres of water. The water plane and collision stay fixed.
+ float edgeAA=max(.04,fwidth(d));
+ if(abs(d)<2.5&&swellFade>0.){
+  float span=noise2(p*.21),broken=smoothstep(.32,.68,noise2(p*.82));
+  float wash=sin(uTime*1.58+span*2.4);
+  float edge=abs(d+.40+(span-.5)*.36+wash*.085);
+  float lace=(1.-smoothstep(.10,.63+edgeAA,edge))*broken*swellFade;
+  c=mix(c,mix(vec3(.76,.88,.82),vec3(.055,.072,.085),uNight),lace*(.115+.025*wash)*mix(1.,.10,uNight));
  }
  float dist=length(cameraPosition-vWorld)*uFog;float fog=1.-exp(-dist*dist);c=mix(c,air(normalize(vWorld-cameraPosition),uSun),fog*.92);
  gl_FragColor=vec4(c,1.);
