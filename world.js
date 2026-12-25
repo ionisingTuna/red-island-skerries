@@ -14,6 +14,7 @@ import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
 import {makeRoofSurface} from './roof-parkour.js';
+import {BENCH_SPOTS} from './coast-life.js';
 import {windowGlow} from './light-cycle.js';
 import {fixtureMeshes,towerAccent} from './night-features.js';
 import {makeHeadlandDetails} from './red-island-headland.js';
@@ -473,7 +474,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
      if(t)skateTracks.push({...t,tops});
     }
    }
-   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,skateOwner:owner,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
+   if(isFence||h>.37) blockers.push({minX:Math.min(x,ex)-.71,maxX:Math.max(x,ex)+.71,minZ:Math.min(z,ez)-.71,maxZ:Math.max(z,ez)+.71,vault:!isFence&&hh<=1.25?h:0,fence:kind==='fence'&&hh<=1.25?h+.12:0,parkourRail:kind==='rail'&&hh<=1.15?h+.10:0,mantle:kind==='wall'&&hh>1.25&&hh<=2.15?h:0,id,skateOwner:owner,topOffset:localStone?-.03:.105,nx:-(ez-z)/l,nz:(ex-x)/l,test:(xx,zz)=>segmentDistance(xx,zz,a,b)<.55});
   }
  }
  return {blockers,skateTracks,addBox,metal,wood,accent};
@@ -624,15 +625,25 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   grassFade.value.set(active?6.7:quality?11.5:8.5,active?11.7:quality?20.7:13.7);
  }};
 }
-function smallDetails(group,grid,data,c){
+export function benchHeading(x,z){return Math.atan2(x-35,z+134);}
+function pathBenches(group,grid,data,c){
  const {addBox,metal,wood}=c;
  for(const [,type,[x,z]] of data.props){
   if(type!=='bench'||!geomPathClipped(0)([x,z])||grid.terrain(x,z)<.6)continue;
-  const h=grid.terrain(x,z),b=new T.Group();b.position.set(x,h,z);b.rotation.y=Math.atan2(x-35,z+134);group.add(b);
+  const h=grid.terrain(x,z),b=new T.Group();b.position.set(x,h,z);b.rotation.y=benchHeading(x,z);group.add(b);
   for(const i of [-.63,.63]){addBox(b,.057,.49,.06,metal,i,.245,-.15);addBox(b,.057,.84,.06,metal,i,.42,.17);}
   for(const j of [-.15,-.03,.09,.18])addBox(b,1.63,.053,.097,wood,0,.455,j);
   for(const j of [.67,.79])addBox(b,1.63,.095,.042,wood,0,j,.19);
+  // Only dry inland benches become solid traversable obstacles. The same yaw
+  // and physical dimensions are used for the mesh and its narrow collider.
+  if(grid.sample(x,z,1)>5&&!BENCH_SPOTS.some(b=>Math.hypot(b.x-x,b.z-z)<1.05)){
+   const nx=Math.sin(b.rotation.y),nz=Math.cos(b.rotation.y),r=1.1;
+   c.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,nx,nz,parkourRail:.89,test:(a,b)=>Math.abs((a-x)*nz-(b-z)*nx)<.88&&Math.abs((a-x)*nx+(b-z)*nz)<.31});
+  }
  }
+}
+function smallDetails(group,grid,data,c){
+ const {addBox,metal,wood}=c;
  const play=data.areas.find(([id])=>id===23511665)?.[1];if(!play)return;
  const green=standard(0x365653),wooden=standard(0xa48759),orange=standard(0xbc6439),seat=standard(0x303f3c),cap=standard(0xe1b275);
  const unit=new T.BoxGeometry(),up=new T.Vector3(0,1,0);
@@ -778,6 +789,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures,wetness);
  buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers);
+ pathBenches(structures,grid,data,build);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
  makeHeadlandDetails(structures,grid,data,sites,nightFeatures,build.blockers);
@@ -805,6 +817,13 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
   const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length||!hit.every(b=>b.fence&&Math.abs(dx*b.nx+dz*b.nz)>.75))return 0;
   return Math.max(...hit.map(b=>b.fence));
  };
+ const narrowHeight=(x,z)=>{
+  const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.parkourRail)?Math.max(...hit.map(b=>b.parkourRail)):0;
+ };
+ const railContact=(x,z,dx,dz)=>{
+  const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length||!hit.every(b=>b.parkourRail&&Math.abs(dx*b.nx+dz*b.nz)>.79))return 0;
+  return Math.max(...hit.map(b=>b.parkourRail));
+ };
  const mantleContact=(x,z,dx,dz)=>{
   const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length)return null;
   const {id}=hit[0];if(!hit.every(b=>b.mantle&&b.id===id&&Math.abs(dx*b.nx+dz*b.nz)>.79))return null;
@@ -815,5 +834,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
+ return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
 }

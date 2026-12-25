@@ -4,7 +4,8 @@ import {beginKickflip,planSkateTrick,skateTrickPose} from './skate-tricks.js';
 import * as T from 'three';
 import { BOUNDS, WATER, places, angleDifference, clamp, gamePassable, inBounds } from './geography.js';
 import { makeGrid, renderedGround, playgroundEdges, cameraClearance } from './geography.js';
-import { lighting, surfaces, makeWorld } from './world.js';
+import { benchHeading, lighting, surfaces, makeWorld } from './world.js';
+import {roadJunctions} from './road-junctions.js';
 import { sky, sea, environmentUniforms, horizonColour } from './atmosphere.js';
 import { DEFAULT_SCENE, lightPresets, lightPreset, solarDirection } from './light-cycle.js';
 import { makeNightFeatures } from './night-features.js';
@@ -571,7 +572,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
  function syncLookoutBtn(){const lb=$('lookoutButton');if(lb)lb.setAttribute('aria-pressed',String(lookoutZoom.active));}
  function toggleLookoutZoom(){const on=lookoutZoom.toggle();syncLookoutBtn();toast(on?'Lookout zoom on':'Lookout zoom off');}
  function swapCameraShoulder(){const s=cameraFraming.swapShoulder();toast(s<0?'Camera: left shoulder':'Camera: right shoulder');}
- function toggleBenchRest(forceBench){const b=forceBench||findNearestBench(pos.x,pos.z,{maxDist:6.5});if(benchRest.active){benchRest.stand();toast('Stood up');return false;}if(!b){toast('Move closer to a bench to rest');return false;}halt();if(flying)flyMode(false);if(skating)skateMode(false,true);pos.set(b.x,grid.terrain(b.x,b.z),b.z);yaw=displayYaw=b.viewYaw;pitch=displayPitch=0.12;benchRest.sit(b);toast(`Resting at ${b.name}`);return true;}
+ function toggleBenchRest(forceBench){if(roofFeet||parkour?.kind==='roof-grab'){toast('Jump down before resting');return false;}const b=forceBench||findNearestBench(pos.x,pos.z,{maxDist:6.5});if(benchRest.active){benchRest.stand();toast('Stood up');return false;}if(!b){toast('Move closer to a bench to rest');return false;}halt();if(flying)flyMode(false);if(skating)skateMode(false,true);pos.set(b.x,grid.terrain(b.x,b.z),b.z);yaw=displayYaw=b.viewYaw;pitch=displayPitch=0.12;benchRest.sit(b);toast(`Resting at ${b.name}`);return true;}
  function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=lookoutZoom.active?lookoutZoom.fov:currentBaseFov();camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>inManowar(x,z)||inLink(x,z)||(x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1);
@@ -837,7 +838,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
    if(y<Math.max(floor,WATER)+.32)return true;
    if(y>=floor+1.85||!world.blocks(x,z))return false;
    // Low vaultable walls should not force the camera into the hiker on landing.
-   const lowWall=world.vaultable(x,z);
+   const lowWall=world.vaultable(x,z)||world.narrowHeight(x,z);
    return !lowWall||y<floor+lowWall+.32;
   });
   // Clear space first, then ease back out after the corner instead of snapping twice.
@@ -860,7 +861,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
   rain.update(rainActive&&!reduced,camera,motionClock,reduced);groundDetail.update();const livingFrame=livingWorld.update({time:clock,dt,pos,yaw,sceneKind,rainActive,fps:fpsValue,graphicsMode,skating,bikeRiding,boardGround});if(livingFrame.collected&&!living.postcards.includes(livingFrame.collected.id)){setLiving({postcards:[...living.postcards,livingFrame.collected.id]});toast(`Postcard stamped: ${livingFrame.collected.name}`);subtitle(livingFrame.collected.note);}
   atmosphere.uniforms.uTime.value=motionClock;water.uniforms.uTime.value=motionClock;if(coast.root.visible)world.plants.update(pos.x,pos.z,motionClock);
   if(ms>uiAt){uiAt=ms+95;compass(displayYaw);refreshTrialHud();const seen=landmarks.filter(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<26).map(p=>p.id);if(seen.some(id=>!living.visited.includes(id)))setLiving({visited:[...living.visited,...seen]});$('livingPerf').textContent=`Performance: ${fpsValue>0?fpsValue+' FPS':'measuring FPS'} · Graphics ${graphicsMode} · Living groups culled by distance · Instanced harbour and seasonal props.`;if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(flying?flyer:pos,displayYaw);
-   const nearBench=findNearestBench(pos.x,pos.z,{maxDist:6.5});const restBtn=$('restButton');if(restBtn){const showRest=benchRest.active||(!flying&&!skating&&!swimming&&!!nearBench);restBtn.hidden=!showRest;restBtn.setAttribute('aria-pressed',String(benchRest.active));restBtn.textContent=benchRest.active?'Stand up':'Sit & rest';}
+   const nearBench=findNearestBench(pos.x,pos.z,{maxDist:6.5});const restBtn=$('restButton');if(restBtn){const showRest=benchRest.active||(!flying&&!skating&&!swimming&&!roofFeet&&parkour?.kind!=='roof-grab'&&!!nearBench);restBtn.hidden=!showRest;restBtn.setAttribute('aria-pressed',String(benchRest.active));restBtn.textContent=benchRest.active?'Stand up':'Sit & rest';}
    const cueEl=$('skateCue');if(cueEl){const cue=skateCueStabilizer.update(evaluateSkateCue({skating,swimming,flying,pendingDisembark,trick,trickTime:trick?.t??0,speed:boardSpeed,from:[pos.x,pos.y,pos.z],yaw:boardYaw,grid,world,touch}),clock);cueEl.hidden=!cue;if(cue){cueEl.textContent=cue.label;cueEl.dataset.urgency=cue.urgency;}
    const chainEl=$('skateChain');if(chainEl){const cs=skateChain.snapshot();const showChain=skating&&cs.active&&cs.count>0;chainEl.hidden=!showChain;if(showChain)chainEl.textContent=`${cs.manualActive?'Manual · ':''}${cs.count}× line · ${cs.totalScore}`;}
    const lmEl=$('landmarkBanner');if(lmEl){const lm=stopped?null:landmarkBanner.update(flying?flyer.x:pos.x,flying?flyer.z:pos.z,clock);lmEl.hidden=!lm;if(lm){$('landmarkTitle').textContent=lm.title;$('landmarkSubtitle').textContent=lm.subtitle||'';}}}}
@@ -924,6 +925,17 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,se
       const plan=pickRoofLedge(x,z,h,grid,parkourWorld);
       if(plan?.roofTarget.id===id&&pickRoofDeparture(plan.roofTarget,plan.x,plan.z,h+Math.PI,WALK_PACE,grid,parkourWorld,false).kind==='roof-drop')return {fixture:[x,z,h],target:[plan.x,plan.y,plan.z],rise:plan.top-grid.terrain(x,z),roof:id};
      }
+    }
+   }
+   return null;
+  };
+  window.__findNarrowVault=(kind='rail')=>{
+   const spans=kind==='bench'?data.props.filter(p=>p[1]==='bench').map(([, , [x,z]])=>{const h=benchHeading(x,z),vx=Math.cos(h)*.81,vz=-Math.sin(h)*.81;return [[x-vx,z-vz],[x+vx,z+vz]];}):roadJunctions(data,grid).rails;
+   for(const [a,b] of spans){const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.7)continue;
+    for(const t of [.5,.34,.66])for(const side of [-1,1]){
+     const x=a[0]+dx*t+side*dz/l*1.29,z=a[1]+dz*t-side*dx/l*1.29,yaw=Math.atan2(-side*dz,-side*dx);
+     if(!gamePassable(grid,x,z,world.blocks))continue;
+     const plan=pickObstacleJump(x,z,yaw,grid,parkourWorld);if(plan?.kind==='rail')return {fixture:[x,z,yaw],plan};
     }
    }
    return null;
