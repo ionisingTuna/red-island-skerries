@@ -159,13 +159,15 @@ export function mantlePose(p,t){
 
 // A free jump cannot bypass a fence, building, seawall or slope. Trace the same
 // passable floor as walking, then run the animation only along the verified segment.
-export function pickHop(x,z,yaw,pace,grid,world){
- const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z),distance=clamp(pace*.43,0,2.1);
+export function pickHop(x,z,yaw,pace,grid,world,sprintHeld=false){
+ const sprintHop=sprintHeld&&pace>WALK_PACE*1.35;
+ const vx=Math.sin(yaw),vz=-Math.cos(yaw),y=grid.terrain(x,z),distance=clamp(pace*(sprintHop?.56:.43),0,sprintHop?4.6:2.1);
  let a=x,b=z,previous=y;
  for(let d=.12;d<=distance;d+=.12){
   const xx=x+vx*d,zz=z+vz*d,next=grid.terrain(xx,zz);
-  if(!gamePassable(grid,xx,zz,world.blocks)||Math.abs(next-y)>.38||Math.abs(next-previous)>.19)break;
+  const fits=[0,-.22,.22].every(side=>gamePassable(grid,xx+vz*side,zz-vx*side,world.blocks));
+  if(!fits||Math.abs(next-y)>.38||Math.abs(next-previous)>.19)break;
   a=xx;b=zz;previous=next;
  }
- return {kind:'jump',x:a,z:b,y:previous,yaw,arc:.63,duration:.54};
+ return {kind:'jump',x:a,z:b,y:previous,yaw,arc:sprintHop?1.32:1.05,duration:sprintHop?.73:.63,sprintHop};
 }
