@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, mix } from './geography.js';
 import { linkRoute, linkBounds, linkHeight, linkNearest, linkPoint, linkLength, linkBuildingSpots, linkGateAlong } from './link-layout.js';
+import { LINK_SIGN_DEPTH, linkSignBoardPose } from './link-sign-mount.js';
 
 // Aerial reference note: field parcel colours below are procedural and
 // reference-derived only. No satellite or aerial imagery is shipped.
@@ -239,18 +240,30 @@ function signpost(heightAt, along, side, lines) {
   const post = new T.Mesh(new T.CylinderGeometry(.07, .09, 2.7, 6),
     new T.MeshStandardMaterial({ color: 0x4c4438, roughness: .9 }));
   post.position.y = 1.35; post.castShadow = true; group.add(post);
+  const boardGeo = new T.BoxGeometry(2.5, .36, LINK_SIGN_DEPTH);
+  const uv = boardGeo.attributes.uv;
+  // Keep a single material: only the +Z face samples the labelled panel.
+  // Sides and back sample the dark painted metal swatch at the left edge.
+  for(let i=0;i<uv.count;i++){
+    const front=i>=16&&i<20;
+    uv.setXY(i,front?(16+uv.getX(i)*495)/512:4/512,front?uv.getY(i):.5);
+  }
   lines.forEach(([text, yaw], i) => {
     const tex = canvasTex(512, 72, (c, w, h) => {
-      c.fillStyle = '#f3ecd8'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#2e3a34'; c.lineWidth = 6; c.strokeRect(3, 3, w - 6, h - 6);
+      c.fillStyle = '#343d37'; c.fillRect(0, 0, w, h);
+      const enamel=c.createLinearGradient(0,0,0,h);
+      enamel.addColorStop(0,'#f5edd7');enamel.addColorStop(1,'#dbd1b7');
+      c.fillStyle=enamel;c.fillRect(21,5,w-26,h-10);
       c.fillStyle = '#22302a'; c.font = 'bold 38px system-ui';
       c.textAlign = 'center'; c.textBaseline = 'middle';
-      c.fillText(text, w / 2, h / 2 + 2);
+      c.fillText(text, 264, h / 2 + 2);
+      c.fillStyle='#696b5d';
+      for(const y of [11,61]){c.beginPath();c.arc(264,y,2.2,0,2*Math.PI);c.fill();}
     });
-    const board = new T.Mesh(new T.BoxGeometry(2.5, .36, .07),
-      new T.MeshStandardMaterial({ map: tex, roughness: .85 }));
-    board.position.set(Math.sin(yaw) * .9, 2.42 - i * .44, Math.cos(yaw) * .9);
-    board.rotation.y = yaw;
+    const board = new T.Mesh(boardGeo,new T.MeshStandardMaterial({ map: tex, roughness: .85 }));
+    const pose=linkSignBoardPose(p.yaw,yaw,i);
+    board.position.set(pose.x,pose.y,pose.z);
+    board.rotation.y = pose.yaw;
     board.castShadow = true;
     group.add(board);
   });
