@@ -13,6 +13,7 @@ import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
+import {makeRoofSurface} from './roof-parkour.js';
 import {windowGlow} from './light-cycle.js';
 import {fixtureMeshes,towerAccent} from './night-features.js';
 import {makeHeadlandDetails} from './red-island-headland.js';
@@ -323,7 +324,8 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const base=grid.terrain(x,z)-.3;
   if(x<BOUNDS.x0-8||x>BOUNDS.x1+8||z<BOUNDS.z0-8||z>BOUNDS.z1+8)continue;
   const near=(x>-145&&x<220&&z>-239&&z<-60);
-  blockers.push({minX:Math.min(...vertices.map(p=>p[0]))-.44,maxX:Math.max(...vertices.map(p=>p[0]))+.44,minZ:Math.min(...vertices.map(p=>p[1]))-.44,maxZ:Math.max(...vertices.map(p=>p[1]))+.44,test:(xx,zz)=>pointInPolygon(xx,zz,ring)||vertices.some((p,i)=>segmentDistance(xx,zz,p,vertices[(i+1)%vertices.length])<.37)});
+  const building={id,buildingId:id,minX:Math.min(...vertices.map(p=>p[0]))-.44,maxX:Math.max(...vertices.map(p=>p[0]))+.44,minZ:Math.min(...vertices.map(p=>p[1]))-.44,maxZ:Math.max(...vertices.map(p=>p[1]))+.44,test:(xx,zz)=>pointInPolygon(xx,zz,ring)||vertices.some((p,i)=>segmentDistance(xx,zz,p,vertices[(i+1)%vertices.length])<.37)};
+  blockers.push(building);
   if(id===299257772)continue; // The Strand Street scene builds the surveyed gable over this collider.
   if(id===299254958){
    const r=vertices.reduce((s,p)=>s+Math.hypot(p[0]-x,p[1]-z),0)/vertices.length;
@@ -398,11 +400,14 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
    }
   }else for(const face of faces)for(const i of [face[0],face[2],face[1]]){const [xx,zz]=vertices[i];p.push(xx,eaves+.06,zz);u.push(xx*.31,zz*.31);}
   const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,frontage?quayFinishes[frontage.finish]:roof[id%roof.length],0,0,0,near);
+  const roofProps=[];
   if(gable&&frontage.rise>1.15){
    const [a,b]=gable.ridge,xx=a.x*.24+b.x*.76,zz=a.z*.24+b.z*.76,top=eaves+gable.height(xx,zz);
+   roofProps.push([xx,zz,.67]);
    addBox(group,.58,.88,.54,wood,xx,top+.33,zz);
    addBox(group,.66,.11,.62,quayFinishes[0],xx,top+.79,zz);
-  }else if(!frontage&&near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;}
+  }else if(!frontage&&near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;roofProps.push([x-.8,z+.5,.67]);}
+  if(h<=3.0)building.roof=makeRoofSurface(id,vertices,gable?(x,z)=>eaves+gable.height(x,z):()=>eaves+.06,roofProps);
  }
  const addSkate=(kind,points,owner)=>{const t=skateTrack(kind,points,owner);if(t)skateTracks.push(t);};
  const fenceLocations=new Set(),{junctions,rails}=roadJunctions(data,grid);
@@ -782,6 +787,14 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  }
  const locals=(x,z)=>buckets.get(cell(x,z))||none;
  const blocks=(x,z)=>locals(x,z).some(b=>occupied(b,x,z));
+ const blocksExceptRoof=(x,z,id)=>locals(x,z).some(b=>b.buildingId!==id&&occupied(b,x,z));
+ const roofsNear=(x,z,reach=2.1)=>{
+  const found=new Set();
+  for(let i=Math.floor((x-reach)/size);i<=Math.floor((x+reach)/size);i++)for(let j=Math.floor((z-reach)/size);j<=Math.floor((z+reach)/size);j++){
+   for(const b of buckets.get(i+','+j)||none)if(b.roof)found.add(b.roof);
+  }
+  return found;
+ };
  const skateBlocked=(x,z,owner)=>locals(x,z).some(b=>b.skateOwner!==owner&&occupied(b,x,z));
  const vaultable=(x,z)=>{const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
  const vaultContact=(x,z,dx,dz)=>{
@@ -802,5 +815,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,mantleContact,hardSurface:walkway};
+ return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
 }

@@ -89,6 +89,34 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
  const pose=(name,r,p=0,y=0)=>{const bone=bones[name];if(!bone)return;bone.quaternion.copy(standing[name]).multiply(turn.setFromAxisAngle(idx,r)).multiply(turn.setFromAxisAngle(idy,p)).multiply(turn.setFromAxisAngle(idz,y));};
  const layer=(name,r,p=0,y=0)=>{const bone=bones[name];if(!bone)return;
   bone.quaternion.multiply(turn.setFromAxisAngle(idx,r)).multiply(turn.setFromAxisAngle(idy,p)).multiply(turn.setFromAxisAngle(idz,y));};
+ const hands=[B('LeftHand'),B('RightHand')],upper=[bones.armL,bones.armR],lower=[bones.foreL,bones.foreR];
+ const sh=new T.Vector3(),el=new T.Vector3(),wr=new T.Vector3(),goal=new T.Vector3(),direction=new T.Vector3(),pole=new T.Vector3(),desired=new T.Vector3(),from=new T.Vector3(),to=new T.Vector3();
+ const swing=new T.Quaternion(),parentQ=new T.Quaternion(),inverseQ=new T.Quaternion(),identity=new T.Quaternion(),handError=[0,0];
+ function aimJoint(joint,origin,oldEnd,newEnd,strength){
+  from.copy(oldEnd).sub(origin).normalize();to.copy(newEnd).sub(origin).normalize();
+  swing.setFromUnitVectors(from,to);joint.parent.getWorldQuaternion(parentQ);
+  swing.premultiply(inverseQ.copy(parentQ).invert()).multiply(parentQ);
+  swing.slerp(identity,1-strength);joint.quaternion.premultiply(swing);joint.updateWorldMatrix(false,true);
+ }
+ function gripRoof(grip){
+  if(hands.some(b=>!b)||lower.some(b=>!b)||upper.some(b=>!b))return;
+  root.updateWorldMatrix(true,true);
+  const a=upper[0].getWorldPosition(sh),b=upper[1].getWorldPosition(el);
+  const leftSign=Math.sign((a.x-b.x)*grip.ux+(a.z-b.z)*grip.uz)||1;
+  for(let i=0;i<2;i++){
+   const side=leftSign*(i===0?1:-1);
+   goal.set(grip.x+grip.ux*.23*side,grip.y,grip.z+grip.uz*.23*side);
+   upper[i].getWorldPosition(sh);lower[i].getWorldPosition(el);hands[i].getWorldPosition(wr);
+   const arm=sh.distanceTo(el),fore=el.distanceTo(wr),distance=clamp(sh.distanceTo(goal),Math.abs(arm-fore)+.002,arm+fore-.004);
+   direction.copy(goal).sub(sh).normalize();pole.set(grip.ux*side*.65,-.8,grip.uz*side*.65);
+   pole.addScaledVector(direction,-pole.dot(direction)).normalize();
+   const along=(arm*arm-fore*fore+distance*distance)/(2*distance);
+   desired.copy(sh).addScaledVector(direction,along).addScaledVector(pole,Math.sqrt(Math.max(0,arm*arm-along*along)));
+   aimJoint(upper[i],sh,el,desired,grip.strength);
+   lower[i].getWorldPosition(el);hands[i].getWorldPosition(wr);aimJoint(lower[i],el,wr,goal,grip.strength);
+   handError[i]=hands[i].getWorldPosition(wr).distanceTo(goal);
+  }
+ }
  const mixer=new T.AnimationMixer(model);
  const v=(name)=>asset.animations.find(a=>a.name.toLowerCase()===name);
  const walk=mixer.clipAction(v('walk')),run=mixer.clipAction(v('run'));
@@ -99,11 +127,11 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
  const neutralHips=bones.hips.position.clone(),turnDebug={rate:0,pivot:0,left:0,right:0,lean:0,look:0};
  let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
  const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
- return {root,packSocket,model:'rigged',setWardrobe:wardrobe.set,resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0}=extras;
+ return {root,packSocket,model:'rigged',setWardrobe:wardrobe.set,resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),roofHandError:()=>hands.every(Boolean)?[...handError]:null,update(dt,speed,face,extras={}){
+  const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0,roofGrip=null}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
-  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='jump'||mode==='fence'||mode==='swim';
+  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='roof-grab'||mode==='roof-drop'||mode==='jump'||mode==='fence'||mode==='swim';
   const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
   root.rotation.y+=yawDelta;
   const turnRate=dt>0?yawDelta/dt:0,pace=clamp(speed/WALK_PACE,0,1);
@@ -153,18 +181,18 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
     pose('armL',(2.6+1.2*a)*w,0,-.18*w);pose('armR',(2.6+1.2*b)*w,0,.18*w);
     pose('foreL',(-.35+.30*a)*w);pose('foreR',(-.35+.30*b)*w);
     pose('left',.30*kick*w);pose('right',-.30*kick*w);pose('kneeL',(.28+.18*kick)*w);pose('kneeR',(.28-.18*kick)*w);
-   }else if(mode==='mantle'){
+   }else if(mode==='mantle'||mode==='roof-grab'){
     const ramp=(a,b)=>clamp((phase-a)/(b-a),0,1),reach=ramp(0,.24)*(1-ramp(.60,.83)),pull=ramp(.25,.51)*(1-ramp(.73,.95)),step=ramp(.42,.63)*(1-ramp(.75,.96));
     frame.rotation.x=.25*pull;pose('body',.18*pull);pose('head',-.21*reach);
     pose('armL',1.84*reach+.52*pull,0,-.16*reach);pose('armR',1.84*reach+.44*pull,0,.16*reach);
     pose('foreL',-.65*pull-.18*reach);pose('foreR',-.70*pull-.16*reach);
-    pose('left',-1.45*step,0,.06*pull);pose('right',-.75*pull,0,-.06*pull);pose('kneeL',1.62*step);pose('kneeR',1.10*pull);
+    pose('left',-1.45*step,0,.06*pull);pose('right',-.75*pull,0,-.06*pull);pose('kneeL',1.62*step);pose('kneeR',1.10*pull);if(roofGrip)gripRoof(roofGrip);
    }else if(mode==='fence'){
     const window=(a,b)=>Math.sin(Math.PI*clamp((phase-a)/(b-a),0,1)),tuck=window(.06,.92),lead=window(.10,.82),trail=window(.21,.94);
     frame.rotation.x=.41*tuck;pose('body',.12*tuck);pose('head',-.14*tuck);
     pose('left',-1.21*lead,0,.12*lead);pose('right',-.96*trail,0,-.08*trail);pose('kneeL',1.60*lead);pose('kneeR',1.38*trail);
     pose('armL',.72*tuck,0,-.16*tuck);pose('armR',.39*tuck,0,.20*tuck);pose('foreL',-.51*tuck);pose('foreR',-.46*tuck);
-   }else if(mode==='jump'){
+   }else if(mode==='jump'||mode==='roof-drop'){
     const tuck=Math.sin(Math.PI*phase);frame.rotation.x=.10*tuck;
     pose('left',-.62*tuck,0,.04*tuck);pose('right',-.42*tuck,0,-.04*tuck);pose('kneeL',1.04*tuck);pose('kneeR',.86*tuck);
     pose('armL',.77*tuck,0,-.22*tuck);pose('armR',.69*tuck,0,.22*tuck);pose('foreL',-.37*tuck);pose('foreR',-.35*tuck);
