@@ -231,6 +231,13 @@ body.colourblind-markers :is(#rose,#target span:first-child,#target strong){colo
 }
 .contrast-hud #trialHud{background:#111;color:#fff;border-color:#fff}
 .motion-comfort #targetArrow{transition:none}
+/* Long names should wrap instead of sliding off a narrow phone screen. */
+@media (orientation:portrait) and (max-width:355px){
+ .using-touch #target{max-width:calc(100% - 20px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+ .using-touch #targetName{min-width:0;white-space:normal;overflow-wrap:anywhere}
+ .using-touch :is(#targetArrow,#targetDistance,#clearTarget){flex:none}
+ .using-touch.large-labels:not(:has(#trialHud:not([hidden]),#parkourHud:not([hidden]))):has(#target:not([hidden])) #landmarkBanner{top:calc(245px + env(safe-area-inset-top))}
+}
 
 .parkour-courses{display:grid;gap:7px}
 .parkour-courses>div{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#ffffff08;border:1px solid var(--line);padding:8px 10px;border-radius:8px}
