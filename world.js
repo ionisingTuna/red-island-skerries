@@ -1,3 +1,4 @@
+import {lifeboatStationId,lifeboatStationSite,buildLifeboatStation} from './lifeboat-station.js';
 import {strandStationId,strandStationSite} from './strand-station.js';
 import {rainFinish} from './visual-weather.js';
 import {fastRock,detailedRock} from './coastal-rock-meshes.js';
@@ -329,6 +330,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const building={id,buildingId:id,minX:Math.min(...vertices.map(p=>p[0]))-.44,maxX:Math.max(...vertices.map(p=>p[0]))+.44,minZ:Math.min(...vertices.map(p=>p[1]))-.44,maxZ:Math.max(...vertices.map(p=>p[1]))+.44,test:(xx,zz)=>pointInPolygon(xx,zz,ring)||vertices.some((p,i)=>segmentDistance(xx,zz,p,vertices[(i+1)%vertices.length])<.37)};
   blockers.push(building);
   // Landmark visuals replace the generic shell, never the mapped collider.
+  if(id===lifeboatStationId){const site=lifeboatStationSite(ring);if(site){buildLifeboatStation(group,site,grid.terrain,maps[5],nightFeatures);continue;}}
   if(id===299257772||id===strandStationId&&strandStationSite(ring,townRoads))continue;
   if(id===299254958){
    const r=vertices.reduce((s,p)=>s+Math.hypot(p[0]-x,p[1]-z),0)/vertices.length;
