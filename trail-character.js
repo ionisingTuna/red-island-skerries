@@ -48,10 +48,14 @@ export function dustShadow(scene,sun){
   vertices.needsUpdate=true;
  }};
 }
-export async function trailCharacter(scene,nightFeatures,wetness={value:0}){
+// Catch errors as soon as the request starts; terrain loading may still be in flight.
+export function preloadTrailCharacter(){
+ return loadGLB().then(asset=>({asset}),error=>({error}));
+}
+export async function trailCharacter(scene,nightFeatures,wetness={value:0},loading=preloadTrailCharacter()){
  const wardrobe=rigWardrobe(wetness);
- let asset;
- try{asset=await loadGLB();}catch(error){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene,wetness),model:'fallback'};}
+ const {asset,error}=await loading;
+ if(!asset){console.warn('Using lightweight fallback hiker',error);return {...hiker(scene,wetness),model:'fallback'};}
  let detail=false;const checked=new Set(),litMaterials=new Set();asset.scene.traverse(o=>{
   if(!o.isMesh)return;
   for(const material of [].concat(o.material)){

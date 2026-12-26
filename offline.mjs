@@ -7,7 +7,8 @@ import { join, resolve } from 'node:path';
 const temp = await mkdtemp(join(tmpdir(), 'red-island-'));
 const out = resolve(process.argv[2] || 'red-island-offline.html');
 try {
-  await build({build:{outDir:temp,emptyOutDir:true,assetsInlineLimit:3_000_000,chunkSizeWarningLimit:2500}});
+  // This script embeds only the entry and stylesheet. Inline dynamic imports too.
+  await build({build:{outDir:temp,emptyOutDir:true,assetsInlineLimit:3_000_000,chunkSizeWarningLimit:4600,rolldownOptions:{output:{codeSplitting:false}}}});
   let html=await readFile(join(temp,'index.html'),'utf-8');
   const js=html.match(/<script\s+type="module"[^>]*\bsrc="([^"]+)"[^>]*><\/script>/);
   const style=html.match(/<link\s+rel="stylesheet"[^>]*\bhref="([^"]+)"[^>]*>/);
