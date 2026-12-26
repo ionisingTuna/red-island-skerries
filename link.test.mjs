@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { linkRoute, linkLength, linkPoint, linkHeight, linkBlocked, linkSurface, inLink } from './link-layout.js';
+import { linkRoute, linkTownLength, linkTownLimit, linkDepartureHeight, linkLength, linkPoint, linkHeight, linkBlocked, linkSurface, inLink } from './link-layout.js';
 import { manowarJunction, manowarMarker, inManowar, courtloughLinkHeight, manowarHeight, toManowar } from './manowar-layout.js';
 
 test('link road joins Strand Street to the Old Coach Road junction', () => {
@@ -25,9 +25,9 @@ test('link road centreline is continuous, passable and gently graded', () => {
 });
 
 test('link cottages and hedgerows block, driveways stay open', () => {
-  const cottage = linkPoint(52, -17);
+  const cottage = linkPoint(72, -17);
   assert.equal(linkBlocked(cottage.x, cottage.z), true);
-  const driveway = linkPoint(52, -6.4);
+  const driveway = linkPoint(72, -6.4);
   assert.equal(linkBlocked(driveway.x, driveway.z), false);
   const hedge = linkPoint(90, 6.4);
   assert.equal(linkBlocked(hedge.x, hedge.z), true);
@@ -53,4 +53,25 @@ test('fly bounds keep the v0.32 envelope', async () => {
   const main = await readFile(new URL('./main.js', import.meta.url), 'utf8');
   assert.ok(main.includes('flyer.x=clamp(flyer.x+dx*dt,-2280,2280)'));
   assert.ok(main.includes('flyer.z=clamp(flyer.z+dz*dt,-2280,2280)'));
+});
+
+
+test('Strand departure follows the mapped centreline until the coastal edge',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const data=JSON.parse(await readFile(new URL('./osm-red-island.json',import.meta.url)));
+ const road=data.paths.find(([id])=>id===6167651)[1];
+ const {lineDistance}=await import('./geography.js');
+ for(let at=0;at<=linkTownLength;at+=1){
+  const {x,z}=linkPoint(at,0);
+  assert.ok(lineDistance(x,z,road)<1e-6,`${at} m`);
+  for(const side of [-6.4,6.4]){
+   const p=linkPoint(at,side);
+   assert.equal(linkBlocked(p.x,p.z),false);
+  }
+ }
+ const land=()=>4.18;
+ assert.equal(linkDepartureHeight(-239,linkTownLimit-.001,land,5),4.18);
+ assert.equal(linkDepartureHeight(-239,linkTownLimit,land,5),4.18);
+ assert.ok(linkDepartureHeight(-239,linkTownLimit+.001,land,5)-4.18<1e-6);
+ assert.equal(linkDepartureHeight(-239,linkTownLimit+32,land,5),5);
 });

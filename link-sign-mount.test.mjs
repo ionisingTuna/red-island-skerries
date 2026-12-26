@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {linkLength,linkPoint} from './link-layout.js';
+import {linkLength,linkPoint,linkSigns} from './link-layout.js';
 import {LINK_SIGN_DEPTH,linkSignBoardPose} from './link-sign-mount.js';
 
-for(const along of [38,224,linkLength-26]){
+for(const along of [linkSigns.town,linkSigns.middle,linkLength-26]){
  test(`link sign at ${Math.round(along)} m mounts both boards and faces both approaches`,()=>{
   const {ux,uz,yaw}=linkPoint(along,0);
   const northFacing=linkSignBoardPose(yaw,Math.PI,0),southFacing=linkSignBoardPose(yaw,0,1);
