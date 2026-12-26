@@ -3,7 +3,7 @@
   "version": "0.30.0",
   "description": "Third-person coastal walk across Red Island, Skerries, Ireland.",
   "scripts": {
-    "test": "node --test test.mjs release.test.mjs skate-tricks.test.mjs link.test.mjs manowar-surroundings.test.mjs ground-detail.test.mjs harbour-props.test.mjs rendering.test.mjs strand-layout.test.mjs seamless-layout.test.mjs living-world.test.mjs input-bindings.test.mjs visual-weather.test.mjs selected-features.test.mjs sprint-jump.test.mjs parkour-jump.test.mjs roof-parkour.test.mjs safe-obstacle.test.mjs parkour-challenges.test.mjs cinematic-shot.test.mjs",
+    "test": "node --test test.mjs release.test.mjs skate-tricks.test.mjs link.test.mjs manowar-surroundings.test.mjs ground-detail.test.mjs harbour-props.test.mjs rendering.test.mjs strand-layout.test.mjs seamless-layout.test.mjs living-world.test.mjs input-bindings.test.mjs visual-weather.test.mjs selected-features.test.mjs sprint-jump.test.mjs parkour-jump.test.mjs roof-parkour.test.mjs safe-obstacle.test.mjs parkour-challenges.test.mjs cinematic-shot.test.mjs sea-pole.test.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",

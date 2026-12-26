@@ -1,3 +1,4 @@
+import {buildSeaPole} from './sea-pole.js';
 import {makeCoastalWayfinding} from './coastal-wayfinding.js';
 import {coastGuardId,coastGuardFrontage} from './coastguard-frontage.js';
 import {lifeboatStationId,lifeboatStationSite,buildLifeboatStation} from './lifeboat-station.js';
@@ -817,6 +818,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
  makeHeadlandDetails(structures,grid,data,sites,nightFeatures,build.blockers);
  makeCoastalWayfinding(structures,data,(x,z)=>renderedGround(grid.terrain,x,z,quality),build.blockers,build.metal);
+ buildSeaPole(structures,(x,z)=>renderedGround(grid.terrain,x,z,quality),build.blockers);
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
  for(const b of build.blockers)for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
   const key=ix+','+iz;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(b);
