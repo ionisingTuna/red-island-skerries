@@ -103,3 +103,9 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 ## Harbour props pilot (issue #47)
 
 - Barrel, box and table props on Skerries Pier are from [KayKit Dungeon Remastered 1.0](https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0) by Kay Lousberg, [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The pack licence text is kept at `assets/kaykit-dungeon-remastered/LICENSE.txt`. Source commit `b0ca9bd96a8072ab36a3a5464f00ed1e06a16d07`, files `barrel_large.gltf.glb`, `box_large.gltf.glb` and `table_medium.gltf.glb`. Geometry and textures are unchanged. Each binary GLB buffer is embedded as base64 in a text `.gltf` file so the models can travel through the text snapshot push route. Placements are illustrative harbour storage along the pier edge, not a survey of real objects, and collision and mapped layout are unchanged.
+
+### Skerries Sea Pole Memorial
+
+- [OpenStreetMap sculpture node 3044381552](https://www.openstreetmap.org/node/3044381552) and [bandstand way 1363522587](https://www.openstreetmap.org/way/1363522587) locate and size the Red Island plinth.
+
+- [Office of the President of Ireland, 2013 unveiling](https://president.ie/en/news/article/remarks-at-the-official-unveiling-of-the-seapole-memorial) and [Coast Monkey photos, credited to Shane Holland](https://coastmonkey.ie/rescue-116-skerries-pole-sea-memorial/) identify the restored look-out pole, stepped circular base and stainless steel memorial plaques. The geometry is original and approximate; no images or plaque inscriptions ship.
