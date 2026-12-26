@@ -5,6 +5,7 @@ import {
   formatCardinalBearing,
   nextWaypointTarget,
   waypointBearing,
+  waypointDirectionText,
 } from './waypoint-hud.js';
 
 const approx = (actual, expected, tol = 1e-6) =>
@@ -73,4 +74,13 @@ test('nextWaypointTarget toggles off same id and clears on null', () => {
   assert.equal(nextWaypointTarget(pier, pier), null);
   assert.deepEqual(nextWaypointTarget(pier, tower), tower);
   assert.equal(nextWaypointTarget(tower, null), null);
+});
+
+
+test('screen-reader directions use full cardinal names and say no direction after arrival', () => {
+  const from = { x: 0, z: 0 };
+  assert.equal(waypointDirectionText(waypointBearing(from, { x: -50, z: 50 })), 'Direction: Southwest');
+  assert.equal(waypointDirectionText(waypointBearing(from, { x: 0, z: -50 }, Math.PI)), 'Direction: North');
+  assert.equal(waypointDirectionText(waypointBearing(from, { x: 0, z: 1 })), '');
+  assert.equal(waypointDirectionText({ cardinal: 'N' }, key => ({ Direction: 'Treo', North: 'Tuaisceart' })[key]), 'Treo: Tuaisceart');
 });
