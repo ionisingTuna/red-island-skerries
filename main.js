@@ -35,7 +35,7 @@ import {idleAxes} from './input-bindings.js';
 import {setupInput} from './input-panel.js';
 import {setupInterface} from './interface-options.js';
 import {TOUCH_STORAGE_KEY,touchOptions,stickAxes,thumbIntent,followHeading} from './touch-controls.js';
-import {waypointBearing,nextWaypointTarget} from './waypoint-hud.js';
+import {waypointBearing,nextWaypointTarget,waypointDirectionText} from './waypoint-hud.js';
 import {attachMotionEffects} from './motion-effects.js';
 import {evaluateSkateCue,createSkateCueStabilizer} from './skate-cues.js';
 import {harbourGlowFactor} from './moon-harbour.js';
@@ -179,7 +179,14 @@ function wireTargets(view){
  $('mapZoomOut')?.addEventListener('click',()=>zoomMap(1/1.3));
  $('mapZoomReset')?.addEventListener('click',resetMapView);
 }
-function setWaypointDistance(pos,viewYaw=0){if(!target)return;const info=waypointBearing(pos,target,viewYaw);$('targetDistance').textContent=t(info.label);const arrow=$('targetArrow');if(arrow){arrow.style.transform=`rotate(${info.arrowDeg.toFixed(1)}deg)`;arrow.setAttribute('title',`${info.cardinal} (${Math.round(info.worldBearingDeg)}°)`);}}
+function setWaypointDistance(pos,viewYaw=0){
+ if(!target)return;
+ const info=waypointBearing(pos,target,viewYaw),distance=$('targetDistance'),description=$('targetDirection');
+ const label=t(info.label),direction=waypointDirectionText(info,t);
+ if(distance.textContent!==label)distance.textContent=label;
+ if(description.textContent!==direction)description.textContent=direction;
+ const arrow=$('targetArrow');if(arrow){arrow.style.transform=`rotate(${info.arrowDeg.toFixed(1)}deg)`;arrow.setAttribute('title',`${info.cardinal} (${Math.round(info.worldBearingDeg)}°)`);}
+}
 let pause=()=>{},restart=()=>false,changeGraphics=()=>false;
 async function loadTerrain(){
  const src=terrainAsset;

@@ -2,6 +2,7 @@ import { angleDifference } from './geography.js';
 
 export const ARRIVAL_DISTANCE_M = 8;
 const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const CARDINAL_NAMES = ['North', 'Northeast', 'East', 'Southeast', 'South', 'Southwest', 'West', 'Northwest'];
 
 function normalizeDegrees(deg) {
   return ((deg % 360) + 360) % 360;
@@ -43,6 +44,13 @@ export function waypointBearing(from, target, viewYaw = 0) {
     relativeDeg,
     arrowDeg,
   };
+}
+
+// Expand the abbreviated arrow tooltip for people who cannot see the arrow.
+export function waypointDirectionText(info,translate=text=>text) {
+  if (!info || info.arrived) return '';
+  const name = CARDINAL_NAMES[CARDINALS.indexOf(info.cardinal)];
+  return name ? `${translate('Direction')}: ${translate(name)}` : '';
 }
 
 /**
