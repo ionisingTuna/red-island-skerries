@@ -51,6 +51,32 @@ try{
  const touchEnd=await state(m);
  near(touchEnd.yaw-touchStart.yaw,.3808,'phone canvas swipe keeps its previous horizontal response');
  near(touchEnd.pitch-touchStart.pitch,.1792,'phone canvas swipe keeps its previous vertical response');
+ const holdSticks=async()=>{
+  const [move,look]=await Promise.all(['#movePad','#viewPad'].map(id=>m.locator(id).boundingBox()));
+  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[
+   {id:1,x:move.x+move.width*.5,y:move.y+move.height*.14},
+   {id:2,x:look.x+look.width*.86,y:look.y+look.height*.5},
+  ]});
+  await m.waitForFunction(()=>window.__walk.joysticks.every(Boolean));
+ };
+ const checkResize=async(width,height,held)=>{
+  const frames=(await state(m)).frames;
+  await m.setViewportSize({width,height});
+  await m.waitForFunction(n=>window.__walk.frames>n+4,frames);
+  assert.deepEqual((await state(m)).joysticks,[held,held],`${width}×${height} held sticks`);
+ };
+ await holdSticks();await checkResize(390,700,true);
+ await checkResize(740,390,false);await send('touchEnd');
+ await holdSticks();await checkResize(390,740,false);await send('touchEnd');
+ await shot(m,'portrait-controls');
+ await checkResize(568,320,false);
+ const gap=async(a,b)=>{
+  const [x,y]=await Promise.all([a,b].map(sel=>m.locator(sel).boundingBox()));
+  return x.x+x.width<=y.x||y.x+y.width<=x.x||x.y+x.height<=y.y||y.y+y.height<=x.y;
+ };
+ assert.ok(await gap('#compass','#mapButton'),'Map and compass do not overlap in narrow landscape');
+ assert.ok(await gap('#jumpButton','#resetButton'),'Jump and Spawn again do not overlap in short landscape');
+ await shot(m,'landscape-controls');
  await m.close();assert.deepEqual(errors,[]);
- console.log('PASS mouse-look cursor hide/restore, map and interruption cleanup, desktop look, wheel zoom, keyboard steering, and phone touch');
+ console.log('PASS mouse-look cursor hide/restore, map and interruption cleanup, desktop look, wheel zoom, keyboard steering, phone touch and rotation');
 }finally{await browser?.close();await new Promise(r=>server.httpServer.close(r));}

@@ -313,7 +313,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
  let input=null,padPrompts=false;
  const clearMouseLookCursor=()=>canvas.style.removeProperty('cursor');
- const halt=()=>{clearMouseLookCursor();jumpQueued=false;keys.clear();heldPadAxes=0;input?.clear();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=recenterInputYaw=null;$('stick').style.transform='';$('viewStick').style.transform='';};
+ const releasePointerInputs=()=>{clearMouseLookCursor();for(const [el,p] of releases){const id=p.id;p.id=null;if(id!==null&&el.hasPointerCapture(id))el.releasePointerCapture(id);}move.x=move.y=look.x=look.y=0;followAim=recenterInputYaw=null;$('stick').style.transform='';$('viewStick').style.transform='';};
+ const halt=()=>{jumpQueued=false;keys.clear();heldPadAxes=0;input?.clear();releasePointerInputs();};
  pause=()=>{halt();running=false;$('runButton').setAttribute('aria-pressed','false');audio.stop();for(const d of [mapDialog,help,livingDialog,guideDialog])if(d.open)d.close();vx=vz=boardSpeed=0;};
  const blocked=()=>capture||!isActive()||mapDialog.open||help.open||livingDialog.open||guideDialog.open;
  const challenge=createParkourChallenge(),challengeHud=$('parkourHud'),challengeTimer=$('parkourTimer');
@@ -630,7 +631,12 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  function toggleLookoutZoom(){const on=lookoutZoom.toggle();syncLookoutBtn();toast(on?'Lookout zoom on':'Lookout zoom off');}
  function swapCameraShoulder(){const s=cameraFraming.swapShoulder();toast(s<0?'Camera: left shoulder':'Camera: right shoulder');}
  function toggleBenchRest(forceBench){if(roofFeet||parkour?.kind==='roof-grab'){toast('Jump down before resting');return false;}const b=forceBench||findNearestBench(pos.x,pos.z,{maxDist:6.5});if(benchRest.active){benchRest.stand();toast('Stood up');return false;}if(!b){toast('Move closer to a bench to rest');return false;}halt();if(flying)flyMode(false);if(skating)skateMode(false,true);pos.set(b.x,grid.terrain(b.x,b.z),b.z);yaw=displayYaw=b.viewYaw;pitch=displayPitch=0.12;benchRest.sit(b);toast(`Resting at ${b.name}`);return true;}
- function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setPixelRatio(capture?1:ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=lookoutZoom.active?lookoutZoom.fov:currentBaseFov();camera.updateProjectionMatrix();}
+ let portrait=null;
+ function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
+  const nextPortrait=w<h;
+  // Rotation moves both pads. An ordinary resize should keep held input.
+  if(phoneInput&&portrait!==null&&portrait!==nextPortrait)releasePointerInputs();
+  portrait=nextPortrait;renderer.setPixelRatio(capture?1:ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=lookoutZoom.active?lookoutZoom.fov:currentBaseFov();camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>inManowar(x,z)||inLink(x,z)||(x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1);
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
