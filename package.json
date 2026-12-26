@@ -15,6 +15,7 @@
     "check:release": "node release-smoke.mjs"
   },
   "dependencies": {
+    "@sentry/browser": "11.29.0",
     "three": "^0.188.0"
   },
   "devDependencies": {
