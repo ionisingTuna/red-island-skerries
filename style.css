@@ -56,7 +56,7 @@
 @media(pointer:coarse){#steerButton{display:none}}
 @media(max-width:430px) and (pointer:fine){#movementActions{flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 20px)}#hint{white-space:normal}}
 
-@media(pointer:fine){.red-walk #target{top:122px}}
+@media(pointer:fine){.red-walk{--wide-waypoint-top:122px}.red-walk #target{top:var(--wide-waypoint-top)}}
 @media(max-width:360px) and (pointer:fine){.red-walk #target{top:161px}}
 
 .camera-bearing{display:flex;gap:6px;align-items:center;white-space:nowrap}
@@ -129,6 +129,10 @@
 #landmarkBanner strong{font-weight:650;letter-spacing:.01em}
 #landmarkBanner span{color:#d5e2db;font-size:11px}
 #landmarkBanner[hidden]{display:none}
+/* On desktop, a landmark notice must not cover an active waypoint. */
+@media(min-width:641px) and (pointer:fine){
+ .red-walk:has(#target:not([hidden])) #landmarkBanner{top:calc(var(--wide-waypoint-top) + 48px)}
+}
 #skateChain{position:absolute;bottom:92px;left:50%;transform:translateX(-50%);padding:4px 10px;font-size:11px;font-weight:650;letter-spacing:.02em;color:#152827;background:#ddbf87;border-radius:999px;pointer-events:none;white-space:nowrap;z-index:3}
 .using-touch #skateChain{bottom:calc(204px + env(safe-area-inset-bottom))}
 
