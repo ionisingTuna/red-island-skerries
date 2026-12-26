@@ -109,3 +109,7 @@ The playground boundary follows the mapped OpenStreetMap polygon; the game leave
 - [OpenStreetMap sculpture node 3044381552](https://www.openstreetmap.org/node/3044381552) and [bandstand way 1363522587](https://www.openstreetmap.org/way/1363522587) locate and size the Red Island plinth.
 
 - [Office of the President of Ireland, 2013 unveiling](https://president.ie/en/news/article/remarks-at-the-official-unveiling-of-the-seapole-memorial) and [Coast Monkey photos, credited to Shane Holland](https://coastmonkey.ie/rescue-116-skerries-pole-sea-memorial/) identify the restored look-out pole, stepped circular base and stainless steel memorial plaques. The geometry is original and approximate; no images or plaque inscriptions ship.
+
+### Percy French Memorial Bench
+- [OpenStreetMap bench 3043891353](https://www.openstreetmap.org/node/3043891353) supplies the location, seaward bearing and green metal finish; [plaque node 12624749665](https://www.openstreetmap.org/node/12624749665) locates the ground marker.
+- [Irish Independent](https://www.independent.ie/county/dublin/percys-seat-great-tribute-to-visitor/a/147845538.html) records the bronze two-seater by Bríd Ní Rinn. [Stephanie Green's exterior photos](http://stephaniegreensblog.blogspot.com/2015/09/night-airs-soundwaves-festival-skerries.html) show the slatted back, green patina and ground-set marker. Game meshes are simplified; the photos, inscriptions and sculpted relief are not reproduced.
