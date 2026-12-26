@@ -113,6 +113,11 @@
 #targetArrow{display:inline-block;width:1.1em;text-align:center;line-height:1;transition:transform .08s linear;will-change:transform}
 #clearTarget{border:0;background:#ffffff14;color:#f5e9d0;border-radius:6px;min-width:24px;min-height:24px;padding:0 5px;font-size:15px;line-height:1;touch-action:manipulation}
 #clearTarget:hover{background:#ffffff2b}
+/* Keep the small icon while giving touch a 44px target. */
+@media(pointer:coarse){
+ #clearTarget{position:relative}
+ #clearTarget::after{content:'';position:absolute;inset:-10px}
+}
 #skateCue{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:12px;font-weight:620;color:#f8e8c8;pointer-events:none;white-space:nowrap;z-index:3}
 #skateCue[data-urgency=active]{background:#ddbf87;color:#152827}
 .using-touch #skateCue{bottom:calc(168px + env(safe-area-inset-bottom))}
