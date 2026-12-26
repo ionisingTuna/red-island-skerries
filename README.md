@@ -55,7 +55,7 @@ npm run offline -- Red-Island-Skerries.html
 
 ## Hosted error monitoring
 
-Sentry stays off unless `VITE_SENTRY_DSN` is set during a hosted production build. Use a separate staging DSN for validation and set `VITE_SENTRY_ENVIRONMENT=staging`. Only enable the hosted production DSN once the site's disclosure and any required consent are in place. The offline HTML always builds without sending data to Sentry.
+Sentry stays off unless `VITE_RED_ISLAND_SENTRY_ENABLED=true` and `VITE_RED_ISLAND_SENTRY_DSN` are set during a hosted production build. Use a separate staging DSN for validation and set `VITE_RED_ISLAND_SENTRY_ENVIRONMENT=staging`. Only enable the hosted production DSN once the site's disclosure and any required consent are in place. The offline HTML always builds without sending data to Sentry.
 
 The SDK captures uncaught browser errors from the game's own bundled code. It only sends an error type and sanitized stack positions, not original error text, raw page URLs, browsing history, user data, logs, replay or traces. Never put a Sentry auth token in a `VITE_` variable.
 
