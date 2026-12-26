@@ -10,19 +10,25 @@ export function createLookoutZoomState({ baseFov = DEFAULT_FOV, levels = ZOOM_LE
   const validLevels = levels.length >= 2 ? levels : [baseFov, Math.max(15, baseFov * 0.5)];
   let index = 0;
   let currentFov = baseFov;
+  const target = () => index === 0 ? baseFov : validLevels[index];
 
   return {
     get active() {
       return index > 0;
     },
     get targetFov() {
-      return validLevels[index];
+      return target();
     },
     get fov() {
       return currentFov;
     },
     get levelIndex() {
       return index;
+    },
+    setBaseFov(value) {
+      if (!Number.isFinite(value) || value === baseFov) return;
+      baseFov = value;
+      if (!this.active) currentFov = value;
     },
     toggle() {
       index = index === 0 ? 1 : 0;
@@ -37,15 +43,15 @@ export function createLookoutZoomState({ baseFov = DEFAULT_FOV, levels = ZOOM_LE
     },
     step(dt, { reduced = false, blocked = false } = {}) {
       if (blocked) index = 0;
-      const target = validLevels[index];
+      const fov = target();
       if (reduced) {
-        currentFov = target;
+        currentFov = fov;
         return currentFov;
       }
       const safeDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.25);
       const k = 1 - Math.exp(-safeDt * 9);
-      currentFov = mix(currentFov, target, k);
-      if (Math.abs(currentFov - target) < 0.05) currentFov = target;
+      currentFov = mix(currentFov, fov, k);
+      if (Math.abs(currentFov - fov) < 0.05) currentFov = fov;
       return currentFov;
     },
   };
