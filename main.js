@@ -628,7 +628,6 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();halt();loading.hidden=false;status.textContent='The 3D graphics context was lost. Reload this page to restart.';renderer.setAnimationLoop(null);});
  let graphicsMode=startQuality,ratio=baseRatio(graphicsMode,compact,devicePixelRatio,low),adapt=adaptiveResolution(),adaptiveStep=0,frameInactive=true;
  const lookoutZoom=createLookoutZoomState({baseFov:compact&&host.clientWidth<host.clientHeight?65:56});
- function currentBaseFov(){return compact&&host.clientWidth<host.clientHeight?65:56;}
  function syncLookoutBtn(){const lb=$('lookoutButton');if(lb)lb.setAttribute('aria-pressed',String(lookoutZoom.active));}
  function toggleLookoutZoom(){const on=lookoutZoom.toggle();syncLookoutBtn();toast(on?'Lookout zoom on':'Lookout zoom off');}
  function swapCameraShoulder(){const s=cameraFraming.swapShoulder();toast(s<0?'Camera: left shoulder':'Camera: right shoulder');}
@@ -638,7 +637,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   const nextPortrait=w<h;
   // Rotation moves both pads. An ordinary resize should keep held input.
   if(phoneInput&&portrait!==null&&portrait!==nextPortrait)releasePointerInputs();
-  portrait=nextPortrait;renderer.setPixelRatio(capture?1:ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=lookoutZoom.active?lookoutZoom.fov:currentBaseFov();camera.updateProjectionMatrix();}
+  portrait=nextPortrait;lookoutZoom.setBaseFov(compact&&nextPortrait?65:56);
+  renderer.setPixelRatio(capture?1:ratio);renderer.setSize(w,h,false);camera.aspect=w/h;camera.fov=lookoutZoom.fov;camera.updateProjectionMatrix();}
  resize();new ResizeObserver(resize).observe(host);
  const inFlightGrid=(x,z)=>inManowar(x,z)||inLink(x,z)||(x>=BOUNDS.x0&&x<=BOUNDS.x1&&z>=BOUNDS.z0&&z<=BOUNDS.z1);
  const aim=new T.Vector3(),ideal=new T.Vector3(),prev=new T.Vector3();let old=performance.now(),uiAt=0,frames=0,forceShadow=true,fpsStart=0,fpsFrames=0;
@@ -922,11 +922,11 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   const seaTime=motionClock*seaMotionRate;
   let fishCount=0;if(pubWorld?.root.visible){pubWorld.update();pubPhoto?.update(clock);pubSurroundings?.update(clock);}if(coast.root.visible){visitors.update(clock,camera.position,capture);quay.update(clock,seaTime);fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2,camera,capture);}
   if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
-  const baseFovNow=currentBaseFov();
+  const wasLookout=lookoutZoom.active;
   const targetZoomFov=lookoutZoom.step(dt,{reduced,blocked:stopped});
-  const nextCamFov=composition?.camera.fov??(lookoutZoom.active||Math.abs(targetZoomFov-baseFovNow)>.05?targetZoomFov:baseFovNow);
+  const nextCamFov=composition?.camera.fov??targetZoomFov;
   if(Math.abs(camera.fov-nextCamFov)>.02){camera.fov=nextCamFov;camera.updateProjectionMatrix();}
-  syncLookoutBtn();
+  if(wasLookout!==lookoutZoom.active)syncLookoutBtn();
   const liteFx=graphicsMode==='fast'||adaptiveStep>1;
   motionEffects.update(dt,{swimming,speed:movement,x:pos.x,z:pos.z,lite:liteFx,reduced});
   const currentGround=rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11?'sand':(grid.accessible(pos.x,pos.z)?'concrete':'grass');
