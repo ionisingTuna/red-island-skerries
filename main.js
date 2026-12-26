@@ -177,10 +177,35 @@ function wireTargets(view){
  $('clearTarget')?.addEventListener('click',()=>{target=null;for(const el of buttons.children)el.setAttribute('aria-pressed','false');$('target').hidden=true;toast('Waypoint cleared');});
  let mapDrag=null;
  mapCanvas.style.cursor='crosshair';
- mapCanvas.addEventListener('pointerdown',e=>{mapDrag={id:e.pointerId,x:e.clientX,y:e.clientY,panX:mapPanX,panY:mapPanY,moved:false};mapCanvas.setPointerCapture?.(e.pointerId);});
- mapCanvas.addEventListener('pointermove',e=>{if(!mapDrag||mapDrag.id!==e.pointerId)return;const r=mapCanvas.getBoundingClientRect(),sx=width/Math.max(1,r.width),sy=height/Math.max(1,r.height);const dx=e.clientX-mapDrag.x,dy=e.clientY-mapDrag.y;if(Math.hypot(dx,dy)>5)mapDrag.moved=true;if(mapDrag.moved){mapPanX=mapDrag.panX+dx*sx;mapPanY=mapDrag.panY+dy*sy;clampMapPan();}});
- mapCanvas.addEventListener('pointerup',e=>{if(!mapDrag||mapDrag.id!==e.pointerId)return;const wasDrag=mapDrag.moved;mapDrag=null;if(!wasDrag){const r=mapCanvas.getBoundingClientRect(),cx=(e.clientX-r.left)*(width/Math.max(1,r.width)),cy=(e.clientY-r.top)*(height/Math.max(1,r.height));const [wx,wz]=canvasToWorld(cx,cy);target={id:'custom-map',name:'Map waypoint',x:wx,z:wz};for(const el of buttons.children)el.setAttribute('aria-pressed','false');$('target').hidden=false;$('targetName').textContent=target.name;setWaypointDistance(...view());toast('Map waypoint set');}});
- mapCanvas.addEventListener('pointercancel',()=>{mapDrag=null;});
+ function mapPoint(e){
+  const rect=mapCanvas.getBoundingClientRect(),style=getComputedStyle(mapCanvas);
+  const left=rect.left+parseFloat(style.borderLeftWidth),top=rect.top+parseFloat(style.borderTopWidth);
+  const w=rect.width-parseFloat(style.borderLeftWidth)-parseFloat(style.borderRightWidth),h=rect.height-parseFloat(style.borderTopWidth)-parseFloat(style.borderBottomWidth);
+  if(w<=0||h<=0)return null;
+  // A short viewport may show the proportional map with unused space on either side.
+  const sx=style.objectFit==='contain'?Math.min(w/width,h/height):w/width,sy=style.objectFit==='contain'?sx:h/height;
+  return {x:(e.clientX-left-(w-width*sx)/2)/sx,y:(e.clientY-top-(h-height*sy)/2)/sy};
+ }
+ const mapContains=p=>p&&p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height;
+ mapCanvas.addEventListener('pointerdown',e=>{
+  if(mapDrag||e.button!==0)return;
+  const point=mapPoint(e);if(!mapContains(point))return;
+  mapDrag={id:e.pointerId,point,clientX:e.clientX,clientY:e.clientY,panX:mapPanX,panY:mapPanY,moved:false};
+  mapCanvas.setPointerCapture?.(e.pointerId);
+ });
+ mapCanvas.addEventListener('pointermove',e=>{
+  if(mapDrag?.id!==e.pointerId)return;
+  if(Math.hypot(e.clientX-mapDrag.clientX,e.clientY-mapDrag.clientY)>5)mapDrag.moved=true;
+  const point=mapPoint(e);if(mapDrag.moved&&point){mapPanX=mapDrag.panX+point.x-mapDrag.point.x;mapPanY=mapDrag.panY+point.y-mapDrag.point.y;clampMapPan();}
+ });
+ mapCanvas.addEventListener('pointerup',e=>{
+  if(mapDrag?.id!==e.pointerId)return;
+  const wasDrag=mapDrag.moved;mapDrag=null;
+  const point=mapPoint(e);if(wasDrag||!mapContains(point))return;
+  const [wx,wz]=canvasToWorld(point.x,point.y);target={id:'custom-map',name:'Map waypoint',x:wx,z:wz};for(const el of buttons.children)el.setAttribute('aria-pressed','false');$('target').hidden=false;$('targetName').textContent=target.name;setWaypointDistance(...view());toast('Map waypoint set');
+ });
+ for(const event of ['pointercancel','lostpointercapture'])mapCanvas.addEventListener(event,e=>{if(mapDrag?.id===e.pointerId)mapDrag=null;});
+ mapDialog.addEventListener('close',()=>{mapDrag=null;});
  mapCanvas.addEventListener('wheel',e=>{e.preventDefault();zoomMap(e.deltaY<0?1.25:0.8);},{passive:false});
  $('mapZoomIn')?.addEventListener('click',()=>zoomMap(1.3));
  $('mapZoomOut')?.addEventListener('click',()=>zoomMap(1/1.3));
