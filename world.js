@@ -1,3 +1,4 @@
+import {buildPercyBench,percyBenchId,percyBenchYaw,percyMemorialClearance,percyPlaqueMesh} from './percy-bench.js';
 import {buildSeaPole} from './sea-pole.js';
 import {makeCoastalWayfinding} from './coastal-wayfinding.js';
 import {coastGuardId,coastGuardFrontage} from './coastguard-frontage.js';
@@ -537,6 +538,9 @@ function texturedPrefab({positions,uv}){
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
+ const percy=data.props.find(([id])=>id===percyBenchId)?.[2];
+ // Skip drawing props in the memorial pad without re-seeding the surrounding coast.
+ const inPercyPad=(x,z)=>percy&&percyMemorialClearance(percy,x,z);
  // Only the template changes. Keep the seeded positions, colour, path
  // clearances and spatial batches, with the existing textured material.
  const rockGeometry=texturedPrefab(quality?detailedRock:fastRock);
@@ -549,7 +553,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   const b=Math.pow(r(),2.25)*(d<10?1.68:.72)+.08;
   const y=grid.terrain(x,z),knob=d<5?.52:.34;
   o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.24,.41+(r()-.5)*1.1,(r()-.5)*.25);o.scale.set(b*(1.1+r()*1.1),b*(knob+r()*.34),b*(.55+r()*.62));o.updateMatrix();
-  color.setHSL(.07+r()*.10,.035+r()*.095,(d<2?.39:.51)+r()*.23);stone.add(x,z,o.matrix,color);count++;
+  color.setHSL(.07+r()*.10,.035+r()*.095,(d<2?.39:.51)+r()*.23);if(!inPercyPad(x,z))stone.add(x,z,o.matrix,color);count++;
  }
  stone.finish();
  // World-anchored tufts have stable transforms; only the far, already-faded tiles stream out.
@@ -629,7 +633,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
  }
  const trees=chunkInstances(group,leafGeo,leafMat,48,true),shrubs=chunkInstances(group,shrubGeo,leafMat,34);
  let lt=0,ls=0;
- const leaf=(inst,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();color.setHSL(.17+r()*.11,.21+r()*.18,.25+r()*.22);if(inst===shrubs)color.offsetHSL(0,.08,.07);inst.add(x,z,o.matrix,color);};
+ const leaf=(inst,x,y,z,sx,sy,sz)=>{o.position.set(x,y,z);o.scale.set(sx,sy,sz);o.rotation.set(r()*.9,r()*6.28,r()*.5);o.updateMatrix();color.setHSL(.17+r()*.11,.21+r()*.18,.25+r()*.22);if(inst===shrubs)color.offsetHSL(0,.08,.07);if(inst!==shrubs||!inPercyPad(x,z))inst.add(x,z,o.matrix,color);};
  for(const [,type,[x,z]] of data.props){
   if(type!=='tree'||lt>=350||grid.sample(x,z,1)<4)continue;
   const y=grid.terrain(x,z),h=3.7+r()*2.1;
@@ -650,19 +654,25 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
  }};
 }
 export function benchHeading(x,z){return Math.atan2(x-35,z+134);}
-function pathBenches(group,grid,data,c){
+function pathBenches(group,grid,data,c,quality){
  const {addBox,metal,wood}=c;
- for(const [,type,[x,z]] of data.props){
+ const bronze=standard(0x567d71,null,{roughness:.67,metalness:.24});
+ const ground=(x,z)=>renderedGround(grid.terrain,x,z,quality);
+ for(const [id,type,[x,z]] of data.props){
   if(type!=='bench'||!geomPathClipped(0)([x,z])||grid.terrain(x,z)<.6)continue;
-  const h=grid.terrain(x,z),b=new T.Group();b.position.set(x,h,z);b.rotation.y=benchHeading(x,z);group.add(b);
-  for(const i of [-.63,.63]){addBox(b,.057,.49,.06,metal,i,.245,-.15);addBox(b,.057,.84,.06,metal,i,.42,.17);}
-  for(const j of [-.15,-.03,.09,.18])addBox(b,1.63,.053,.097,wood,0,.455,j);
-  for(const j of [.67,.79])addBox(b,1.63,.095,.042,wood,0,j,.19);
+  const percy=id===percyBenchId,h=percy?ground(x,z):grid.terrain(x,z),b=new T.Group();b.position.set(x,h,z);b.rotation.y=percy?percyBenchYaw:benchHeading(x,z);group.add(b);
+  if(percy){
+   buildPercyBench(b,addBox,bronze);group.add(percyPlaqueMesh(ground,bronze,standard(0x777a70)));
+  }else{
+   for(const i of [-.63,.63]){addBox(b,.057,.49,.06,metal,i,.245,-.15);addBox(b,.057,.84,.06,metal,i,.42,.17);}
+   for(const j of [-.15,-.03,.09,.18])addBox(b,1.63,.053,.097,wood,0,.455,j);
+   for(const j of [.67,.79])addBox(b,1.63,.095,.042,wood,0,j,.19);
+  }
   // Only dry inland benches become solid traversable obstacles. The same yaw
   // and physical dimensions are used for the mesh and its narrow collider.
   if(grid.sample(x,z,1)>5&&!BENCH_SPOTS.some(b=>Math.hypot(b.x-x,b.z-z)<1.05)){
    const nx=Math.sin(b.rotation.y),nz=Math.cos(b.rotation.y),r=1.1;
-   c.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,nx,nz,parkourRail:.89,test:(a,b)=>Math.abs((a-x)*nz-(b-z)*nx)<.88&&Math.abs((a-x)*nx+(b-z)*nz)<.31});
+   c.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,nx,nz,parkourRail:percy?0:.89,test:(a,b)=>Math.abs((a-x)*nz-(b-z)*nx)<.88&&Math.abs((a-x)*nx+(b-z)*nz)<.31});
   }
  }
 }
@@ -813,7 +823,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const group=new T.Group(),structures=new T.Group();scene.add(group);terrain(group,grid,maps,data,quality,wetness,nightFeatures,cloud);offshore(group,data,maps);
  const edges=pathEdges(data),build=buildings(structures,grid,data,maps,quality,windowGain,nightFeatures,wetness);
  buildStrand(structures,grid,data,maps,quality,nightFeatures,build.blockers,build.skateTracks);
- pathBenches(structures,grid,data,build);
+ pathBenches(structures,grid,data,build,quality);
  const occupied=(b,x,z)=>x>=b.minX&&x<=b.maxX&&z>=b.minZ&&z<=b.maxZ&&b.test(x,z);
  for(const {kind,x,z} of nightFeatures.lights){const r=kind==='street'?.25:.20;build.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,test:(a,b)=>Math.hypot(a-x,b-z)<r});}
  makeHeadlandDetails(structures,grid,data,sites,nightFeatures,build.blockers);

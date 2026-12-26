@@ -27,7 +27,7 @@ export const LOCAL_DETAILS=Object.freeze([
  {id:'irish-sign',title:'An tOileán Rua',body:'Red Island',x:38,z:-150},
  {id:'bus',title:'Bus · Skerries',body:'Town centre · Harbour · Station',x:-266,z:392},
  {id:'notice',title:'Noticeboard',body:'Sea swim · Market · Trad session',x:-248,z:438},
- {id:'plaque',title:'Memorial bench',body:'For quiet views over the harbour',x:-96,z:-186},
+ {id:'plaque',title:'Harbour viewpoint',body:'For quiet views over the harbour',x:-96,z:-186},
  {id:'shop',title:'Shop window',body:'Fresh bread · Local honey · Postcards',x:-243,z:462},
  {id:'pub-sign',title:'Teach Tábhairne',body:'Music and chat inside',x:-503,z:790},
 ]);
