@@ -53,6 +53,12 @@ npm run offline -- Red-Island-Skerries.html
 - Run `npm run release:prepare` to stage the web build, standalone HTML and hosted overlay from the same checkout in a new `dist-release/v<version>` directory. You can give a different unused path after `--`. The command checks versions and writes `release-manifest.json` with all artifact hashes. It never overwrites an existing release, uploads files, merges or publishes.
 - Run `npm run check:release -- <stage-directory>` on the staged outputs for version, play and offline checks. Build the private hosted preview separately after copying `hosted-overlay/` into the hosted project's `src/` directory. The hosted shell should import `releaseVersion` from `walkMarkup.ts`. Play the exact preview before publishing the authorized revision. Use `npm run release:verify -- <stage-directory>` if you need to recheck staged hashes before copying/uploading.
 
+## Hosted error monitoring
+
+Sentry stays off unless `VITE_SENTRY_DSN` is set during a hosted production build. Use a separate staging DSN for validation and set `VITE_SENTRY_ENVIRONMENT=staging`. Only enable the hosted production DSN once the site's disclosure and any required consent are in place. The offline HTML always builds without sending data to Sentry.
+
+The SDK captures uncaught browser errors from the game's own bundled code. It only sends an error type and sanitized stack positions, not original error text, raw page URLs, browsing history, user data, logs, replay or traces. Never put a Sentry auth token in a `VITE_` variable.
+
 ## Repeatable turn benchmark
 
 Run `CHROME_PATH=/path/to/chromium node performance-test.mjs /absolute/older/dist /absolute/newer/dist` on two production builds. It uses the same scripted 360° touch-look input at the playground, coast and harbour; add `PERF_DESKTOP=1` to test keyboard steering. Two runs alternate build order. JSON lines report frames sampled, median and 95th-percentile frame times, median triangles and draw calls, and camera distance changes during turns. This is a local Chromium SwiftShader comparison, not a physical-device FPS test.
