@@ -22,7 +22,36 @@ const take=async(p,name)=>{if(shotDir)await p.screenshot({path:`${shotDir}/red-i
  const scenery=p=>p.evaluate(()=>window.__grassState());
  function matchTufts(a,b){const ids=new Map(a.sample.map(t=>[t.slice(0,3).join(','),t]));const same=b.sample.filter(t=>ids.has(t.slice(0,3).join(',')));assert.ok(same.length>6,'retained nearby grass samples');for(const t of same)assert.deepEqual(t,ids.get(t.slice(0,3).join(',')));assert.ok(a.fadeEnd<a.tile*(a.fadeEnd>15?3:2),'grass is invisible before a tile can disappear');}
  const grassFixture=async p=>{await p.evaluate(()=>{const candidates=[[72,-131,Math.PI/2],[97,-128,Math.PI/2],[101,-144,Math.PI/2],[97,-103,Math.PI/2]];for(const f of candidates)try{window.__setWalkFixture(...f);return;}catch{}throw new Error('No scenery fixture is on playable ground');});await frame(p);};
-const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus',skateOnly=process.env.TEST_GROUP==='skate',touchOptionsOnly=process.env.TEST_GROUP==='touch-options';
+const harbourOnly=process.env.TEST_GROUP==='harbour',focusOnly=process.env.TEST_GROUP==='focus',skateOnly=process.env.TEST_GROUP==='skate',touchOptionsOnly=process.env.TEST_GROUP==='touch-options',landscapeHUDOnly=process.env.TEST_GROUP==='landscape-hud';
+async function verifyLandscapeHud(p){
+ for(const [width,height] of [[740,390],[568,320],[667,375],[932,430]]){
+  await p.setViewportSize({width,height});await frame(p,2);
+  for(const large of [false,true]){
+   await p.evaluate(v=>document.body.classList.toggle('large-labels',v),large);
+   const {covered,overlap,challengeOverlap}=await p.evaluate(()=>{
+    const compass=document.querySelector('#compass'),fps=document.querySelector('#fps').getBoundingClientRect();
+    const box=compass.getBoundingClientRect();
+    const overlap=[...document.querySelectorAll('#location,.tools button,#movementActions button:not([hidden])')].filter(el=>{
+     if(!el.checkVisibility())return false;
+     const b=el.getBoundingClientRect();return b.left<box.right&&b.right>box.left&&b.top<box.bottom&&b.bottom>box.top;
+    }).map(el=>el.id);
+    const covered=[fps.left+2,fps.right-2].some(x=>document.elementFromPoint(x,(fps.top+fps.bottom)/2)?.closest('button')!==compass);
+    const challengeOverlap=['trialHud','parkourHud'].filter(id=>{
+     const hud=document.getElementById(id),before=hud.hidden;hud.hidden=false;
+     const r=hud.getBoundingClientRect();hud.hidden=before;
+     return r.left<box.right&&r.right>box.left&&r.top<box.bottom&&r.bottom>box.top;
+    });
+    return {covered,overlap,challengeOverlap};
+   });
+   assert.ok(!covered&&!overlap.length&&!challengeOverlap.length,`compass obscured at ${width} × ${height} (large labels ${large}): ${[...overlap,...challengeOverlap]}`);
+  }
+  await p.evaluate(()=>document.body.classList.remove('large-labels'));
+  await p.locator('#compass').tap();
+  await take(p,`landscape-hud-${width}`);
+ }
+ await p.setViewportSize({width:390,height:740});await frame(p,2);
+ await visibleFps(p);label('phone landscape compass and FPS remain visible and tappable across four widths, including with large labels');
+}
 async function verifyFocusAndGait(p){
  const press=key=>p.keyboard.press(key),sound=p.locator('#soundButton'),steer=p.locator('#steerButton');
  const active=()=>p.evaluate(()=>document.activeElement?.tagName+':'+document.activeElement?.id);
@@ -89,7 +118,7 @@ try{
  if(shotDir)await mkdir(shotDir,{recursive:true});
  const exe=process.env.CHROME_PATH;
  browser=await chromium.launch({...(exe?{executablePath:exe}:{}),headless:true,args:soft?['--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-dev-shm-usage']:[]});
- if(process.env.TEST_GROUP!=='mobile'&&!touchOptionsOnly){
+ if(process.env.TEST_GROUP!=='mobile'&&!touchOptionsOnly&&!landscapeHUDOnly){
  const p=await browser.newPage({viewport:size,deviceScaleFactor:1});await open(p,addr);await visibleFps(p);
  if(skateOnly){await verifySkateSurfaces(p);}
  else if(focusOnly){await verifyFocusAndGait(p);}
@@ -193,7 +222,8 @@ try{
   const center=await point(id);const hit=await m.evaluate(p=>document.elementFromPoint(p.x,p.y)?.closest('button')?.id,center);assert.equal(hit,id,'button is not covered: '+id);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[...ps,{...center,id:3}]});
  }
- if(touchOptionsOnly){
+ if(landscapeHUDOnly){await verifyLandscapeHud(m);}
+ else if(touchOptionsOnly){
   const settings=async()=>{await m.locator('#helpButton').tap();await m.waitForFunction(()=>document.getElementById('helpDialog').open);};
   const done=async()=>{await m.locator('#closeHelp').tap();await m.waitForFunction(()=>!document.getElementById('helpDialog').open);};
   const touch=(id,x,y,type='touchStart')=>point(id,x,y).then(p=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:[{...p,id:1}]}));
@@ -278,6 +308,7 @@ try{
  await m.evaluate(()=>window.__setWalkFixture(35.4,-208.8,3.01,.30));await frame(m,3);await take(m,'playground-phone');
  await take(m,'phone');await m.setViewportSize({width:740,height:390});await frame(m,3);await take(m,'landscape');
  await visibleFps(m);const boxes=await m.evaluate(()=>Object.fromEntries(['fps','mapButton','flyButton','movePad','viewPad','runButton','skateButton','resetButton'].map(id=>{const b=document.getElementById(id).getBoundingClientRect();return [id,[b.x,b.y,b.right,b.bottom,innerWidth,innerHeight]];})));for(const entry of Object.values(boxes))assert.ok(entry[0]>=0&&entry[1]>=0&&entry[2]<=entry[4]&&entry[3]<=entry[5]);label('phone portrait and landscape keep touch controls in bounds');
+ await verifyLandscapeHud(m);
  }await m.close();}
  if(process.env.OFFLINE_HTML){
   const c=await browser.newContext({offline:true,viewport:{width:700,height:460},deviceScaleFactor:1});const f=await c.newPage();const remote=[];f.on('request',r=>{if(/^https?:/i.test(r.url()))remote.push(r.url());});
