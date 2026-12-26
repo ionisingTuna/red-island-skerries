@@ -94,13 +94,13 @@ function compass(yaw){
 const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:strandMapBounds,link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
 const mappedStrandLane=strandLane(data);
 const landmarks=[...places.slice(1),...(mappedStrandLane?[mappedStrandLane.target]:[]),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
-let mapMode='headland',mapArea=mapAreas.headland,height=0,mapZoom=1,mapPanX=0,mapPanY=0;
+let mapMode='headland',mapArea=mapAreas.headland,height=0,mapZoom=1,mapPanX=0,mapPanY=0,lastMapFrame=null;
 const clampMapPan=()=>{const maxX=Math.max(0,(width*mapZoom-width)/2),maxY=Math.max(0,(height*mapZoom-height)/2);mapPanX=clamp(mapPanX,-maxX,maxX);mapPanY=clamp(mapPanY,-maxY,maxY);};
 const resetMapView=()=>{mapZoom=1;mapPanX=0;mapPanY=0;};
 const zoomMap=(factor)=>{mapZoom=clamp(mapZoom*factor,1,4);clampMapPan();};
 function setMapMode(mode,resetView=true){
  mapMode=mode;mapArea=mapAreas[mode];height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
- if(mapCanvas.height!==height){mapCanvas.width=width;mapCanvas.height=height;}
+ if(mapCanvas.height!==height){mapCanvas.width=width;mapCanvas.height=height;lastMapFrame=null;}
  if(resetView)resetMapView();
  mapDialog.dataset.mapMode=mode;const inland=mode==='manowar';$('mapTitle').textContent=inland?'Courtlough':t(mode==='link'?'Skerries to Courtlough':'Find your bearings');$('ruralLegend').hidden=!inland;$('coastLegend').hidden=inland;
  for(const key of Object.keys(mapAreas)){const b=$('mapMode-'+key);b.setAttribute('aria-pressed',String(key===mode));}
@@ -158,6 +158,10 @@ function makeFieldMap(grid){
 }
 function mapOverlay(bg,x,z,yaw){
  clampMapPan();
+ // The modal holds the player still; leave the canvas alone until something visible changes.
+ const last=lastMapFrame;
+ if(last&&last.bg===bg&&last.mode===mapMode&&last.x===x&&last.z===z&&last.yaw===yaw&&last.zoom===mapZoom&&last.panX===mapPanX&&last.panY===mapPanY&&last.target===target&&last.living===living&&last.world===livingWorldRef)return;
+ lastMapFrame={bg,mode:mapMode,x,z,yaw,zoom:mapZoom,panX:mapPanX,panY:mapPanY,target,living,world:livingWorldRef};
  ctx.clearRect(0,0,width,height);ctx.save();ctx.translate(width/2+mapPanX,height/2+mapPanY);ctx.scale(mapZoom,mapZoom);ctx.translate(-width/2,-height/2);ctx.drawImage(bg,0,0);
  for(const p of landmarks){
   const [xx,zz]=toMap(p.x,p.z),chosen=target?.id===p.id;if(xx<8||xx>width-8||zz<8||zz>height-8)continue;ctx.save();ctx.translate(xx,zz);ctx.rotate(Math.PI/4);
