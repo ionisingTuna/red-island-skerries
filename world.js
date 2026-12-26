@@ -1,4 +1,5 @@
 import {makeCoastalWayfinding} from './coastal-wayfinding.js';
+import {coastGuardId,coastGuardFrontage} from './coastguard-frontage.js';
 import {lifeboatStationId,lifeboatStationSite,buildLifeboatStation} from './lifeboat-station.js';
 import {strandStationId,strandStationSite} from './strand-station.js';
 import {rainFinish} from './visual-weather.js';
@@ -318,6 +319,14 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
  quayFinishes.forEach((mat,index)=>rainFinish(mat,index===2?'metal':'slate',wetness));
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
+ // Use a single shared render/metal palette for the photo-referenced service bay.
+ const guardWall=rainFinish(standard(0x6f7d89,null,{side:T.DoubleSide}),'plaster',wetness);
+ const guardRoof=rainFinish(standard(0x56595a,maps[5],{side:T.DoubleSide}),'slate',wetness);
+ const rollerCanvas=document.createElement('canvas');rollerCanvas.width=96;rollerCanvas.height=256;
+ const rollerCtx=rollerCanvas.getContext('2d');rollerCtx.fillStyle='#afafaa';rollerCtx.fillRect(0,0,96,256);
+ for(let y=4;y<256;y+=8){rollerCtx.fillStyle='#858987';rollerCtx.fillRect(0,y,96,1);rollerCtx.fillStyle='#bfc2b9';rollerCtx.fillRect(0,y+1,96,1);}
+ const rollerMap=new T.CanvasTexture(rollerCanvas);rollerMap.colorSpace=T.SRGBColorSpace;
+ const roller=rainFinish(standard(0xffffff,rollerMap),'metal',wetness),rollerEdge=standard(0x828682);
  const townRoads=strandRoads(data);
  const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
  let accent=null;const blockers=[],skateTracks=[],unit=new T.BoxGeometry(1,1,1);
@@ -373,13 +382,14 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const finish=(id%3+3)%3;
   const frontage=harbourFrontage(id)||(town&&id!==1222366339?{rise:.9+id%4*.18,paint:[0xd1cbbd,0xbebba8,0xc1b3a8,0xc9c1b4,0xa5aaa7][id%5],finish}:null);
   const gable=frontage&&quayGable(vertices,frontage.rise),eaves=base+h;
-  const colour=frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
+  const guard=id===coastGuardId?coastGuardFrontage(ring,data.paths):null;
+  const colour=guard?guardWall:frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
   const wx=[],tex=[];
   for(let i=0;i<vertices.length;i++){
    const a=vertices[i],b=vertices[(i+1)%vertices.length],l=Math.hypot(a[0]-b[0],a[1]-b[1]);
    const ya=Math.min(base-.2,grid.terrain(...a)-.24),yb=Math.min(base-.2,grid.terrain(...b)-.24);
    wx.push(a[0],ya,a[1],b[0],yb,b[1],b[0],base+h,b[1],a[0],ya,a[1],b[0],base+h,b[1],a[0],base+h,a[1]);tex.push(0,0,l*.35,0,l*.35,h*.35,0,0,l*.35,h*.35,0,h*.35);
-   if((near||quayFronts.has(id)||town&&id!==1222366339&&strandDistance((a[0]+b[0])/2,(a[1]+b[1])/2,townRoads)<strandDistance(x,z,townRoads)+.2)&&l>3.2&&l<30){
+   if(i!==guard?.i&&(near||quayFronts.has(id)||town&&id!==1222366339&&strandDistance((a[0]+b[0])/2,(a[1]+b[1])/2,townRoads)<strandDistance(x,z,townRoads)+.2)&&l>3.2&&l<30){
     const dx=(b[0]-a[0])/l,dz=(b[1]-a[1])/l;const cnt=Math.min(5,Math.max(1,Math.floor(l/3.2)));
     const midX=(a[0]+b[0])/2,midZ=(a[1]+b[1])/2,side=pointInPolygon(midX-dz*.2,midZ+dx*.2,vertices)?-1:1;
     for(let k=0;k<cnt;k++)for(let f=0;f<Math.floor(h/2.5);f++){
@@ -396,6 +406,14 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
    if(hb>1e-5){wx.push(...p,...q,...t);tex.push(0,h*.35,l*.35,h*.35,l*.35,(h+hb)*.35);}
    if(ha>1e-5){wx.push(...p,...t,...u);tex.push(0,h*.35,l*.35,(h+hb)*.35,0,(h+ha)*.35);}
   }
+  if(guard){
+   const {x,z,nx,nz,yaw}=guard,baseDoor=Math.max(base+.08,grid.terrain(x+nx*.12,z+nz*.12));
+   const detail=(mat,w,h,d,xx,yy,stack)=>{const item=addBox(group,w,h,d,mat,x+nz*xx+nx*stack,baseDoor+yy,z-nx*xx+nz*stack);item.rotation.y=yaw;return item;};
+   detail(rollerEdge,3.86,3.37,.11,0,1.685,.041);
+   detail(roller,3.68,3.22,.09,0,1.65,.113);
+   detail(rollerEdge,3.88,.116,.175,0,3.37,.067);
+   detail(rollerEdge,3.80,.076,.10,0,.06,.072);
+  }
   const wallGeo=new T.BufferGeometry();wallGeo.setAttribute('position',new T.Float32BufferAttribute(wx,3));wallGeo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));wallGeo.computeVertexNormals();
   if(frontage){const c=rgb(frontage.paint),colours=new Float32Array(wx.length);for(let i=0;i<colours.length;i+=3){colours[i]=c.r;colours[i+1]=c.g;colours[i+2]=c.b;}wallGeo.setAttribute('color',new T.BufferAttribute(colours,3));}
   mesh(group,wallGeo,colour,0,0,0,near);
@@ -405,7 +423,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
     const {x:xx,z:zz}=node,dy=gable.height(xx,zz);p.push(xx,eaves+dy,zz);u.push(gable.along(xx,zz)*.31,dy*.51);
    }
   }else for(const face of faces)for(const i of [face[0],face[2],face[1]]){const [xx,zz]=vertices[i];p.push(xx,eaves+.06,zz);u.push(xx*.31,zz*.31);}
-  const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,frontage?quayFinishes[frontage.finish]:roof[id%roof.length],0,0,0,near);
+  const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,guard?guardRoof:frontage?quayFinishes[frontage.finish]:roof[id%roof.length],0,0,0,near);
   const roofProps=[];
   if(gable&&frontage.rise>1.15){
    const [a,b]=gable.ridge,xx=a.x*.24+b.x*.76,zz=a.z*.24+b.z*.76,top=eaves+gable.height(xx,zz);
