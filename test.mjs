@@ -180,7 +180,7 @@ test('starting place presets validate clearance and fall back to a different ran
 });
 
 test('solar clock is metre-frame aligned and preset hedges retain daylight, rain and night states',async()=>{
- const {solarDirection,lightPreset}=await import('./light-cycle.js');
+ const {solarDirection,lightPreset,DEFAULT_SCENE}=await import('./light-cycle.js');
  const unit=h=>Math.hypot(...solarDirection(h));
  for(const h of [0,6,12,18,23])assert.ok(Math.abs(unit(h)-1)<1e-12);
  const noon=solarDirection(12),east=solarDirection(6),west=solarDirection(lightPreset('golden').hour),night=solarDirection(23);
@@ -188,7 +188,8 @@ test('solar clock is metre-frame aligned and preset hedges retain daylight, rain
  assert.ok(east[0]>.95&&west[0]<-.95&&west[1]>0&&west[1]<.15);
  assert.ok(night[1]<0&&lightPreset('night').direct===0);
  assert.ok(lightPreset('rain').wetness>.5&&lightPreset('rain').fog>lightPreset('noon').fog);
- assert.equal(lightPreset('constructor'),lightPreset('night'));
+ assert.equal(lightPreset('constructor'),lightPreset(DEFAULT_SCENE));
+ assert.equal(DEFAULT_SCENE,'golden');
 });
 
 test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>{
