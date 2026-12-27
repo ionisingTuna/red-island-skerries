@@ -1061,6 +1061,13 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   const renderAt=debug?performance.now():0;
   renderer.render(scene,camera);
   if(debug)window.__pick=(nx,ny)=>{const rc=new T.Raycaster();rc.setFromCamera(new T.Vector2(nx,ny),camera);const hits=rc.intersectObjects(scene.children,true).filter(h=>h.object.isMesh||h.object.isSprite);return hits.slice(0,3).map(h=>{const chain=[];let o=h.object;while(o&&chain.length<8){chain.push(o.name||o.type);o=o.parent;}const m=h.object.material;return {dist:+h.distance.toFixed(1),point:[+h.point.x.toFixed(1),+h.point.y.toFixed(1),+h.point.z.toFixed(1)],geo:h.object.geometry?.type,params:h.object.geometry?.parameters?Object.entries(h.object.geometry.parameters).map(([k,v])=>k+'='+v).join(','):'',mat:m?.type,colour:m?.color?m.color.getHexString():null,hasMap:!!m?.map,chain};});};
+ if(debug)window.__probe=(x,z,yaw)=>{
+  const w=parkourWorld,dir=[Math.sin(yaw),-Math.cos(yaw)],short=v=>v?{kind:v.kind,x:+v.x.toFixed(1),z:+v.z.toFixed(1),y:+v.y.toFixed(2),top:v.top!==undefined?+v.top.toFixed(2):null}:null;
+  const ground=grid.terrain(x,z),rises=[];
+  for(const r of w.roofsNear?.(x,z)??[])for(const e of r.edges)rises.push(+((r.heightAt((e.a[0]+e.b[0])/2,(e.a[1]+e.b[1])/2))-ground).toFixed(2));
+  return {rises:rises.slice(0,24),ground:+ground.toFixed(2),blocks:w.blocks(x,z),vaultable:w.vaultable(x,z),mantle:w.mantleContact?.(x,z,dir[0],dir[1])??null,narrow:w.narrowHeight(x,z),fence:w.fenceContact?.(x,z,dir[0],dir[1])??0,rail:w.railContact?.(x,z,dir[0],dir[1])??0,roofs:[...(w.roofsNear?.(x,z)??[])].length,
+   obstacle:short(pickObstacleJump(x,z,yaw,grid,w)),vault:short(pickVault(x,z,yaw,grid,w,true)),roof:short(pickRoofLedge(x,z,yaw,grid,w,true))};
+ };
  if(debug)window.__setLight=setLight;
  if(debug)window.__zombies=zombies;
  if(debug)window.__character=character;
