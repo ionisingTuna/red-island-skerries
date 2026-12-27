@@ -19,7 +19,7 @@ function groundMap(quality) {
   const [x0, z0, x1, z1] = data.bounds;
   return canvasTex(quality ? 2048 : 1024, quality ? 2048 : 1024, (c, w, h) => {
     const s = w / (x1 - x0), t = h / (z1 - z0);
-    c.fillStyle = '#9a978e'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#b3aea2'; c.fillRect(0, 0, w, h);
     // Pavement blocks get a light grain so the ground is not one flat tone.
     const r = rand(4412);
     for (let i = 0; i < 900; i++) {
@@ -30,15 +30,22 @@ function groundMap(quality) {
     c.lineJoin = c.lineCap = 'round';
     // Blocks of pavement between the streets, then the streets themselves.
     const width = kind => (kind === 'motorway' || kind === 'trunk' || kind === 'primary' ? 9 : kind === 'secondary' ? 7.5 : kind === 'tertiary' ? 6.5 : kind === 'pedestrian' ? 7 : kind === 'footway' ? 2.2 : kind === 'service' ? 4 : 5.5);
+    // A pale kerb band first, so each street reads as a road between pavements
+    // even when the texture is stretched at eye level.
     for (const [, ps, kind] of data.paths) {
       if (kind === 'footway') continue;
       c.beginPath(); ps.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-      c.strokeStyle = '#4b4d51'; c.lineWidth = width(kind) * 2; c.stroke();
+      c.strokeStyle = '#d5d0c0'; c.lineWidth = width(kind) * 2 + 2.4; c.stroke();
     }
     for (const [, ps, kind] of data.paths) {
       if (kind === 'footway') continue;
       c.beginPath(); ps.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
-      c.strokeStyle = '#5c5f63'; c.lineWidth = width(kind) * 1.5; c.stroke();
+      c.strokeStyle = '#3a3d42'; c.lineWidth = width(kind) * 2; c.stroke();
+    }
+    for (const [, ps, kind] of data.paths) {
+      if (kind === 'footway') continue;
+      c.beginPath(); ps.forEach(([x, z], i) => (i ? c.lineTo(x, z) : c.moveTo(x, z)));
+      c.strokeStyle = '#4e5257'; c.lineWidth = width(kind) * 1.5; c.stroke();
     }
     // Quays and the channel.
     c.fillStyle = '#3f5d63'; c.fillRect(x0, dublinRiver.z - 11, x1 - x0, 22);

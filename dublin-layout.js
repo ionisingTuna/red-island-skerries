@@ -18,14 +18,15 @@ export const inDublin = (x, z, pad = 0) =>
 export const dublinRiver = { z: 6 };
 
 export function dublinHeight(x, z) {
-  const tx = clamp((x - x0) / step, 0, w - 1), tz = clamp((z - z0) / step, 0, h - 1);
-  const i = Math.min(w - 2, Math.floor(tx)), j = Math.min(h - 2, Math.floor(tz)), a = j * w + i, d = data.heights;
-  // The quays sit a couple of metres above the river, and the ground is held
-  // flat across the channel so the water plane reads as a river, not a dip.
-  const ground = mix(mix(d[a], d[a + 1], tx - i), mix(d[a + w], d[a + w + 1], tx - i), tz - j) / 10;
-  // The survey keeps the bridges and quay walls in the surface, so the channel
-  // is carved to a flat river bed a few metres under the quay level.
-  const near = Math.abs(z - dublinRiver.z);
+  // The survey is a surface model, so in a dense city it reads roofs and the
+  // river surface rather than the street. Hold the centre on a smooth profile
+  // instead: quays about 4.4 m over the Liffey, rising gently away from it,
+  // with the south-west shoulder up towards Christ Church.
+  const dz = z - dublinRiver.z, near = Math.abs(dz);
+  const rise = dz > 0 ? Math.min(8, near * 0.034) : Math.min(5, near * 0.019);
+  const shoulder = dz > 0 ? Math.min(8, Math.max(0, -x - 140) * 0.016) : 0;
+  const ground = 4.4 + rise + shoulder;
+  // The channel is carved to a flat bed a few metres under the quay level.
   if (near > 18) return ground;
   const bed = riverLevel - 2.6;
   return near < 11 ? bed : mix(bed, ground, (near - 11) / 7);
