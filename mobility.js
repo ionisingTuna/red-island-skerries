@@ -47,6 +47,9 @@ export function pathGround(kind,tag){
  if(['asphalt','paved','chipseal'].includes(tag))return 'asphalt';
  if(['gravel','fine_gravel','compacted','dirt','ground','unpaved'].includes(tag))return 'gravel';
  if(tag==='grass'||tag==='sand')return tag;
+ // An untagged footway is still a footway: without this it fell through to
+ // gravel and painted a red earth strip along the town pavement.
+ if(kind==='footway'||kind==='pedestrian')return 'concrete';
  return narrowKinds.has(kind)||kind==='track'?'gravel':'asphalt';
 }
 export function pathWidth(kind){return narrowKinds.has(kind)?kind==='path'?1.02:1.8:kind==='service'?3.8:kind==='secondary'?6.55:5.10;}
