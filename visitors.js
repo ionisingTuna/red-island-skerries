@@ -36,22 +36,60 @@ function dog(root,i){
  }};
 }
 function figure(scene,i){
- const root=new T.Group();scene.add(root);const shirt=coats[i%coats.length],tone=skin[i%skin.length],accent=accents[i%accents.length];
+ const root=new T.Group();scene.add(root);const shirt=coats[i%coats.length],tone=skin[i%skin.length],accent=accents[i%accents.length],hairTone=[0x2f2723,0x4a3527,0x6b4a33,0x8a7256,0x3b3330][i%5];
  root.scale.setScalar(.94+(i%4)*.035);
- part(root,cap,shirt,0,1.19,0,.193,.32,.12);part(root,cap,tone,0,1.62,0,.093,.119,.085);part(root,cap,0x322d28,0,1.675,-.018,.094,.067,.087);
- if(i%3===0){part(root,cyl,accent,0,1.735,0,.145,.025,.145);part(root,cap,accent,0,1.78,-.01,.095,.07,.095);}
- else if(i%3===1)part(root,cap,accent,0,1.71,-.03,.105,.085,.105);
+ part(root,cap,shirt,0,1.19,0,.193,.32,.12);
+ // The head is its own joint so a walker can turn to look at whoever is near.
+ const head=new T.Group();head.position.set(0,1.545,0);root.add(head);
+ part(head,cap,tone,0,.075,0,.093,.119,.085);
+ part(head,cap,tone,0,.056,.084,.026,.038,.030);
+ for(const s of [-1,1]){
+  part(head,cap,0x241f1d,s*.037,.094,.070,.020,.021,.014);
+  part(head,cap,tone,s*.093,.072,0,.019,.032,.019);
+ }
+ part(head,box,0x7a4a44,0,.008,.077,.036,.009,.010);
+ part(head,cap,hairTone,0,.137,-.020,.095,.070,.089);
+ if(i%3===0){part(head,cyl,accent,0,.196,-.004,.150,.026,.150);part(head,cap,accent,0,.240,-.014,.100,.072,.100);}
+ else if(i%3===1){part(head,cap,hairTone,0,.150,-.072,.088,.085,.088);part(head,cap,hairTone,0,.178,-.106,.056,.052,.056);}
+ else part(head,cap,hairTone,0,.108,.040,.098,.052,.086);
+ if(i%5===0){for(const s of [-1,1])part(head,box,0x2b2a28,s*.037,.092,.079,.052,.036,.010);part(head,box,0x2b2a28,0,.092,.081,.020,.008,.008);}
  if(i%2===0)part(root,cap,accent,0,1.47,.015,.115,.055,.115);
- else part(root,box,accent,0,1.20,-.17,.24,.34,.11);
- const ankles=[],shoulders=[];for(const s of [-1,1]){
-  const l=new T.Group(),a=new T.Group();root.add(l,a);l.position.set(s*.095,.82,0);a.position.set(s*.197,1.384,0);
-  part(l,cap,0x364247,0,-.32,0,.063,.325,.071);part(l,box,0x343130,0,-.693,.059,.118,.113,.222);
-  part(a,cap,shirt,s*.014,-.23,.01,.057,.245,.061);part(a,cap,tone,s*.016,-.468,.025,.039,.056,.045);
-  ankles.push(l);shoulders.push(a);
+ else part(root,box,new T.Color(accent).multiplyScalar(.5).getHex(),0,1.14,-.15,.19,.24,.09);
+ const hips=[],knees=[],shoulders=[],elbows=[];
+ for(const s of [-1,1]){
+  const hip=new T.Group();hip.position.set(s*.095,.82,0);root.add(hip);
+  part(hip,cap,0x364247,0,-.16,0,.063,.325,.071);
+  const knee=new T.Group();knee.position.set(0,-.33,0);hip.add(knee);
+  part(knee,cap,0x364247,0,-.17,0,.058,.310,.066);
+  part(knee,box,0x343130,0,-.36,.059,.118,.113,.222);
+  const a=new T.Group();a.position.set(s*.197,1.384,0);root.add(a);
+  part(a,cap,shirt,s*.014,-.115,.01,.057,.245,.061);
+  const e=new T.Group();e.position.set(0,-.23,0);a.add(e);
+  part(e,cap,shirt,0,-.12,.005,.052,.205,.056);
+  part(e,cap,tone,0,-.255,.020,.039,.056,.045);
+  hips.push(hip);knees.push(knee);shoulders.push(a);elbows.push(e);
  }
  const companion=i%2===0?dog(root,i):null;
- return {root,companion,step(phase,amount,time){
-  for(let j=0;j<2;j++){const s=Math.sin(phase+j*Math.PI);ankles[j].rotation.x=s*.47*amount;shoulders[j].rotation.x=-s*.33*amount;}
+ return {root,head,companion,greet:0,step(phase,amount,time,look=0,dt=1/60){
+  const sw=Math.sin(phase);
+  for(let j=0;j<2;j++){
+   const s=j?-1:1;
+   hips[j].rotation.x=s*sw*.47*amount;
+   knees[j].rotation.x=Math.max(0,-s*Math.sin(phase-.55))*.95*amount;
+   shoulders[j].rotation.x=-s*sw*.33*amount;
+   elbows[j].rotation.x=.16+.10*amount+Math.max(0,-s*sw)*.55*amount;
+   shoulders[j].rotation.z=-s*(.06+.05*Math.sin(time*1.1+i*1.7))*(1-amount*.5);
+  }
+  // One arm comes up to wave when somebody walks up close.
+  const wave=Math.max(0,Math.min(1,this.greet));
+  if(wave>0){
+   shoulders[1].rotation.z=2.15*wave;shoulders[1].rotation.x=-.16*wave;
+   elbows[1].rotation.x=.12*wave;elbows[1].rotation.z=.42*Math.sin(time*7)*wave;
+  }
+  const wantY=Math.max(-.85,Math.min(.85,look)),wantX=amount>.3?.05:(wave>0?-.06:0);
+  const turn=1-Math.exp(-8*dt);
+  head.rotation.y+=(wantY-head.rotation.y)*turn;
+  head.rotation.x+=(wantX-head.rotation.x)*turn;
   companion?.step(phase*1.7,amount,time);
  }};
 }
@@ -74,7 +112,20 @@ export function walkers(scene,routes,grid,compact){
   const yaw=Math.atan2(q.x-p.x,q.z-p.z)+(state.reverse?Math.PI:0)+(state.look||0);
   root.rotation.y+=Math.atan2(Math.sin(yaw-root.rotation.y),Math.cos(yaw-root.rotation.y))*(state.paused?.045:.19);
   root.rotation.x=amount*.035;
-  if(root.visible)a.figure.step(d*4.36,amount,t);
+  // Notice whoever is close: turn the head towards them, and if they are
+  // standing right there and the walker is paused, raise a hand.
+  const dx=eye.x-x,dz=eye.z-z,away=Math.hypot(dx,dz);
+  let look=0,near=false;
+  if(away<16&&away>.001){
+   const local=Math.atan2(dx,dz)-root.rotation.y;
+   const wrapped=Math.atan2(Math.sin(local),Math.cos(local));
+   if(Math.abs(wrapped)<2.7)look=wrapped;
+   // The eye sits a few metres behind the player, so these are generous.
+   near=state.paused&&(away<4.8||(away<6.6&&Math.abs(wrapped)<1.2));
+  }
+  const dt=Math.min(.1,Math.max(0,t-(a.lastT??t)));a.lastT=t;
+  a.figure.greet+=((near?1:0)-a.figure.greet)*Math.min(1,dt*3.2);
+  if(root.visible)a.figure.step(d*4.36,amount,t,look,dt);
  }}
- return {update,positions:()=>group.map(a=>({x:a.figure.root.position.x,z:a.figure.root.position.z,visible:a.figure.root.visible,paused:a.state.paused,dog:Boolean(a.figure.companion)}))};
+ return {update,positions:()=>group.map(a=>({x:a.figure.root.position.x,z:a.figure.root.position.z,visible:a.figure.root.visible,paused:a.state.paused,dog:Boolean(a.figure.companion),greet:+a.figure.greet.toFixed(2),head:+a.figure.head.rotation.y.toFixed(2)}))};
 }
