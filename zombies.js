@@ -26,6 +26,8 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
 
  const tracerMesh=new T.Mesh(box,tracer);tracerMesh.visible=false;root.add(tracerMesh);
  const flashMesh=new T.Mesh(sphere,flash);flashMesh.scale.setScalar(.16);flashMesh.visible=false;root.add(flashMesh);
+ const puffMat=new T.MeshBasicMaterial({color:0x6d7a4e,transparent:true,opacity:0,depthWrite:false});
+ const puffMesh=new T.Mesh(sphere,puffMat);puffMesh.visible=false;root.add(puffMesh);
 
  const list=[];let kills=0,spawnTimer=0,effectTimer=0,total=0;
  const rand=()=>Math.random();
@@ -52,6 +54,8 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
    legs.push(hip);
   }
   const rag=new T.Mesh(box,cloth[(cloth.indexOf(coat)+1)%cloth.length]);rag.position.set(.02,.92,.02);rag.scale.set(.28,.18,.19);rag.rotation.y=.4;body.add(rag);
+  body.rotation.x=.11; // a permanent hunch
+  const tear=new T.Mesh(box,cloth[(cloth.indexOf(coat)+3)%cloth.length]);tear.position.set(-.10,1.02,-.06);tear.scale.set(.16,.30,.10);tear.rotation.z=.35;body.add(tear);
   group.userData={body,arms,legs,head};
   return group;
  }
@@ -60,6 +64,7 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
   const y=grid.terrain(x,zz);
   z.group.position.set(x,y,zz);
   z.x=x;z.z=zz;z.baseY=y;z.health=2;z.dead=false;z.deadFor=0;z.phase=rand()*6.28;z.speed=SPEED*(.82+rand()*.36);
+  z.flinch=0;z.pause=0;z.fallAxis=rand()<.6?'x':'z';z.fallDir=rand()<.5?-1:1;z.group.rotation.set(0,0,0);
  }
 
  function spawnNear(pos){
@@ -78,8 +83,17 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
   return null;
  }
 
+ // Test and debug hook: drop one shambler at a known spot so a capture can be
+ // framed on it without waiting for a random spawn.
+ function spawnAt(x,z){
+  let slot=list.find(item=>item.dead&&item.deadFor>3)??null;
+  if(!slot){if(list.length>=limit)return null;slot={group:build()};root.add(slot.group);list.push(slot);total++;}
+  place(slot,x,z);slot.group.visible=true;return slot;
+ }
+
  function step(dt,{pos,yaw,active=true}={}){
-  if(effectTimer>0){effectTimer-=dt;if(effectTimer<=0){tracerMesh.visible=false;flashMesh.visible=false;}}
+  if(effectTimer>0){effectTimer-=dt;if(effectTimer<=0){tracerMesh.visible=false;flashMesh.visible=false;puffMesh.visible=false;}}
+  if(puffMesh.visible){puffMesh.scale.multiplyScalar(1+dt*5.5);puffMat.opacity=Math.max(0,puffMat.opacity-dt*2.2);if(puffMat.opacity<=0)puffMesh.visible=false;}
   if(!active)return status();
   spawnTimer-=dt;
   const alive=list.filter(z=>!z.dead).length;
@@ -88,15 +102,23 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
    if(z.dead){
     z.deadFor+=dt;
     const fall=Math.min(1,z.deadFor*3.4);
-    z.group.rotation.x=-1.42*fall;
+    z.group.rotation[z.fallAxis]=1.42*fall*z.fallDir;
     z.group.position.y=z.baseY-.06*fall;
     if(z.deadFor>5.5)z.group.visible=false;
     continue;
    }
    const dx=pos.x-z.x,dz=pos.z-z.z,distance=Math.hypot(dx,dz);
    if(distance>60){z.dead=true;z.deadFor=9;continue;}
-   z.phase+=dt*(2.1+z.speed);
-   if(distance>1.45){
+   // A shot that does not drop them stops them dead for a moment and rocks
+   // them back, so hits land even when the second round is needed.
+   if(z.flinch>0)z.flinch=Math.max(0,z.flinch-dt);
+   // Now and then a shambler stalls, which reads as lurching rather than a
+   // constant glide.
+   if(z.pause>0)z.pause=Math.max(0,z.pause-dt);
+   else if(rand()<dt*.22)z.pause=.35+rand()*.5;
+   const moving=z.flinch<=0&&z.pause<=0;
+   z.phase+=dt*(moving?2.1+z.speed:0.7);
+   if(distance>1.45&&moving){
     const step=Math.min(z.speed*dt,distance-1.4),nx=z.x+dx/distance*step,nz=z.z+dz/distance*step;
     if(gamePassable(grid,nx,nz,world.blocks)&&Math.abs(grid.terrain(nx,nz)-grid.terrain(z.x,z.z))<.75){z.x=nx;z.z=nz;}
    }
@@ -107,6 +129,8 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
    const facing=Math.atan2(pos.x-z.x,pos.z-z.z);
    z.group.rotation.y=facing;
    const swing=Math.sin(z.phase*.9);
+   const flinchK=z.flinch>0?z.flinch/.34:0;
+   z.group.userData.body.rotation.x=.11-.62*flinchK;
    z.group.userData.legs[0].rotation.x=swing*.55;z.group.userData.legs[1].rotation.x=-swing*.55;
    z.group.userData.arms[0].rotation.x=-1.15+swing*.16;z.group.userData.arms[1].rotation.x=-1.05-swing*.16;
    z.group.userData.head.rotation.z=Math.sin(z.phase*.5)*.14;
@@ -145,6 +169,9 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
   const push=.42/(bestDistance||1);
   const nx=best.x+(best.x-origin.x)*push,nz=best.z+(best.z-origin.z)*push;
   if(gamePassable(grid,nx,nz,world.blocks)){best.x=nx;best.z=nz;}
+  best.flinch=.34;
+  puffMesh.position.set(best.x,best.baseY+1.15,best.z);
+  puffMesh.scale.setScalar(.18);puffMesh.visible=true;puffMat.opacity=.55;effectTimer=Math.max(effectTimer,.24);
   if(best.health>0)return {hit:true,killed:false,remaining:status().alive};
   best.dead=true;best.deadFor=0;kills+=1;
   toast('Zombie down');
@@ -159,7 +186,7 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
    const dx=z.x-origin.x,dz=z.z-origin.z,distance=Math.hypot(dx,dz);
    if(distance>range||distance<.2)continue;
    if((dx*fx+dz*fz)/distance<edge)continue;
-   z.health-=damage;hits+=1;
+   z.health-=damage;hits+=1;z.flinch=.3;
    const push=.5/(distance||1);
    const nx=z.x+(z.x-origin.x)*push,nz=z.z+(z.z-origin.z)*push;
    if(gamePassable(grid,nx,nz,world.blocks)){z.x=nx;z.z=nz;}
@@ -187,6 +214,7 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
   melee,
   status,
   clear,
+  spawnAt,
   positions:()=>list.filter(z=>!z.dead).map(z=>[+z.x.toFixed(1),+z.z.toFixed(1)])
  };
 }
