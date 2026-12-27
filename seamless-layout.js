@@ -1,6 +1,7 @@
 import { BOUNDS } from './geography.js';
 import { inLink, linkLength, linkNearest, linkRoute } from './link-layout.js';
 import { inManowar, manowarJunction, manowarMarker } from './manowar-layout.js';
+import { dublinBounds } from './dublin-layout.js';
 
 // The coast, Strand Street, link road and Courtlough are one walkable
 // union. Visibility therefore uses broad overlapping ranges instead of
@@ -16,7 +17,15 @@ export function coastDistance(x, z) {
 export function areaVisibility(x, z) {
   const link = linkNearest(x, z);
   const pubDistance = Math.hypot(x - manowarMarker.x, z - manowarMarker.z);
+  // Dublin is its own region, reached by travel rather than on foot, so it is
+  // only built and shown while the walker is inside it.
+  const ddx = Math.max(dublinBounds.x0 - x, 0, x - dublinBounds.x1);
+  const ddz = Math.max(dublinBounds.z0 - z, 0, z - dublinBounds.z1);
+  const dublinDistance = Math.hypot(ddx, ddz);
   return {
+    dublin: dublinDistance <= 40,
+    buildDublin: dublinDistance <= 220,
+    dublinDistance,
     coast: coastDistance(x, z) <= 300,
     link: link.distance <= 310,
     pub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 460,

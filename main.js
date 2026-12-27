@@ -26,6 +26,7 @@ import { shoreSites } from './coast-sites.js';
 import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
+import {dublinStart,dublinBounds,dublinMap,inDublin,toDublin,dublinHeight,dublinBlocked,dublinSurface} from './dublin-layout.js';
 // Inland Man O'War / Courtlough scene modules are lazy-loaded in switchArea() (#10).
 import {manowarRange,manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
 import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkLength,linkDepartureHeight} from './link-layout.js';
@@ -265,8 +266,9 @@ async function start(){
   const height=courtloughLinkHeight(x,z);
   return inManowar(x,z)?height:linkDepartureHeight(x,z,coastTerrain,height);
  };
- const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p),sample:(x,z,c=0)=>inManowar(x,z)||inLink(x,z)?c===1?80:inlandHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):coastTerrain(x,z),accessible:(x,z)=>inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
- const shadowSurface=(x,z)=>inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):newSurface(x,z)??landView(x,z);
+ const dublinGround=(x,z)=>{const [dx,dz]=toDublin(x,z);return dublinHeight(dx,dz);};
+ const grid={...ground,inBounds:(x,z,p)=>inBounds(x,z,p)||inManowar(x,z,p)||inLink(x,z,p)||inDublin(x,z,p),sample:(x,z,c=0)=>inDublin(x,z)?c===1?80:dublinGround(x,z):inManowar(x,z)||inLink(x,z)?c===1?80:inlandHeight(x,z):ground.sample(x,z,c),terrain:(x,z)=>inDublin(x,z)?dublinGround(x,z):inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):coastTerrain(x,z),accessible:(x,z)=>inDublin(x,z)?dublinSurface(...toDublin(x,z))!=='water':inLink(x,z)?linkSurface(x,z)==='asphalt':!inManowar(x,z)&&newSurface(x,z)!==null};
+ const shadowSurface=(x,z)=>inDublin(x,z)?dublinGround(x,z):inManowar(x,z)||inLink(x,z)?inlandHeight(x,z):newSurface(x,z)??landView(x,z);
  const camera=new T.PerspectiveCamera(compact?63:57,1,.13,2700);
  const cloud={shade:{value:0},full:{value:0},time:{value:0}};let cloudSetting=cloudMode(null,compact);
  try{cloudSetting=cloudMode(localStorage.getItem('red-island-cloud-v1'),compact);}catch{}
@@ -278,8 +280,17 @@ async function start(){
  const character=await trailCharacter(scene,nightFeatures,wetness,loadingCharacter);
  const wardrobe=wardrobeSettings($,choices=>character.setWardrobe?.(choices));
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
- const world={...coast,blocks:(x,z)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
- let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,pubRange=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
+ const world={...coast,blocks:(x,z)=>inDublin(x,z)?dublinBlocked(...toDublin(x,z)):inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inDublin(x,z)?dublinBlocked(...toDublin(x,z)):inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
+ let rural=false,dublinWorld=null,dublinPromise=null,pubWorld=null,pubPhoto=null,pubSurroundings=null,pubRange=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
+ function loadDublinArea(){
+  if(dublinPromise)return dublinPromise;
+  dublinPromise=import('./dublin-scene.js').then(m=>{
+   dublinWorld=m.makeDublin(scene,quality,localLightGain,wetness);
+   switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
+   return dublinWorld;
+  }).catch(()=>{dublinPromise=null;return null;});
+  return dublinPromise;
+ }
  function loadPubArea(){
   if(pubPromise)return pubPromise;
   pubPromise=Promise.all([import('./manowar-scene.js'),import('./manowar-approach.js'),import('./manowar-photorealism.js'),import('./manowar-surroundings.js')]).then(([ms,ma,mp,su])=>{
@@ -310,6 +321,8 @@ async function start(){
   // Lazy-load neighbouring area chunks before they become landmarks, then keep
   // broad visibility overlap. Crossing Strand, link and Courtlough is
   // ordinary walking, with no reload, fade or root pop at a seam.
+  if(view.buildDublin&&!dublinWorld)void loadDublinArea();
+  if(dublinWorld)dublinWorld.root.visible=!!view.dublin;
   if(view.buildLink&&!linkWorld)void ensureLink();
   if(view.buildPub&&!pubWorld)void ensurePub();
   coast.root.visible=view.coast;
