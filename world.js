@@ -596,7 +596,7 @@ function texturedPrefab({positions,uv}){
  return g;
 }
 
-function nature(group,grid,maps,walkway,blocks,data,quality){
+function nature(group,grid,maps,walkway,blocks,data,quality,blockers=[]){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
  const percy=data.props.find(([id])=>id===percyBenchId)?.[2];
@@ -604,6 +604,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
  const inPercyPad=(x,z)=>percy&&percyMemorialClearance(percy,x,z);
  // Only the template changes. Keep the seeded positions, colour, path
  // clearances and spatial batches, with the existing textured material.
+ let rockSolids=0;const rockSamples=[];
  const rockGeometry=texturedPrefab(quality?detailedRock:fastRock);
  const rockCount=quality?1960:680, stone=chunkInstances(group,rockGeometry,rockMat,40);
  let count=0, attempts=0;
@@ -613,7 +614,14 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   const bed=.25+.75*Math.pow(Math.sin(x*.59-z*.24+.8*Math.sin(z*.16)),4);if(r()>bed+.19)continue;
   const b=Math.pow(r(),2.25)*(d<10?1.68:.72)+.08;
   const y=grid.terrain(x,z),knob=d<5?.52:.34;
-  o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.24,.41+(r()-.5)*1.1,(r()-.5)*.25);o.scale.set(b*(1.1+r()*1.1),b*(knob+r()*.34),b*(.55+r()*.62));o.updateMatrix();
+  const sx=b*(1.1+r()*1.1),sz=b*(.55+r()*.62);
+  o.position.set(x,y-b*(d>9?.09:.12),z);o.rotation.set((r()-.5)*.24,.41+(r()-.5)*1.1,(r()-.5)*.25);o.scale.set(sx,b*(knob+r()*.34),sz);o.updateMatrix();
+  // Boulders are something to walk around, so the big ones carry a footprint.
+  if(b>=.62&&!inPercyPad(x,z)){
+   const rad=Math.min(1.35,Math.max(.42,Math.max(sx,sz)*.62));
+   blockers.push({minX:x-rad,maxX:x+rad,minZ:z-rad,maxZ:z+rad,test:(a,c)=>Math.hypot(a-x,c-z)<rad});
+   rockSolids++;if(rockSamples.length<6)rockSamples.push([+x.toFixed(1),+z.toFixed(1),+rad.toFixed(2)]);
+  }
   color.setHSL(.07+r()*.10,.035+r()*.095,(d<2?.39:.51)+r()*.23);if(!inPercyPad(x,z))stone.add(x,z,o.matrix,color);count++;
  }
  stone.finish();
@@ -709,7 +717,7 @@ function nature(group,grid,maps,walkway,blocks,data,quality){
   if(ls<649&&r()<.93){ls++;leaf(shrubs,x+s*.58,y+s*.19,z-s*.35,s*.61,s*.69,s*.76);}
  }
  trees.finish();shrubs.finish();
- return {update,inspectGrass,grassCount:()=>blades.count,setLite(active){
+ return {rocks:{solid:rockSolids,total:count,samples:rockSamples},update,inspectGrass,grassCount:()=>blades.count,setLite(active){
   if(lite===active)return;lite=active;range=active?2:fullRange;prevX=Infinity;prevZ=Infinity;
   grassFade.value.set(active?6.7:quality?11.5:8.5,active?11.7:quality?20.7:13.7);
  }};
@@ -729,10 +737,11 @@ function pathBenches(group,grid,data,c,quality){
    for(const j of [-.15,-.03,.09,.18])addBox(b,1.63,.053,.097,wood,0,.455,j);
    for(const j of [.67,.79])addBox(b,1.63,.095,.042,wood,0,j,.19);
   }
-  // Only dry inland benches become solid traversable obstacles. The same yaw
-  // and physical dimensions are used for the mesh and its narrow collider.
-  if(grid.sample(x,z,1)>5&&!BENCH_SPOTS.some(b=>Math.hypot(b.x-x,b.z-z)<1.05)){
+  // Every bench except the three you can sit on is a solid obstacle, including the
+  // promenade and harbour ones. The same yaw and dimensions drive mesh and collider.
+  if(!BENCH_SPOTS.some(b=>Math.hypot(b.x-x,b.z-z)<1.05)){
    const nx=Math.sin(b.rotation.y),nz=Math.cos(b.rotation.y),r=1.1;
+   c.benchSolids=(c.benchSolids||0)+1;if(!c.benchSample)c.benchSample=[+x.toFixed(1),+z.toFixed(1)];
    c.blockers.push({minX:x-r,maxX:x+r,minZ:z-r,maxZ:z+r,nx,nz,parkourRail:percy?0:.89,test:(a,b)=>Math.abs((a-x)*nz-(b-z)*nx)<.88&&Math.abs((a-x)*nx+(b-z)*nz)<.31});
   }
  }
@@ -891,9 +900,17 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  makeCoastalWayfinding(structures,data,(x,z)=>renderedGround(grid.terrain,x,z,quality),build.blockers,build.metal);
  buildSeaPole(structures,(x,z)=>renderedGround(grid.terrain,x,z,quality),build.blockers);
  const size=8,buckets=new Map(),cell=(x,z)=>Math.floor(x/size)+','+Math.floor(z/size),none=[];
- for(const b of build.blockers)for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
-  const key=ix+','+iz;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(b);
- }
+ // Blockers are bucketed in batches, because later passes (rocks, plants) add more.
+ let bucketed=0;
+ const bucketBlockers=()=>{
+  for(;bucketed<build.blockers.length;bucketed++){
+   const b=build.blockers[bucketed];
+   for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
+    const key=ix+','+iz;if(!buckets.has(key))buckets.set(key,[]);buckets.get(key).push(b);
+   }
+  }
+ };
+ bucketBlockers();
  const locals=(x,z)=>buckets.get(cell(x,z))||none;
  const blocks=(x,z)=>locals(x,z).some(b=>occupied(b,x,z));
  const blocksExceptRoof=(x,z,id)=>locals(x,z).some(b=>b.buildingId!==id&&occupied(b,x,z));
@@ -932,6 +949,7 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const nearby=positionIndex(edges),townRoads=strandRoads(data);
  const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
- const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {root:group,blocks,solidColumn,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
+ const plants=nature(group,grid,maps,walkway,blocks,data,quality,build.blockers);
+ bucketBlockers();
+ return {benches:{solid:build.benchSolids||0,sample:build.benchSample||null},root:group,blocks,solidColumn,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
 }

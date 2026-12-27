@@ -1068,6 +1068,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   return {rises:rises.slice(0,24),ground:+ground.toFixed(2),blocks:w.blocks(x,z),vaultable:w.vaultable(x,z),mantle:w.mantleContact?.(x,z,dir[0],dir[1])??null,narrow:w.narrowHeight(x,z),fence:w.fenceContact?.(x,z,dir[0],dir[1])??0,rail:w.railContact?.(x,z,dir[0],dir[1])??0,roofs:[...(w.roofsNear?.(x,z)??[])].length,
    obstacle:short(pickObstacleJump(x,z,yaw,grid,w)),vault:short(pickVault(x,z,yaw,grid,w,true)),roof:short(pickRoofLedge(x,z,yaw,grid,w,true))};
  };
+ if(debug)window.__rocks=()=>world.plants.rocks;
+ if(debug)window.__benches=()=>world.benches;
  if(debug)window.__setLight=setLight;
  if(debug)window.__zombies=zombies;
  if(debug)window.__character=character;
