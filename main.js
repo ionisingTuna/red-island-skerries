@@ -13,6 +13,7 @@ import { DEFAULT_SCENE, lightPresets, lightPreset, solarDirection } from './ligh
 import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
 import { manowarAir } from './manowar-look.js';
+import { addManowarRange } from './manowar-range.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
 import {closeToRoofEdge,pickRoofDeparture,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
@@ -26,7 +27,7 @@ import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
 // Inland Man O'War / Courtlough scene modules are lazy-loaded in switchArea() (#10).
-import {manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
+import {manowarRange,manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
 import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkLength,linkDepartureHeight} from './link-layout.js';
 import {areaVisibility} from './seamless-layout.js';
 // Link road scene module is lazy-loaded in switchArea() (#10).
@@ -96,7 +97,7 @@ function compass(yaw){
 }
 const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:strandMapBounds,link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
 const mappedStrandLane=strandLane(data);
-const landmarks=[...places.slice(1),...(mappedStrandLane?[mappedStrandLane.target]:[]),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse],isRuralMap=()=>mapMode==='manowar';
+const landmarks=[...places.slice(1),...(mappedStrandLane?[mappedStrandLane.target]:[]),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,manowarRange],isRuralMap=()=>mapMode==='manowar';
 let mapMode='headland',mapArea=mapAreas.headland,height=0,mapZoom=1,mapPanX=0,mapPanY=0,lastMapFrame=null;
 const clampMapPan=()=>{const maxX=Math.max(0,(width*mapZoom-width)/2),maxY=Math.max(0,(height*mapZoom-height)/2);mapPanX=clamp(mapPanX,-maxX,maxX);mapPanY=clamp(mapPanY,-maxY,maxY);};
 const resetMapView=()=>{mapZoom=1;mapPanX=0;mapPanY=0;};
@@ -278,7 +279,7 @@ async function start(){
  const wardrobe=wardrobeSettings($,choices=>character.setWardrobe?.(choices));
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
  const world={...coast,blocks:(x,z)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
- let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
+ let rural=false,pubWorld=null,pubPhoto=null,pubSurroundings=null,pubRange=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
  function loadPubArea(){
   if(pubPromise)return pubPromise;
   pubPromise=Promise.all([import('./manowar-scene.js'),import('./manowar-approach.js'),import('./manowar-photorealism.js'),import('./manowar-surroundings.js')]).then(([ms,ma,mp,su])=>{
@@ -286,6 +287,7 @@ async function start(){
    ma.makeManowarApproach(pubWorld.root,localLightGain);
    pubPhoto=mp.addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);
    pubSurroundings=su.addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);
+   pubRange=addManowarRange(pubWorld.root,quality,localLightGain);
    switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
    return pubWorld;
   }).catch(()=>{pubPromise=null;return null;});
