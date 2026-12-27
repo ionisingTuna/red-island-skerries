@@ -11,13 +11,16 @@ export const WEAPONS=Object.freeze({
  axe:Object.freeze({id:'axe',name:'Axe',melee:true,cooldown:.62,swing:.42,range:2.4,arc:1.05,damage:3})
 });
 
+// Nothing is drawn until the player asks for it: the world stays a quiet walk
+// by default, and a weapon is what starts the zombie round.
 export function initialWeapon(){
- return {held:'pistol',ammo:WEAPONS.pistol.magazine,reloadingUntil:0,nextShotAt:0,swingFrom:null};
+ return {held:null,ammo:WEAPONS.pistol.magazine,reloadingUntil:0,nextShotAt:0,swingFrom:null};
 }
 
 // A finished reload refills the magazine the next time the state is read.
 export function settle(state,time){
  const weapon=WEAPONS[state.held];
+ if(!weapon)return state;
  if(!weapon.melee&&state.ammo<=0&&state.reloadingUntil&&time>=state.reloadingUntil)
   return {...state,ammo:weapon.magazine,reloadingUntil:0};
  return state;
@@ -25,31 +28,42 @@ export function settle(state,time){
 
 export function canFire(state,time){
  state=settle(state,time);
+ const weapon=WEAPONS[state.held];
+ if(!weapon)return {ok:false,reason:'Nothing in hand'};
  if(time<state.reloadingUntil)return {ok:false,reason:'Reloading'};
  if(time<state.nextShotAt)return {ok:false,reason:'Wait'};
- const weapon=WEAPONS[state.held];
  if(!weapon.melee&&state.ammo<=0)return {ok:false,reason:'Empty, reloading'};
  return {ok:true,weapon};
 }
 
 export function afterFire(state,time){
  const weapon=WEAPONS[state.held];
+ if(!weapon)return state;
  if(weapon.melee)return {...state,nextShotAt:time+weapon.cooldown,swingFrom:time};
  const ammo=Math.max(0,state.ammo-1);
  return {...state,ammo,nextShotAt:time+weapon.cooldown,reloadingUntil:ammo===0?time+weapon.reload:state.reloadingUntil};
 }
 
 export function afterReload(state,time){
- return {...state,ammo:WEAPONS[state.held].magazine,reloadingUntil:time+WEAPONS[state.held].reload};
+ const weapon=WEAPONS[state.held];
+ if(!weapon||weapon.melee)return state;
+ return {...state,ammo:weapon.magazine,reloadingUntil:time+weapon.reload};
 }
 
 export function cycleWeapon(state){
  return {...state,held:state.held==='pistol'?'axe':'pistol',nextShotAt:0,swingFrom:null};
 }
 
+// Draw a weapon, or put everything away when the id is not one we hold.
+export function selectWeapon(state,id){
+ if(!WEAPONS[id])return {...state,held:null,reloadingUntil:0,nextShotAt:0,swingFrom:null};
+ return {...state,held:id,ammo:WEAPONS[id].magazine,reloadingUntil:0,nextShotAt:0,swingFrom:null};
+}
+
 // 0 before the swing starts, rises to 1 at the middle of the arc, back to 0.
 export function swingAmount(state,time){
  const weapon=WEAPONS[state.held];
+ if(!weapon)return 0;
  if(!weapon.swing||state.swingFrom===null||state.swingFrom===undefined)return 0;
  const t=(time-state.swingFrom)/weapon.swing;
  if(t<=0||t>=1)return 0;
@@ -109,6 +123,7 @@ export function createWeapons(scene,{character,zombies,toast=()=>{}}={}){
 
  function refresh(){
   for(const [id,model] of Object.entries(models))model.visible=id===state.held;
+  socket.visible=state.held!==null;
   const flash=models.pistol.userData.flash;
   if(flash)flash.material.opacity=0;
  }
@@ -143,18 +158,18 @@ export function createWeapons(scene,{character,zombies,toast=()=>{}}={}){
   models.pistol.position.set(0,-swing*0,0);
   models.pistol.rotation.x=-Math.min(.28,(state.nextShotAt-time)*1.6>0?(state.nextShotAt-time)*.9:0);
   const hidden=ctx.hidden??false;
-  socket.visible=!hidden;
+  socket.visible=!hidden&&state.held!==null;
  }
 
  return {
   fire,update,
   cycle(){state=cycleWeapon(state);refresh();toast(WEAPONS[state.held].name);return WEAPONS[state.held].name;},
-  select(id){if(!WEAPONS[id]||state.held===id)return WEAPONS[state.held].name;state={...state,held:id,nextShotAt:0,swingFrom:null};refresh();toast(WEAPONS[id].name);return WEAPONS[id].name;},
+  select(id){if(WEAPONS[id]&&state.held===id)return WEAPONS[id].name;state=selectWeapon(state,id);refresh();const name=WEAPONS[state.held]?.name;toast(name??'Stowed');return name??'Stowed';},
   socketScale(){const v=new T.Vector3();socket.getWorldScale(v);return [+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];},
-  reload(time){if(WEAPONS[state.held].melee)return 'The axe does not need reloading';state=afterReload(state,time);return 'Reloading';},
+  reload(time){const weapon=WEAPONS[state.held];if(!weapon)return 'Nothing in hand';if(weapon.melee)return 'The axe does not need reloading';state=afterReload(state,time);return 'Reloading';},
   get held(){return state.held;},
   get swing(){return swingAmount(state,lastTime);},
-  status(){const weapon=WEAPONS[state.held];return {held:state.held,name:weapon.name,ammo:state.ammo,magazine:weapon.magazine??null,reloading:0<state.reloadingUntil,reloadLeft:Math.max(0,state.reloadingUntil)}},
+  status(){const weapon=WEAPONS[state.held];return {held:state.held,armed:!!weapon,name:weapon?.name??'Unarmed',ammo:weapon?state.ammo:0,magazine:weapon?.magazine??null,reloading:0<state.reloadingUntil,reloadLeft:Math.max(0,state.reloadingUntil)}},
   models,socket
  };
 }

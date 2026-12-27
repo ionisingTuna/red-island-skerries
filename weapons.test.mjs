@@ -1,10 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {WEAPONS,initialWeapon,canFire,afterFire,afterReload,cycleWeapon,swingAmount} from './weapons.js';
+import {WEAPONS,initialWeapon,selectWeapon,canFire,afterFire,afterReload,cycleWeapon,swingAmount} from './weapons.js';
 
 test('the pistol starts loaded and fires on a cooldown',()=>{
- const s=initialWeapon();
- assert.equal(s.held,'pistol');
+ const bare=initialWeapon();
+ assert.equal(bare.held,null);
+ assert.equal(canFire(bare,0).ok,false);
+ assert.equal(selectWeapon(selectWeapon(bare,'axe'),null).held,null);
+ const s=selectWeapon(bare,'pistol');
  assert.equal(s.ammo,WEAPONS.pistol.magazine);
  assert.equal(canFire(s,0).ok,true);
  const fired=afterFire(s,0);
@@ -14,7 +17,7 @@ test('the pistol starts loaded and fires on a cooldown',()=>{
 });
 
 test('an empty pistol starts a reload and refills when it finishes',()=>{
- let s=initialWeapon();
+ let s=selectWeapon(initialWeapon(),'pistol');
  for(let i=0;i<WEAPONS.pistol.magazine;i++)s=afterFire(s,i*WEAPONS.pistol.cooldown);
  assert.equal(s.ammo,0);
  const time=WEAPONS.pistol.magazine*WEAPONS.pistol.cooldown;
@@ -28,7 +31,7 @@ test('an empty pistol starts a reload and refills when it finishes',()=>{
 });
 
 test('the axe swings without ammo and lands its arc once per swing',()=>{
- let s=cycleWeapon(initialWeapon());
+ let s=cycleWeapon(selectWeapon(initialWeapon(),'pistol'));
  assert.equal(s.held,'axe');
  assert.equal(canFire(s,0).ok,true);
  const swing=afterFire(s,0);
@@ -38,5 +41,5 @@ test('the axe swings without ammo and lands its arc once per swing',()=>{
  assert.equal(swingAmount(swing,0),0);
  assert.ok(swingAmount(swing,WEAPONS.axe.swing/2)>0.99);
  assert.equal(swingAmount(swing,WEAPONS.axe.swing),0);
- assert.equal(swingAmount(initialWeapon(),1),0);
+ assert.equal(swingAmount(selectWeapon(initialWeapon(),'axe'),1),0);
 });

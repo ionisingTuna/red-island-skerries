@@ -44,7 +44,7 @@ export function lighting(scene,quality){
  const fill=new T.HemisphereLight(0xd7e2ed,0x999486,1.95);
  const sun=new T.DirectionalLight(0xffe7cb,2.27);sun.castShadow=true;
  const near=quality?47:32;Object.assign(sun.shadow.camera,{left:-near,right:near,top:near,bottom:-near,near:10,far:280});
- const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.59;sun.shadow.radius=quality?3.2:2.2;
+ const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.78;sun.shadow.radius=quality?3.2:2.2;
  scene.add(fill,sun,sun.target);return {sun,fill};
 }
 function groundMask(data,quality) {
