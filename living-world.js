@@ -12,6 +12,18 @@ function signTexture(title,body){
  x.fillStyle='#cfe0d6';x.font='30px system-ui';x.fillText(body,256,168,460);
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;return tex;
 }
+function postcardTexture(title){
+ const c=document.createElement('canvas');c.width=384;c.height=256;const x=c.getContext('2d');
+ x.fillStyle='#f6ead0';x.fillRect(0,0,384,256);
+ const sky=x.createLinearGradient(0,26,0,150);sky.addColorStop(0,'#a9c9dd');sky.addColorStop(1,'#dfe9e4');
+ x.fillStyle=sky;x.fillRect(26,26,332,124);
+ x.fillStyle='#3d6f7a';x.fillRect(26,150,332,54);
+ x.fillStyle='#5f8f7e';x.beginPath();x.moveTo(26,150);x.quadraticCurveTo(150,104,250,150);x.lineTo(26,150);x.fill();
+ x.fillStyle='#c9b891';x.beginPath();x.moveTo(250,150);x.quadraticCurveTo(310,126,358,150);x.lineTo(358,150);x.fill();
+ x.fillStyle='#ffffff';x.globalAlpha=.55;x.fillRect(26,196,332,6);x.globalAlpha=1;
+ x.fillStyle='#17312e';x.font='bold 30px Georgia';x.textAlign='center';x.fillText(title,192,232,300);
+ const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;return tex;
+}
 function figure(parent,color,x,z){
  const g=new T.Group();g.position.set(x,0,z);parent.add(g);
  mesh(g,new T.SphereGeometry(.32,10,8),color,0,1.05,0,1,1.55,.72);
@@ -128,10 +140,19 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
  // 11: postcard viewpoint markers.
  const postcardMarkers=POSTCARDS.map(p=>{
   const g=register(new T.Group(),p.x,p.z);
-  const ring=mesh(g,new T.TorusGeometry(1.15,.07,8,32),0xddbf87,p.x,grid.terrain(p.x,p.z)+.16,p.z);
+  const groundY=grid.terrain(p.x,p.z);
+  const ring=mesh(g,new T.TorusGeometry(1.15,.07,8,32),0xddbf87,p.x,groundY+.16,p.z);
   ring.rotation.x=Math.PI/2;ring.material=new T.MeshBasicMaterial({color:0xddbf87});
-  const card=mesh(g,new T.PlaneGeometry(1.15,.75),0xf6ead0,p.x,grid.terrain(p.x,p.z)+1.65,p.z);
-  card.material=new T.MeshBasicMaterial({color:0xf6ead0,side:T.DoubleSide});
+  // The card used to float a metre and a half over the marker with nothing
+  // holding it up, which read as a pale pane hanging beside the buildings.
+  // It now sits on a short post at the edge of its ring.
+  const post=mesh(g,new T.CylinderGeometry(.045,.055,1.05,7),0x6b6355,p.x+1.02,groundY+.52,p.z);
+  const card=mesh(g,new T.PlaneGeometry(1.05,.68),0xf6ead0,p.x+1.02,groundY+1.22,p.z);
+  // A plain cream rectangle on a post still read as a blank sheet from the
+  // street, so the card now carries a painted front like a real postcard.
+  card.material=new T.MeshBasicMaterial({map:postcardTexture(p.name??'Red Island'),side:T.DoubleSide});
+  card.rotation.y=p.yaw??.6;
+  void post;
   return {...p,group:g,ring,card};
  });
 
@@ -167,12 +188,11 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   const board=new T.Mesh(new T.PlaneGeometry(2.35,1.18),new T.MeshBasicMaterial({map:signTexture(d.title,d.body),side:T.DoubleSide}));
   board.position.set(d.x,y+1.85,d.z);board.rotation.y=d.x<-400?.5:-.35;details.add(board);
  }
- for(let i=0;i<6;i++){
-  const x=-258+i*5,z=410+i*14,y=grid.terrain(x,z);
-  const win=mesh(details,new T.PlaneGeometry(2.6,1.7),0xffd98a,x,y+1.55,z);
-  win.material=new T.MeshBasicMaterial({color:i%2?0xbfe0e8:0xffd98a,transparent:true,opacity:.72,side:T.DoubleSide});
-  win.rotation.y=-.45;
- }
+ // Six 2.6 m x 1.7 m translucent panes used to hover 1.55 m over the ground
+ // along the retail row with no frame, wall or support. Read from the street
+ // they were a pale sheet hanging beside the buildings, which is what people
+ // kept picking out. The shopfronts draw their own glazing in the wall shader
+ // now, so the panes are gone.
 
  // 12: spatial sound walk, synthesised only after its own toggle gesture.
  let audioCtx=null,audioNodes=[];
