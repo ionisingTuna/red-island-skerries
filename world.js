@@ -21,6 +21,7 @@ import {roadJunctions} from './road-junctions.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
 import {makeFacadeDetail,roadDistanceIndex} from './building-facade.js';
 import {roofPitch,slateTexture} from './roof-detail.js';
+import {roughcastTexture,brickTexture} from './wall-textures.js';
 import {makeRoofSurface} from './roof-parkour.js';
 import {BENCH_SPOTS} from './coast-life.js';
 import {windowGlow} from './light-cycle.js';
@@ -311,7 +312,11 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
  const walls=standard(0xc1b9a6,maps[5],{side:T.DoubleSide}), topStone=standard(0xb5af9d,maps[5]);
  const towerTrim=standard(0x757771);
  const headlandWall=headlandWallMaterial(nightFeatures.lit,quality);
- const plaster=[0xe0d0b1,0xd5d2c6,0xbcada5,0xb3bdb5,0xcac2a5,0xd9d4c4].map(c=>standard(c,maps[3],{side:T.DoubleSide}));
+ // Roughcast and brick replace the borrowed concrete tile, so a wall has a
+ // readable surface at walking distance instead of one flat colour.
+ const rough=roughcastTexture(quality),brick=brickTexture(quality);
+ const plaster=[0xe0d0b1,0xd5d2c6,0xbcada5,0xb3bdb5,0xcac2a5,0xd9d4c4].map(c=>standard(c,rough,{side:T.DoubleSide}));
+ const brickWall=[0xd6c6b2,0xc8b4a0].map(c=>standard(c,brick,{side:T.DoubleSide}));
  // Slate courses replace the atlas tile: at walking distance the old roofs
  // were a flat colour with no readable scale.
  const slate=slateTexture(quality);
@@ -411,7 +416,9 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const gable=quayGable(vertices,rise),eaves=base+h;
   facadeDetail.building({vertices,base,eaves,h,id,type});
   const guard=id===coastGuardId?coastGuardFrontage(ring,data.paths):null;
-  const colour=guard?guardWall:frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
+  // A few of the older houses are brick; the rest keep their painted render.
+  const bricked=!guard&&!frontage&&['house','terrace','residential'].includes(type)&&id%7===3;
+  const colour=guard?guardWall:frontage?quayWall:bricked?brickWall[(id>>3)%2]:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
   const wx=[],tex=[];
   for(let i=0;i<vertices.length;i++){
    const a=vertices[i],b=vertices[(i+1)%vertices.length],l=Math.hypot(a[0]-b[0],a[1]-b[1]);
