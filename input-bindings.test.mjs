@@ -10,12 +10,12 @@ test('physical keyboard positions retain arrows and Shift aliases',()=>{
  assert.equal(matchKey({code:'KeyJ'}).action,'slow');
 });
 test('individual rebinding does not shadow a different action or reserve system keys',()=>{
- const custom=readBindings({w:'KeyI',m:'KeyF',slow:'Tab',k:'KeyI','__proto__':'KeyM'});
- assert.deepEqual({...custom},{w:'KeyI'});
- assert.deepEqual(activeCodes('w',custom),['KeyI']);
+ const custom=readBindings({w:'KeyO',m:'KeyF',slow:'Tab',k:'KeyO','__proto__':'KeyM'});
+ assert.deepEqual({...custom},{w:'KeyO'});
+ assert.deepEqual(activeCodes('w',custom),['KeyO']);
  assert.equal(matchKey({code:'KeyW'},custom).action,null);
- assert.equal(matchKey({code:'KeyI'},custom).action,'w');
- assert.equal(conflictFor('q','KeyI',custom),'w');
+ assert.equal(matchKey({code:'KeyO'},custom).action,'w');
+ assert.equal(conflictFor('q','KeyO',custom),'w');
  assert.equal(canBind('Escape'),false);
  assert.equal(canBind('Digit1'),true);
 });

@@ -132,7 +132,7 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0},loadi
  let weight=0,fast=0,gait=0,pivotPhase=0,twist=0,bank=0,pivot=0,brakePose=0,lastSpeed=0;
  const resetMotion=()=>{weight=fast=gait=pivotPhase=twist=bank=pivot=brakePose=lastSpeed=0;};
  return {root,packSocket,model:'rigged',setWardrobe:wardrobe.set,resetMotion,gaitPhase:()=>gait,turnPose:()=>({...turnDebug}),roofHandError:()=>hands.every(Boolean)?[...handError]:null,update(dt,speed,face,extras={}){
-  const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0,roofGrip=null}=extras;
+  const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0,roofGrip=null,weaponHold=0,weaponSwing=0}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
   const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='roof-grab'||mode==='roof-drop'||mode==='jump'||mode==='fence'||mode==='rail'||mode==='swim';
@@ -225,6 +225,13 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0},loadi
    layer('armL',-.12*twist+brakePose*.17,0,-.10*pivot);layer('armR',.12*twist+brakePose*.17,0,.10*pivot);
   }
   if(packGesture>.005){layer('armR',.58*packGesture,.22*packGesture,.41*packGesture);layer('foreR',-.76*packGesture);layer('body',0,-.115*packGesture);}
+  // Armed: the right arm comes up and forward so the weapon is carried at the
+  // ready rather than dangling at the hip, and swings through a melee arc.
+  if(weaponHold>.005){
+   layer('armR',(.95-.9*weaponSwing)*weaponHold,.16*weaponHold,(.30-.1*weaponSwing)*weaponHold);
+   layer('foreR',(-.42+.5*weaponSwing)*weaponHold);
+   layer('body',0,-.07*weaponHold);
+  }
   turnDebug.rate=turnRate;turnDebug.pivot=pivot;turnDebug.left=left;turnDebug.right=right;turnDebug.lean=bank;turnDebug.look=twist;
   return contact;
  }};

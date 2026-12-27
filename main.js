@@ -49,6 +49,7 @@ import {BENCH_SPOTS,findNearestBench,createBenchRestState} from './coast-life.js
 import {FAVOURITE_STORAGE_KEY,addFavouriteSpot,removeFavouriteSpot,parseFavourites,serializeFavourites} from './favourite-spots.js';
 import {createLivingWorld} from './living-world.js';
 import {createZombies} from './zombies.js';
+import {createWeapons} from './weapons.js';
 import {LIVING_STORAGE_KEY,MINI_GAMES,POSTCARDS,SEASONS,WEATHERS,bailResult,bikePace,comboScore,livingState,mergeLivingState} from './living-world-state.js';
 import {createSkateTrial,trialGates,trialStart,trialGateRadius,TRIAL_BEST_KEY,trialBest,trialTime} from './skate-trial.js';
 import {createParkourChallenge,PARKOUR_BEST_KEY,parkourCourses,planParkourCourse} from './parkour-challenges.js';
@@ -335,6 +336,7 @@ async function start(){
  const afloat=(x,z)=>quay.hazards.some(h=>(x-h.x)**2+(z-h.z)**2<h.r*h.r),parkourWorld={...world,unsafe:afloat};
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
 const zombies=createZombies(scene,{grid,world,toast});
+const weapons=createWeapons(scene,{character,zombies,toast});
 const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,capture,setLight:(id)=>setLight(id),quality:()=>graphicsMode,applyOneHand:on=>{if(settings.oneThumb!==on){settings=touchOptions({...settings,oneThumb:on});syncOptions();saveOptions();}}});
  for(const item of [character.root,deck])item.traverse(o=>{if(o.isMesh)o.castShadow=false;});
  const deckGround=new T.Vector3(),deckPacked=new T.Vector3(),packQ=new T.Quaternion(),groundQ=new T.Quaternion(),deckAngles=new T.Euler(0,0,0,'YXZ');
@@ -560,7 +562,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   if(trick){if(!pendingDisembark&&beginKickflip(trick,trick.t)){lastTrick=trick.kind;skateCombo=comboScore(skateCombo,'kickflip',boardSpeed);toast(`Kickflip · combo x${skateCombo.combo}`);syncLiving();}return;}
   if(clock>=(skating?trickAfter:vaultAfter))jumpQueued=true;
  }
- tap('jumpButton',queueJump);tap('shootButton',fire);
+ tap('jumpButton',queueJump);tap('shootButton',fire);tap('weaponButton',()=>weapons.cycle());
 
  function setKeyboardSteering(state){
   if(state===keyboardSteering)return;
@@ -607,8 +609,9 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  }
  function fire(){
   if(flying||blocked())return;
-  const shot=zombies.shoot(pos,yaw);
-  if(!shot.hit&&shot.remaining===0)toast('Nothing in range');
+  const shot=weapons.fire(clock,pos,yaw);
+  if(!shot.fired&&shot.reason&&shot.reason!=='Wait')toast(shot.reason);
+  if(shot.fired&&!shot.hit&&weapons.held==='pistol')toast('Missed');
  }
  function interactLiving(){
   const mini=Object.entries(MINI_GAMES).find(([,g])=>Math.hypot(pos.x-g.x,pos.z-g.z)<24);
@@ -640,6 +643,9 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   if(repeat&&['v','t','g'].includes(action))return true;
   if(action==='v'&&!repeat){toggleBike();return true;}if(action==='t'&&!repeat){interactLiving();return true;}if(action==='g'&&!repeat){if(bikeRiding)livingWorld.bell();else if(skating){if(skateCombo.combo>=3&&boardSpeed<2.1){skateCombo=bailResult(skateCombo);boardSpeed*=.25;toast('Bail. Combo lost.');}else{skateCombo=comboScore(skateCombo,'kickflip',boardSpeed);skateChain.recordTrick('kickflip',clock);toast('Risky trick landed');}setLiving({comboBest:skateCombo.best});}return true;}
   if(action==='shoot'){if(!repeat)fire();return true;}
+  if(action==='pistol'){if(!repeat)weapons.select('pistol');return true;}
+  if(action==='axe'){if(!repeat)weapons.select('axe');return true;}
+  if(action==='reload'){if(!repeat)toast(weapons.reload(clock));return true;}
   if(action==='f'){if(!repeat)flyMode(!flying);return true;}
   if(action==='b'){if(!repeat)skateMode(!skating);return true;}
   if(action===' '){if(!repeat)queueJump();return true;}
@@ -929,7 +935,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    }
    character.root.position.copy(pos);if(!boardPose&&!roofFeet&&parkour?.kind!=='roof-grab')character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
    swimBlend=T.MathUtils.damp(swimBlend,swimming&&vMode==='walk'?1:0,6,dt);if(swimBlend>.02&&vMode==='walk')vMode='swim';
-   if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut),roofGrip}))audio.foot(roofFeet?'rock':rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
+   if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut),roofGrip,weaponHold:!capture&&!flying&&!skating&&!swimming?1:0,weaponSwing:weapons.swing??0}))audio.foot(roofFeet?'rock':rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
    if(boardPose&&skateChain.snapshot().manualActive)boardPose.deckPitch=(boardPose.deckPitch||0)+0.22;showDeck(boardPose);
   }
   if(!stopped&&skating)updateTrial(elapsedTrial);
@@ -984,13 +990,14 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   const rainActive=sceneKind==='rain'&&rainToggle.checked;
   coastalExtras.update(dt,{clock,cameraX:camera.position.x,cameraY:camera.position.y,cameraZ:camera.position.z,playerX:pos.x,playerY:pos.y,playerZ:pos.z,playerYaw:displayYaw,speed:movement,skating,swimming,flying,surface:currentGround,surfaceY:(sx,sz)=>grid.terrain(sx,sz),raining:rainActive,waterLevel:WATER,night:sceneKind==='night'?1:sceneKind==='golden'?0.35:0,overcast:sceneKind==='rain'?0.9:0.1,mist:sceneKind==='rain'?0.65:0.18,wetness:wetness.value,coastVisible:coast.root.visible,lite:liteFx,reduced});
   if(skating&&!stopped)skateChain.step(dt,clock,{steer:boardSteer,speed:boardSpeed});
-  rain.update(rainActive&&!reduced,camera,motionClock,reduced);groundDetail.update();const zombieFrame=zombies.update(dt,{pos,yaw,active:!capture&&!flying&&!stopped});
+  rain.update(rainActive&&!reduced,camera,motionClock,reduced);groundDetail.update();const zombieFrame=zombies.update(dt,{pos,yaw,active:!capture&&!flying&&!stopped});weapons.update(dt,clock,{hidden:capture||flying||stopped});
   const livingFrame=livingWorld.update({time:clock,dt,pos,yaw,sceneKind,rainActive,fps:fpsValue,graphicsMode,skating,bikeRiding,boardGround});if(!composition&&livingFrame.collected&&!living.postcards.includes(livingFrame.collected.id)){setLiving({postcards:[...living.postcards,livingFrame.collected.id]});toast(`Postcard stamped: ${livingFrame.collected.name}`);subtitle(livingFrame.collected.note);}
   atmosphere.uniforms.uTime.value=motionClock;water.uniforms.uTime.value=seaTime;if(coast.root.visible)world.plants.update(pos.x,pos.z,motionClock);
   if(!composition&&ms>uiAt){uiAt=ms+95;compass(displayYaw);refreshTrialHud();if(challenge.current&&!stopped)challengeTimer.textContent=trialTime(challenge.ms);const seen=landmarks.filter(p=>Math.hypot(pos.x-p.x,pos.z-p.z)<26).map(p=>p.id);if(seen.some(id=>!living.visited.includes(id)))setLiving({visited:[...living.visited,...seen]});setHudText($('livingPerf'),`Performance: ${fpsValue>0?fpsValue+' FPS':'measuring FPS'} · Graphics ${graphicsMode} · Living groups culled by distance · Instanced harbour and seasonal props.`);if(mapDialog.open)mapOverlay(mapCache[mapMode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);setWaypointDistance(flying?flyer:pos,displayYaw);
    const nearBench=findNearestBench(pos.x,pos.z,{maxDist:6.5});const restBtn=$('restButton');if(restBtn){const showRest=benchRest.active||(!flying&&!skating&&!swimming&&!roofFeet&&parkour?.kind!=='roof-grab'&&!!nearBench);showHud(restBtn,showRest);const pressed=String(benchRest.active);if(restBtn.getAttribute('aria-pressed')!==pressed)restBtn.setAttribute('aria-pressed',pressed);setHudText(restBtn,benchRest.active?'Stand up':'Sit & rest');}
    const cueEl=$('skateCue');if(cueEl){const cue=skateCueStabilizer.update(evaluateSkateCue({skating,swimming,flying,pendingDisembark,trick,trickTime:trick?.t??0,speed:boardSpeed,from:[pos.x,pos.y,pos.z],yaw:boardYaw,grid,world,touch}),clock);const showing=showHud(cueEl,!!cue);if(cue){setHudText(cueEl,cue.label,showing);if(cueEl.dataset.urgency!==cue.urgency)cueEl.dataset.urgency=cue.urgency;}
-   const zombieEl=$('zombieHud');if(zombieEl){const zs=zombieFrame??zombies.status();const near=zs.nearest!==null&&zs.nearest<26;const showing=showHud(zombieEl,near||zs.kills>0);if(near||zs.kills>0)setHudText(zombieEl,`Zombies ${zs.alive} · Down ${zs.kills}`,showing);}
+   const zombieEl=$('zombieHud');if(zombieEl){const zs=zombieFrame??zombies.status();const ws=weapons.status();const near=zs.nearest!==null&&zs.nearest<26;const armed=ws.magazine!==null;const showing=showHud(zombieEl,near||zs.kills>0||armed);const gun=armed?`${ws.name} ${ws.ammo}/${ws.magazine}${ws.reloading?' · reloading':''}`:`${ws.name} ready`;if(near||zs.kills>0||armed)setHudText(zombieEl,near||zs.kills>0?`Zombies ${zs.alive} · Down ${zs.kills} · ${gun}`:gun,showing);}
+   const crossEl=$('crosshair');if(crossEl)showHud(crossEl,!capture&&!flying&&!stopped);
    const chainEl=$('skateChain');if(chainEl){const cs=skateChain.snapshot();const showChain=skating&&cs.active&&cs.count>0;const showing=showHud(chainEl,showChain);if(showChain)setHudText(chainEl,`${cs.manualActive?'Manual · ':''}${cs.count}× line · ${cs.totalScore}`,showing);}
    const lmEl=$('landmarkBanner');if(lmEl){const lm=stopped||challenge.course?null:landmarkBanner.update(flying?flyer.x:pos.x,flying?flyer.z:pos.z,clock);const showing=showHud(lmEl,!!lm);if(lm){setHudText($('landmarkTitle'),lm.title,showing);setHudText($('landmarkSubtitle'),lm.subtitle||'',showing);}}}}
   const renderAt=debug?performance.now():0;

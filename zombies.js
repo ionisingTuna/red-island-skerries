@@ -151,6 +151,24 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
   return {hit:true,killed:true,remaining:status().alive};
  }
 
+ function melee(origin,yaw,{range=2.4,arc=1.05,damage=3}={}){
+  const fx=Math.sin(yaw),fz=-Math.cos(yaw),edge=Math.cos(arc);
+  let hits=0,killsNow=0;
+  for(const z of list){
+   if(z.dead)continue;
+   const dx=z.x-origin.x,dz=z.z-origin.z,distance=Math.hypot(dx,dz);
+   if(distance>range||distance<.2)continue;
+   if((dx*fx+dz*fz)/distance<edge)continue;
+   z.health-=damage;hits+=1;
+   const push=.5/(distance||1);
+   const nx=z.x+(z.x-origin.x)*push,nz=z.z+(z.z-origin.z)*push;
+   if(gamePassable(grid,nx,nz,world.blocks)){z.x=nx;z.z=nz;}
+   if(z.health<=0){z.dead=true;z.deadFor=0;kills+=1;killsNow+=1;}
+  }
+  if(killsNow)toast('Zombie down');
+  return {hit:hits>0,hits,killed:killsNow>0,remaining:status().alive};
+ }
+
  function status(){
   const alive=list.filter(z=>!z.dead).length;
   let nearest=Infinity;
@@ -166,6 +184,7 @@ export function createZombies(scene,{grid,world,toast=()=>{},limit=LIMIT}={}){
   root,
   update(dt,frame){if(frame?.pos)track(frame.pos);return step(dt,frame);},
   shoot,
+  melee,
   status,
   clear,
   positions:()=>list.filter(z=>!z.dead).map(z=>[+z.x.toFixed(1),+z.z.toFixed(1)])
