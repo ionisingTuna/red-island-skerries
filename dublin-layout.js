@@ -26,11 +26,11 @@ export function dublinHeight(x, z) {
   // The survey keeps the bridges and quay walls in the surface, so the channel
   // is carved to a flat river bed a few metres under the quay level.
   const near = Math.abs(z - dublinRiver.z);
-  if (near > 26) return ground;
+  if (near > 18) return ground;
   const bed = riverLevel - 2.6;
-  return near < 11 ? bed : mix(bed, ground, (near - 11) / 15);
+  return near < 11 ? bed : mix(bed, ground, (near - 11) / 7);
 }
-export const riverLevel = 4.2;
+export const riverLevel = 2.4;
 
 const limits = (ps, pad = 0) => [Math.min(...ps.map(q => q[0])) - pad, Math.max(...ps.map(q => q[0])) + pad, Math.min(...ps.map(q => q[1])) - pad, Math.max(...ps.map(q => q[1])) + pad];
 const inside = (b, x, z) => x >= b[0] && x <= b[1] && z >= b[2] && z <= b[3];
