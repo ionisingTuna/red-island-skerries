@@ -2,7 +2,7 @@ export const INPUT_STORAGE_KEY='red-island-input-v1';
 export const bindings=Object.freeze(Object.fromEntries(Object.entries({
  w:['KeyW','ArrowUp'],a:['KeyA','ArrowLeft'],s:['KeyS','ArrowDown'],d:['KeyD','ArrowRight'],
  q:['KeyQ'],e:['KeyE'],shift:['ShiftLeft','ShiftRight'],slow:['KeyJ'],' ':['Space'],
- b:['KeyB'],f:['KeyF'],m:['KeyM'],r:['KeyR'],k:['KeyK'],v:['KeyV'],t:['KeyY'],g:['KeyG'],lookout:['KeyZ'],mood:['KeyT'],share:['KeyL'],shoulder:['KeyC'],rest:['KeyX'],shoot:['KeyH'],manual:['KeyN'],'+':['Equal','NumpadAdd'],'-':['Minus','NumpadSubtract']
+ b:['KeyB'],f:['KeyF'],m:['KeyM'],r:['KeyR'],k:['KeyK'],v:['KeyV'],t:['KeyY'],g:['KeyG'],lookout:['KeyZ'],mood:['KeyT'],share:['KeyL'],shoulder:['KeyC'],rest:['KeyX'],shoot:['KeyH'],manual:['KeyN'],pistol:['Digit1'],axe:['Digit2'],reload:['KeyI'],'+':['Equal','NumpadAdd'],'-':['Minus','NumpadSubtract']
 }).map(([action,codes])=>[action,Object.freeze(codes)])));
 const actions=Object.keys(bindings);
 const assignable=/^(Key[A-Z]|Digit[0-9]|Numpad(?:[0-9]|Add|Subtract|Decimal|Multiply|Divide)|Arrow(?:Up|Down|Left|Right)|Shift(?:Left|Right)|Space|Backquote|Minus|Equal|BracketLeft|BracketRight|Backslash|Semicolon|Quote|Comma|Period|Slash|IntlBackslash|IntlRo|IntlYen)$/;
