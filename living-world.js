@@ -157,7 +157,9 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   // The card used to float a metre and a half over the marker with nothing
   // holding it up, which read as a pale pane hanging beside the buildings.
   // It now sits on a short post at the edge of its ring.
-  const post=mesh(g,new T.CylinderGeometry(.045,.055,1.05,7),0x6b6355,p.x+1.02,groundY+.52,p.z);
+  // The post stops at the bottom edge of the card. Run it any higher and it
+  // passes through the card face and covers part of the name.
+  const post=mesh(g,new T.CylinderGeometry(.045,.055,.88,7),0x6b6355,p.x+1.02,groundY+.44,p.z);
   // A plain cream rectangle on a post still read as a blank sheet from the
   // street, so the card now carries a painted front like a real postcard.
   const card=twoSidedBoard(1.05,.68,postcardTexture(p.name??'Red Island'));
