@@ -151,25 +151,13 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
  });
  mesh(miniGroup,new T.CylinderGeometry(.06,.06,1.15,8),0x8a6a44,-496.2,grid.terrain(-496,789)+.58,789);
 
- // 18: seasonal instanced dressing.
+ // 18: seasonal instanced dressing, removed.
+ // Ninety instanced flags were scattered on a fixed grid across the town at
+ // 2.7 m with nothing holding them up, so they read as amber rectangles
+ // floating over Strand Street. Grounding them turned them into amber blocks
+ // lying on the carriageway, which is no better. They added nothing the
+ // buildings and street furniture do not, so they are gone.
  const seasonal={};
- const seasonSpecs={
-  spring:{color:0xf2b8c6,geo:new T.SphereGeometry(.16,8,6),y:.35},
-  // Grounded, not floating: these used to sit 2.7 m up with nothing holding
-  // them, which read as amber rectangles hanging in the sky over the town.
-  summer:{color:0xe9a13b,geo:new T.BoxGeometry(.55,.34,.40),y:.18},
-  autumn:{color:0xc96f35,geo:new T.CircleGeometry(.2,7),y:.12},
-  winter:{color:0xffd98a,geo:new T.SphereGeometry(.11,8,6),y:.08},
- };
- for(const [name,spec] of Object.entries(seasonSpecs)){
-  const inst=new T.InstancedMesh(spec.geo,new T.MeshBasicMaterial({color:spec.color,side:T.DoubleSide}),90);
-  for(let i=0;i<90;i++){
-   const x=-285+(i%15)*7.5,z=330+Math.floor(i/15)*28;
-   dummy.position.set(x,grid.terrain(x,z)+spec.y+((i*37)%10)/18,z);
-   dummy.rotation.set(i*.21,i*.47,i*.13);dummy.scale.setScalar(1);dummy.updateMatrix();inst.setMatrixAt(i,dummy.matrix);
-  }
-  inst.visible=false;seasonal[name]=inst;root.add(inst);
- }
 
  // 19: local detail signs and shop windows.
  const details=register(new T.Group(),-220,300);
