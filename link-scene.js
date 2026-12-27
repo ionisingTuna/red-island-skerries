@@ -309,6 +309,64 @@ function lamps(heightAt, lit) {
   return group;
 }
 
+// Standing crops either side of the road. Parcels follow the same pattern as the
+// ground colours, so a wheat field lines up with the ground under it, fallow
+// parcels stay bare, and the rows run along the road like a drilled field.
+function cropFields(heightAt) {
+  const r = rand(778213);
+  const quad = new T.PlaneGeometry(1.06, .9, 1, 1);
+  quad.translate(0, .42, 0);
+  const crossed = mergeGeometries([quad, quad.clone().rotateY(Math.PI / 2)]);
+  // Alpha cut stalks rather than solid cards, so the crop reads as stems up close.
+  const stalks = canvasTex(96, 128, (c, w, h) => {
+    const q = rand(5521);
+    c.clearRect(0, 0, w, h);
+    for (let i = 0; i < 30; i++) {
+      const x = 3 + q() * (w - 6), lean = (q() - .5) * 12, tall = h * (.58 + q() * .42);
+      const g = 150 + Math.floor(q() * 50);
+      c.strokeStyle = `rgba(${g + 46},${g + 18},${Math.floor(g * .55)},${.8 + q() * .2})`;
+      c.lineWidth = 1.2 + q() * 1.6;
+      c.beginPath(); c.moveTo(x, h); c.quadraticCurveTo(x + lean * .4, h - tall * .6, x + lean, h - tall); c.stroke();
+      c.fillStyle = c.strokeStyle;
+      for (let k = 0; k < 4; k++) c.fillRect(x + lean - 1.5, h - tall + k * 4.4, 3, 2.4);
+    }
+  });
+  const material = new T.MeshStandardMaterial({ map: stalks, alphaTest: .42, roughness: 1, side: T.DoubleSide });
+  const wheat = new T.Color(0xcfae5c), straw = new T.Color(0xa79a51);
+  const nearHouse = (x, z) => linkBuildingSpots.some(b => Math.hypot(b.x - x, b.z - z) < 9);
+  const places = [], colours = [];
+  for (let along = linkSceneryStart + 12; along < linkLength - 12; along += 1.0) {
+    for (const sideSign of [-1, 1]) {
+      for (let off = 9; off < 42; off += 1.1) {
+        const parcel = Math.abs(Math.floor(along / 46) * 3 + (sideSign > 0 ? 1 : 0) + Math.floor(off / 34)) % fieldPalette.length;
+        if (parcel % 3 === 2 || r() < .12) continue;
+        const p = linkPoint(along, sideSign * (off + (r() - .5) * .7));
+        if (nearHouse(p.x, p.z) || heightAt(p.x, p.z) < .35) continue;
+        places.push([p.x, heightAt(p.x, p.z), p.z, r()]);
+        colours.push(parcel % 3 === 0 ? wheat : straw);
+      }
+    }
+  }
+  const mesh = new T.InstancedMesh(crossed, material, places.length);
+  const o = new T.Object3D(), c = new T.Color();
+  places.forEach(([x, y, z, k], i) => {
+    o.position.set(x, y - .05, z);
+    o.rotation.set(0, k * Math.PI, (k - .5) * .06);
+    const tall = .72 + k * .55;
+    o.scale.set(.85 + k * .4, tall, .85 + k * .4);
+    o.updateMatrix();
+    mesh.setMatrixAt(i, o.matrix);
+    c.copy(colours[i]).multiplyScalar(.88 + k * .24);
+    mesh.setColorAt(i, c);
+  });
+  mesh.instanceMatrix.needsUpdate = true;
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  mesh.name = 'Field crops';
+  mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
 export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   const root = new T.Group();
   root.name = 'Road to Courtlough';
@@ -320,6 +378,7 @@ export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   root.add(roadRibbon(heightAt));
   root.add(footpath(heightAt));
   root.add(hedges);
+  root.add(cropFields(heightAt));
   root.add(gatesAndMarkers(heightAt));
   root.add(houses);
   root.add(lampGroup);
