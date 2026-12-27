@@ -18,7 +18,6 @@ import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
-import {roadEdges,kerbHeight} from './road-edges.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
 import {makeFacadeDetail,roadDistanceIndex} from './building-facade.js';
 import {roofPitch,slateTexture} from './roof-detail.js';
@@ -71,6 +70,7 @@ function groundMask(data,quality) {
   if(line.length<2)continue;
   trace(line);k.lineWidth=id===strandFootway?3.0:pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
  }
+ 
  const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=8;return tex;
 }
 function coverMask(quality){
@@ -590,27 +590,6 @@ function texturedPrefab({positions,uv}){
  return g;
 }
 
-// Kerbs, kerb faces and centre-line paint along the town streets. The road
-// surface is painted into the terrain mask, so without these the carriageway
-// and the footway read as one flat apron at eye level.
-function townRoadEdges(group,grid,data){
- const roads=strandRoads(data);
- const halfWidth=(id)=>id===23404923?2.55:3.275;
- const inside=(x,z)=>z>316&&z<506&&x<-209&&x>-303&&strandDistance(x,z,roads)<30;
- const {kerbTop,kerbFace,paint}=roadEdges(roads,{terrain:grid.terrain,halfWidth,inside});
- const build=(positions,mat)=>{
-  if(positions.length<9)return;
-  const g=new T.BufferGeometry();
-  g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
-  g.computeVertexNormals();
-  const m=mesh(group,g,mat,0,0,0,false);
-  m.receiveShadow=true;
- };
- build(kerbTop,standard(0xd8d4c8));
- build(kerbFace,standard(0xa8a49a));
- build(paint,standard(0xe8e6dc));
-}
-
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
@@ -944,7 +923,6 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const pavingAreas=data.areas.filter(a=>['pedestrian','parking','playground','breakwater'].includes(a[2])).map(a=>a[1]);
  const nearby=positionIndex(edges),townRoads=strandRoads(data);
  const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
- townRoadEdges(group,grid,data);
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
  return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};

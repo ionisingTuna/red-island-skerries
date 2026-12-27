@@ -15,6 +15,31 @@ function signedCanvas(){
  g.fillStyle='#25312a';g.font='bold 51px Georgia';g.textAlign='center';g.textBaseline='middle';g.fillText("GERRY'S FRESH FOODS",256,39,470);
  const tx=new T.CanvasTexture(c);tx.colorSpace=T.SRGBColorSpace;return tx;
 }
+
+// Footway flagstones and kerbstone, drawn once and tiled by world position
+// (the ribbon UVs run at one repeat per 2 m).
+function pavingCanvas(){
+ const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+ g.fillStyle='#77756e';g.fillRect(0,0,256,256);
+ let n=1337;const rnd=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+ const rows=4,cols=4,w=256/cols,h=256/rows;
+ for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
+  const tone=168+Math.round(rnd()*20),warm=rnd()*6;
+  g.fillStyle=`rgb(${tone},${tone-2+Math.round(warm)},${tone-8})`;
+  const off=y%2?w/2:0;
+  g.fillRect(((x*w+off)%256)+1.5,y*h+1.5,w-3,h-3);
+ }
+ for(let i=0;i<2600;i++){const a=rnd();g.fillStyle=a>.5?'rgba(255,255,255,.05)':'rgba(40,38,34,.07)';g.fillRect(rnd()*256,rnd()*256,1.6,1.6);}
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t;
+}
+function kerbCanvas(){
+ const c=document.createElement('canvas');c.width=256;c.height=32;const g=c.getContext('2d');
+ g.fillStyle='#c9c5b7';g.fillRect(0,0,256,32);
+ let n=91;const rnd=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+ for(let x=0;x<256;x+=32){g.fillStyle=`rgba(255,255,255,${.03+rnd()*.05})`;g.fillRect(x,0,30,32);g.fillStyle='rgba(70,66,58,.35)';g.fillRect(x+30,0,2,32);}
+ g.fillStyle='rgba(60,56,50,.22)';g.fillRect(0,26,256,6);
+ const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=8;return t;
+}
 export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTracks=[]){
  const ground=(x,z)=>renderedGround(grid.terrain,x,z,quality);
  const stone=material(0xb8b1a5,maps[5]),edge=material(0x9c9886),iron=material(0x222c29),plaque=material(0xd4c4a7);
@@ -267,11 +292,12 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
   else if(p.kind==='tree')streetTree(group,p.x,y,p.z,p.yaw,i);
   else {const g=new T.Group();g.position.set(p.x,y+.22,p.z);g.rotation.y=p.yaw;group.add(g);planting(g,0,0,0,1.65,i);}
  }
- const marking=material(0xd4d2bf),curb=material(0xa5a598),side=material(0xa5a29d),yellow=material(0xd8a928),tactile=material(0xb9784d);
+ const paving=pavingCanvas(),kerbStone=kerbCanvas();
+ const marking=material(0xd4d2bf),curb=material(0xbfbbad,kerbStone),side=material(0xa9a69c,paving),yellow=material(0xd8a928),tactile=material(0xb9784d),gutter=material(0x5f5d58);
  // Road paint catches a little more ambient light than the surrounding asphalt.
  marking.emissive.setHex(0xbdb9a4);marking.emissiveIntensity=.105;
  for(const mat of [marking,curb,side,yellow,tactile])lights.addFloor(mat);
- const positions=new Map([[marking,[]],[curb,[]],[side,[]],[yellow,[]],[tactile,[]]]);
+ const positions=new Map([[marking,[]],[curb,[]],[side,[]],[yellow,[]],[tactile,[]],[gutter,[]]]);
  const triangle=(m,...v)=>positions.get(m).push(...v.flat());
  function ribbon(m,a,b,offset,width,lift,step=1.7){
   const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.02)return;
@@ -297,14 +323,18 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
   seal();
  }
  for(const [id,src] of strandRoads(data)){
-  if(![1496821589,6167651,23404923].includes(id))continue;
+  if(![1496821589,6167651,23404923,23404933,515236645].includes(id))continue;
   const line=[...src].sort((a,b)=>a[1]-b[1]);
   for(let i=1;i<line.length;i++){
    const a=line[i-1],b=line[i],dz=b[1]-a[1];if(dz<.01||b[1]<314||a[1]>499)continue;
    const t=Math.max(0,(314-a[1])/dz),u=Math.min(1,(499-a[1])/dz),A=[T.MathUtils.lerp(a[0],b[0],t),T.MathUtils.lerp(a[1],b[1],t)],B=[T.MathUtils.lerp(a[0],b[0],u),T.MathUtils.lerp(a[1],b[1],u)];
    const l=Math.hypot(B[0]-A[0],B[1]-A[1]),width=id===23404923?2.60:3.26;
    for(const s of [-1,1]){
-    ribbon(side,A,B,s*(width+1.16),2.12,.038);ribbon(curb,A,B,s*(width+.14),.23,id===23404923?.069:z=>crossingKerbLift(z,strandCrossings));
+    ribbon(side,A,B,s*(width+1.16),2.12,.052);
+    // A dark gutter channel inside the kerb, then the kerbstone itself, so the
+    // carriageway edge reads as a real edge at eye level.
+    ribbon(gutter,A,B,s*(width+.34),.20,.040);
+    ribbon(curb,A,B,s*(width+.14),.26,id===23404923?.086:z=>crossingKerbLift(z,strandCrossings)+.017);
    if(id!==23404923){ribbon(yellow,A,B,s*(width-.34),.11,.092);ribbon(yellow,A,B,s*(width-.12),.11,.093);}
    }
    if(id!==23404923)for(let d=3;d+1.56<l;d+=5.4){
