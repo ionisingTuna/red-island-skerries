@@ -68,9 +68,9 @@ export function hiker(scene,wetness={value:0}){
   if(lastWet!==wetness.value){lastWet=wetness.value;M.warm.color.copy(shoulderColour).multiplyScalar(1.-lastWet*.32);}
   root.rotation.y += angleDifference(root.rotation.y,yaw)*(1-Math.exp(-13*dt));
   blend=T.MathUtils.damp(blend,saturate(speed/.92,0,1),13,dt);
-  const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.22+speed*.46;
+  const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.12+speed*.34;
   if(blend>.10)phase+=dt*cadence*.5;
-  const t=phase*Math.PI*2, reach=(.23+Math.min(speed,3.4)*.037+sprint*.105)*blend;
+  const t=phase*Math.PI*2, reach=(.23+Math.min(speed,3.4)*.041+sprint*.175)*blend;
   const bob=(.023+sprint*.048)*blend, stance=.63-sprint*.20;
   main.position.y=-.037*blend+Math.sin(t*2-.4)*bob;
   main.position.x=Math.sin(t)*blend*.018;
@@ -87,7 +87,7 @@ export function hiker(scene,wetness={value:0}){
    a.hip.rotation.x=-hip*blend;a.knee.rotation.x=bend*blend;
    a.boot.rotation.x=-(a.hip.rotation.x+a.knee.rotation.x)+(strike-main.rotation.x)*blend;
    const arm=Math.cos(t+j*Math.PI);
-   a.shoulder.rotation.x=arm*(.34+sprint*.38)*blend;
+   a.shoulder.rotation.x=arm*(.38+sprint*.52)*blend;
    a.elbow.rotation.x=-.08-(.20+sprint*.77+Math.max(0,-arm)*.20)*blend;
   }
   if(mode==='roof-grab'){
