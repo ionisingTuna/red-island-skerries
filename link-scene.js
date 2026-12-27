@@ -367,6 +367,55 @@ function cropFields(heightAt) {
   return mesh;
 }
 
+// Irish rural roads drain into a shallow ditch inside the hedge. Three points per
+// station give the inner lip, the wet bottom and the outer lip.
+function roadsideDitches(heightAt) {
+  const r = rand(33017);
+  const pos = [], col = [], idx = [];
+  const grass = new T.Color(0x7b8850), earth = new T.Color(0x2b2a20), wet = new T.Color(0x121715);
+  const first = linkTownLength - 6, last = linkLength - 14, step = 2.2;
+  const skip = along => linkBuildingSpots.some(b => Math.abs(b.along - along) < 6 && b.side !== 0)
+    || linkGateAlong.some(g => Math.abs(g - along) < 4);
+  for (const sign of [-1, 1]) {
+    let start = pos.length / 3;
+    for (let along = first; along <= last; along += step) {
+      if (skip(along)) {
+        if (pos.length / 3 - start >= 4) idx.push(...strip(start, pos.length / 3, 3));
+        start = pos.length / 3;
+        continue;
+      }
+      const lip = linkPoint(along, sign * 4.75), mid = linkPoint(along, sign * 5.5), out = linkPoint(along, sign * 6.55);
+      const jitter = (r() - .5) * .06;
+      pos.push(lip.x, heightAt(lip.x, lip.z) + .035, lip.z);
+      pos.push(mid.x, heightAt(mid.x, mid.z) - .11 + jitter, mid.z);
+      pos.push(out.x, heightAt(out.x, out.z) + .035, out.z);
+      col.push(grass.r, grass.g, grass.b);
+      col.push(wet.r, wet.g, wet.b);
+      col.push(earth.r, earth.g, earth.b);
+    }
+    if (pos.length / 3 - start >= 4) idx.push(...strip(start, pos.length / 3, 3));
+  }
+  function strip(from, to, width) {
+    const out = [];
+    for (let i = from; i + width * 2 - 1 < to; i += width) {
+      for (let k = 0; k < width - 1; k++) {
+        const a = i + k, b = i + k + 1, c = i + width + k, d = i + width + k + 1;
+        out.push(a, c, b, b, c, d);
+      }
+    }
+    return out;
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: .62, side: T.DoubleSide }));
+  mesh.name = 'Roadside ditches';
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   const root = new T.Group();
   root.name = 'Road to Courtlough';
@@ -378,6 +427,7 @@ export function makeLinkRoad(scene, quality, lit, heightAt = linkHeight) {
   root.add(roadRibbon(heightAt));
   root.add(footpath(heightAt));
   root.add(hedges);
+  root.add(roadsideDitches(heightAt));
   root.add(cropFields(heightAt));
   root.add(gatesAndMarkers(heightAt));
   root.add(houses);
