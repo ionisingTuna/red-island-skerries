@@ -60,10 +60,17 @@ function groundMask(data,quality) {
  k.restore();
  for(const [,ps,type] of data.areas){ if(!['parking','pedestrian','playground','breakwater'].includes(type))continue;
   trace(ps);k.fillStyle=marks[type==='parking'?'asphalt':type==='playground'?'playground':'concrete'];k.fill(); }
+ // The town streets are already paved, so a mapped trail crossing them would
+ // paint a red earth strip down the middle of the carriageway.
+ const townRoads=strandRoads(data);
+ const inTown=(x,z)=>z>316&&z<506&&x<-209&&x>-303&&strandDistance(x,z,townRoads)<11;
  for(const [id,ps,kind,surface] of data.paths){
   const name=id===strandFootway?'concrete':pathGround(kind,surface);if(name==='grass')continue;
-  trace(ps);k.lineWidth=id===strandFootway?3.0:pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
+  const line=name==='gravel'?ps.filter(([x,z])=>!inTown(x,z)):ps;
+  if(line.length<2)continue;
+  trace(line);k.lineWidth=id===strandFootway?3.0:pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
  }
+ 
  const tex=new T.CanvasTexture(c);tex.flipY=false;tex.colorSpace=T.NoColorSpace;tex.anisotropy=8;return tex;
 }
 function coverMask(quality){
@@ -582,6 +589,7 @@ function texturedPrefab({positions,uv}){
  g.computeVertexNormals();
  return g;
 }
+
 function nature(group,grid,maps,walkway,blocks,data,quality){
  const r=seeded(571668),o=new T.Object3D(),color=new T.Color();
  const rockMat=standard(0xb3aaa1,maps[1]);
