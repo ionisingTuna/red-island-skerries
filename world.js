@@ -20,6 +20,7 @@ import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
 import {makeFacadeDetail,roadDistanceIndex} from './building-facade.js';
+import {roofPitch,slateTexture} from './roof-detail.js';
 import {makeRoofSurface} from './roof-parkour.js';
 import {BENCH_SPOTS} from './coast-life.js';
 import {windowGlow} from './light-cycle.js';
@@ -311,8 +312,13 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
  const towerTrim=standard(0x757771);
  const headlandWall=headlandWallMaterial(nightFeatures.lit,quality);
  const plaster=[0xe0d0b1,0xd5d2c6,0xbcada5,0xb3bdb5,0xcac2a5,0xd9d4c4].map(c=>standard(c,maps[3],{side:T.DoubleSide}));
- const roof=[0x403831,0x50433a,0x675447,0x46494a,0x575950].map(c=>standard(c,maps[5],{side:T.DoubleSide}));
- const quayFinishes=[0x504f55,0x514d4a,0x595155].map(c=>standard(c,maps[5],{side:T.DoubleSide})),quayWall=standard(0xffffff,maps[3],{side:T.DoubleSide,vertexColors:true});
+ // Slate courses replace the atlas tile: at walking distance the old roofs
+ // were a flat colour with no readable scale.
+ const slate=slateTexture(quality);
+ const roof=[0xd9dcdc,0xc9ccce,0xd7cec1,0xbfc4c7,0xccd0cb].map(c=>standard(c,slate,{side:T.DoubleSide}));
+ const roofCap=rainFinish(standard(0xb9bec0,slate,{side:T.DoubleSide}),'slate',wetness);
+ const potGeo=new T.CylinderGeometry(.085,.10,.42,7),potMat=rainFinish(standard(0xa8634a),'metal',wetness);
+ const quayFinishes=[0xc9ccce,0xc4c0b8,0xd0cabd].map(c=>standard(c,slate,{side:T.DoubleSide})),quayWall=standard(0xffffff,maps[3],{side:T.DoubleSide,vertexColors:true});
  // Reuse the existing albedo map for low-contrast render grain, without
  // importing its original pigment into the painted frontage colours.
  quayWall.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',T.ShaderChunk.map_fragment.replace('diffuseColor *= sampledDiffuseColor;',
@@ -397,8 +403,12 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const h=type==='shed'||type==='toilets'?2.5:clamp(levels,1,3)*2.55+.18;
   const town=z>320&&z<505&&strandDistance(x,z,townRoads)<25;
   const finish=(id%3+3)%3;
-  const frontage=harbourFrontage(id)||(town&&id!==1222366339?{rise:.9+id%4*.18,paint:[0xd1cbbd,0xbebba8,0xc1b3a8,0xc9c1b4,0xa5aaa7][id%5],finish}:null);
-  const gable=frontage&&quayGable(vertices,frontage.rise),eaves=base+h;
+  const frontage=harbourFrontage(id)||(town&&id!==1222366339?{paint:[0xd1cbbd,0xbebba8,0xc1b3a8,0xc9c1b4,0xa5aaa7][id%5],finish}:null);
+  // Mapped frontages keep their stated rise (several harbour blocks stay
+  // flat on purpose). Every other building over shed height takes a pitch
+  // from its own footprint instead of a flat lid.
+  const rise=frontage?frontage.rise:(h>3?roofPitch(vertices):0);
+  const gable=quayGable(vertices,rise),eaves=base+h;
   facadeDetail.building({vertices,base,eaves,h,id,type});
   const guard=id===coastGuardId?coastGuardFrontage(ring,data.paths):null;
   const colour=guard?guardWall:frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
@@ -444,12 +454,24 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   }else for(const face of faces)for(const i of [face[0],face[2],face[1]]){const [xx,zz]=vertices[i];p.push(xx,eaves+.06,zz);u.push(xx*.31,zz*.31);}
   const roofgeo=new T.BufferGeometry();roofgeo.setAttribute('position',new T.Float32BufferAttribute(p,3));roofgeo.setAttribute('uv',new T.Float32BufferAttribute(u,2));roofgeo.computeVertexNormals();mesh(group,roofgeo,guard?guardRoof:frontage?quayFinishes[frontage.finish]:roof[id%roof.length],0,0,0,near);
   const roofProps=[];
-  if(gable&&frontage.rise>1.15){
-   const [a,b]=gable.ridge,xx=a.x*.24+b.x*.76,zz=a.z*.24+b.z*.76,top=eaves+gable.height(xx,zz);
-   roofProps.push([xx,zz,.67]);
-   addBox(group,.58,.88,.54,wood,xx,top+.33,zz);
-   addBox(group,.66,.11,.62,quayFinishes[0],xx,top+.79,zz);
-  }else if(!frontage&&near&&id%3===0){const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;roofProps.push([x-.8,z+.5,.67]);}
+  if(gable){
+   // Ridge cap tiles along the top of the pitch.
+   const [ra,rb]=gable.ridge,rdx=rb.x-ra.x,rdz=rb.z-ra.z,rl=Math.hypot(rdx,rdz);
+   if(rl>.9){
+    const cap=addBox(group,rl+.18,.14,.40,roofCap,ra.x+rdx*.5,eaves+rise+.02,ra.z+rdz*.5);
+    cap.rotation.y=-Math.atan2(rdz,rdx);cap.castShadow=true;
+   }
+   if(rise>1.05){
+    const [a,b]=gable.ridge,xx=a.x*.24+b.x*.76,zz=a.z*.24+b.z*.76,top=eaves+gable.height(xx,zz);
+    roofProps.push([xx,zz,.67]);
+    addBox(group,.58,.92,.54,wood,xx,top+.36,zz);
+    addBox(group,.68,.11,.62,quayFinishes[0],xx,top+.84,zz);
+    for(const side of [-.15,.15])mesh(group,potGeo,potMat,xx+side,top+1.10,zz);
+   }
+  }else if((near||town)&&id%2===0){
+   const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;roofProps.push([x-.8,z+.5,.67]);
+   mesh(group,potGeo,potMat,x-.8,eaves+1.24,z+.5);
+  }
   if(h<=3.0)building.roof=makeRoofSurface(id,vertices,gable?(x,z)=>eaves+gable.height(x,z):()=>eaves+.06,roofProps);
  }
  const addSkate=(kind,points,owner)=>{const t=skateTrack(kind,points,owner);if(t)skateTracks.push(t);};
