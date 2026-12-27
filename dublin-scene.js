@@ -160,6 +160,80 @@ export function makeDublin(scene, quality = true, lit = { value: 0 }, wetness = 
     lamps.castShadow = quality; root.add(lamps);
   }
 
+  // Landmarks, so the centre reads as Dublin rather than blocks. Positions are
+  // the real ones, projected the same way as the rest of the extract.
+  const stoneL = new T.MeshStandardMaterial({ color: 0xcdc4b0, roughness: 0.92 });
+  const bronze = new T.MeshStandardMaterial({ color: 0x4d5b53, roughness: 0.52, metalness: 0.62 });
+  const steel = new T.MeshStandardMaterial({ color: 0xb7c0c6, roughness: 0.34, metalness: 0.82 });
+  const stoneParts = [], bronzeParts = [], steelParts = [];
+
+  // O'Connell Bridge: corner piers on the parapets, and a lamp on each.
+  for (const [px, pz] of [[-9, -13], [9, -13], [-9, 13], [9, 13]]) {
+    const pier = new T.BoxGeometry(1.6, 2.6, 1.6); pier.translate(px, riverLevel + 3.1, pz); stoneParts.push(pier);
+    const post = new T.CylinderGeometry(0.09, 0.13, 3.4, 8); post.translate(px, riverLevel + 5.9, pz); stoneParts.push(post);
+    const lamp = new T.BoxGeometry(0.5, 0.5, 0.5); lamp.translate(px, riverLevel + 7.7, pz); stoneParts.push(lamp);
+  }
+
+  // O'Connell Monument: the stepped plinth with the four figures and the
+  // standing figure above, on the south end of O'Connell Street.
+  {
+    const gx = -43, gz = -182, gy = height(gx, gz);
+    for (const [w, h, y] of [[13, 1.2, 0.6], [10, 2.6, 2.5], [7.4, 3.2, 5.4]]) {
+      const step = new T.BoxGeometry(w, h, w * 0.82); step.translate(gx, gy + y, gz); stoneParts.push(step);
+    }
+    const core = new T.CylinderGeometry(1.5, 1.9, 4.2, 10); core.translate(gx, gy + 9.1, gz); bronzeParts.push(core);
+    const figure = new T.CapsuleGeometry(1.1, 3.4, 6, 10); figure.translate(gx, gy + 13.4, gz); bronzeParts.push(figure);
+    for (const [dx, dz] of [[-4.2, -3.4], [4.2, -3.4], [-4.2, 3.4], [4.2, 3.4]]) {
+      const small = new T.CapsuleGeometry(0.75, 2.2, 5, 8); small.translate(gx + dx, gy + 8.4, gz + dz); bronzeParts.push(small);
+    }
+  }
+
+  // The Spire, up O'Connell Street, tall enough to steer by.
+  {
+    const gx = -46, gz = -226, gy = height(gx, gz);
+    const needle = new T.CylinderGeometry(0.35, 1.7, 118, 12, 1, true); needle.translate(gx, gy + 59, gz); steelParts.push(needle);
+    const tip = new T.CylinderGeometry(0.02, 0.4, 3.4, 10); tip.translate(gx, gy + 119.7, gz); steelParts.push(tip);
+  }
+
+  // The Larkin statue, arms raised over O'Connell Street.
+  {
+    const gx = 33, gz = -92, gy = height(gx, gz);
+    const plinth = new T.BoxGeometry(2.6, 2.4, 2.6); plinth.translate(gx, gy + 1.2, gz); stoneParts.push(plinth);
+    const body = new T.CapsuleGeometry(0.8, 2.6, 5, 8); body.translate(gx, gy + 4.4, gz); bronzeParts.push(body);
+    for (const side of [-1, 1]) {
+      const arm = new T.BoxGeometry(0.34, 2.1, 0.34);
+      arm.rotateZ(side * 0.72); arm.translate(gx + side * 1.1, gy + 6.5, gz); bronzeParts.push(arm);
+    }
+  }
+
+  // Trinity College's west front on College Green: the long facade, the
+  // portico columns, the pediment and the dome behind it.
+  {
+    const gx = 350, gz = 426, gy = height(gx, gz);
+    const front = new T.BoxGeometry(20, 16, 62); front.translate(gx, gy + 8, gz); stoneParts.push(front);
+    const wings = new T.BoxGeometry(18, 12, 18);
+    for (const side of [-1, 1]) { const w = wings.clone(); w.translate(gx + 2, gy + 6, gz + side * 40); stoneParts.push(w); }
+    for (let i = 0; i < 6; i++) {
+      const col = new T.CylinderGeometry(0.95, 1.05, 12.4, 10);
+      col.translate(gx - 10.6, gy + 6.2, gz + (i - 2.5) * 3.1); stoneParts.push(col);
+    }
+    const portico = new T.BoxGeometry(4.2, 1.6, 19); portico.translate(gx - 10.4, gy + 13.2, gz); stoneParts.push(portico);
+    // The pediment is two sloped slabs, so every stone part stays an indexed
+    // box or cylinder and the merge stays valid.
+    for (const side of [-1, 1]) {
+      const slope = new T.BoxGeometry(3.4, 1.1, 11.4);
+      slope.rotateX(side * 0.39); slope.translate(gx - 10.4, gy + 15.9, gz + side * 5.2); stoneParts.push(slope);
+    }
+    const drum = new T.CylinderGeometry(6.4, 6.4, 5, 16); drum.translate(gx + 4, gy + 18.4, gz); stoneParts.push(drum);
+    const dome = new T.SphereGeometry(6.6, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2); dome.translate(gx + 4, gy + 20.9, gz); stoneParts.push(dome);
+  }
+
+  for (const [parts, mat, cast] of [[stoneParts, stoneL, true], [bronzeParts, bronze, true], [steelParts, steel, false]]) {
+    if (!parts.length) continue;
+    const mesh = new T.Mesh(mergeGeometries(parts), mat);
+    mesh.castShadow = quality && cast; mesh.receiveShadow = true; root.add(mesh);
+  }
+
   // The group sits at the region offset, so everything above stays in map-local
   // metres, the same convention the Courtlough scene uses.
   root.position.set(dublinOffset.x, 0, dublinOffset.z);
