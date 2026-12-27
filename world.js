@@ -19,6 +19,7 @@ import cover from './red-island-cover.json';
 import {pathGround,pathWidth} from './mobility.js';
 import {roadJunctions} from './road-junctions.js';
 import {harbourFrontage,quayGable} from './harbour-roofs.js';
+import {makeFacadeDetail,roadDistanceIndex} from './building-facade.js';
 import {makeRoofSurface} from './roof-parkour.js';
 import {BENCH_SPOTS} from './coast-life.js';
 import {windowGlow} from './light-cycle.js';
@@ -321,6 +322,19 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
  quayFinishes.forEach((mat,index)=>rainFinish(mat,index===2?'metal':'slate',wetness));
  const wood=standard(0x473c32), dark=standard(0x292a25), metal=standard(0x344645);
  const glazing=windowMaterial(windowGain),windowPlane=new T.PlaneGeometry(1,1);
+ // Street-level facade trim shares the building palette, so a new material
+ // never introduces a colour the rest of the town does not use.
+ const facadeMats={
+  plinth:rainFinish(standard(0x6b675e,maps[5]),'plaster',wetness),
+  soffit:rainFinish(standard(0xd8d2c2),'plaster',wetness),
+  fascia:rainFinish(standard(0xe3ddce),'plaster',wetness),
+  gutter:rainFinish(standard(0x3c4140),'metal',wetness),
+  sill:rainFinish(standard(0xdad4c4),'plaster',wetness),
+  doorStone:rainFinish(standard(0xbdb6a6),'plaster',wetness),
+  doorGlass:standard(0x2c383a,null,{roughness:.4}),
+  door:[0x3f5b52,0x5a312c,0x33405a,0x6b5a3f,0x24302f].map(c=>rainFinish(standard(c),'metal',wetness))
+ };
+
  // Use a single shared render/metal palette for the photo-referenced service bay.
  const guardWall=rainFinish(standard(0x6f7d89,null,{side:T.DoubleSide}),'plaster',wetness);
  const guardRoof=rainFinish(standard(0x56595a,maps[5],{side:T.DoubleSide}),'slate',wetness);
@@ -333,6 +347,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
  const quayFronts=new Set([299252047,299252485,299252486,299379066,299379068,299379069,299379070,966827689]);
  let accent=null;const blockers=[],skateTracks=[],unit=new T.BoxGeometry(1,1,1);
  const addBox=(g,w,h,d,mat,x,y,z)=>{const o=mesh(g,unit,mat,x,y,z);o.scale.set(w,h,d);return o;};
+ const facadeDetail=makeFacadeDetail({box:(w,h,d,mat,x,y,z)=>addBox(group,w,h,d,mat,x,y,z),mats:facadeMats,nearestRoad:roadDistanceIndex(data,townRoads)});
  for(const [id,ring,type,levels] of data.buildings){
   const vertices=ring.slice(0,-1);if(vertices.length<3)continue;
   const x=vertices.reduce((a,p)=>a+p[0],0)/vertices.length,z=vertices.reduce((a,p)=>a+p[1],0)/vertices.length;
@@ -384,6 +399,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const finish=(id%3+3)%3;
   const frontage=harbourFrontage(id)||(town&&id!==1222366339?{rise:.9+id%4*.18,paint:[0xd1cbbd,0xbebba8,0xc1b3a8,0xc9c1b4,0xa5aaa7][id%5],finish}:null);
   const gable=frontage&&quayGable(vertices,frontage.rise),eaves=base+h;
+  facadeDetail.building({vertices,base,eaves,h,id,type});
   const guard=id===coastGuardId?coastGuardFrontage(ring,data.paths):null;
   const colour=guard?guardWall:frontage?quayWall:id===34234128?plaster[1]:id===1222366489?plaster[0]:plaster[id%plaster.length];
   const wx=[],tex=[];
@@ -398,6 +414,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
      const xx=a[0]+dx*l*(k+.5)/cnt-dz*.026*side,zz=a[1]+dz*l*(k+.5)/cnt+dx*.026*side,yy=base+1.33+f*2.53;
      const q=mesh(group,windowPlane,glazing,xx,yy,zz,false);q.rotation.y=-Math.atan2(dz,dx)+(side<0?Math.PI:0);
      q.scale.set(type==='retail'?1.35:.94,1.22,1);q.userData.windowLevel=windowGlow(id,i,f,k,type);
+     facadeDetail.window({x:xx,y:yy,z:zz,rot:q.rotation.y,width:q.scale.x});
     }
    }
   }
