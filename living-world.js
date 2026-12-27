@@ -24,6 +24,17 @@ function postcardTexture(title){
  x.fillStyle='#17312e';x.font='bold 30px Georgia';x.textAlign='center';x.fillText(title,192,232,300);
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;return tex;
 }
+// A board read from both sides. One double sided plane shows its artwork
+// mirrored from behind, so the text reads backwards; two single sided planes
+// back to back each show the artwork the right way round.
+function twoSidedBoard(w,h,texture){
+ const g=new T.Group();
+ for(const turn of [0,Math.PI]){
+  const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:texture}));
+  m.rotation.y=turn;m.position.z=turn?-.004:.004;g.add(m);
+ }
+ return g;
+}
 function figure(parent,color,x,z){
  const g=new T.Group();g.position.set(x,0,z);parent.add(g);
  mesh(g,new T.SphereGeometry(.32,10,8),color,0,1.05,0,1,1.55,.72);
@@ -147,11 +158,10 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   // holding it up, which read as a pale pane hanging beside the buildings.
   // It now sits on a short post at the edge of its ring.
   const post=mesh(g,new T.CylinderGeometry(.045,.055,1.05,7),0x6b6355,p.x+1.02,groundY+.52,p.z);
-  const card=mesh(g,new T.PlaneGeometry(1.05,.68),0xf6ead0,p.x+1.02,groundY+1.22,p.z);
   // A plain cream rectangle on a post still read as a blank sheet from the
   // street, so the card now carries a painted front like a real postcard.
-  card.material=new T.MeshBasicMaterial({map:postcardTexture(p.name??'Red Island'),side:T.DoubleSide});
-  card.rotation.y=p.yaw??.6;
+  const card=twoSidedBoard(1.05,.68,postcardTexture(p.name??'Red Island'));
+  card.position.set(p.x+1.02,groundY+1.22,p.z);card.rotation.y=p.yaw??.6;g.add(card);
   void post;
   return {...p,group:g,ring,card};
  });
@@ -185,7 +195,7 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
  for(const d of LOCAL_DETAILS){
   const y=grid.terrain(d.x,d.z);
   mesh(details,new T.CylinderGeometry(.055,.055,1.7,7),0x4a3d31,d.x,y+.85,d.z);
-  const board=new T.Mesh(new T.PlaneGeometry(2.35,1.18),new T.MeshBasicMaterial({map:signTexture(d.title,d.body),side:T.DoubleSide}));
+  const board=twoSidedBoard(2.35,1.18,signTexture(d.title,d.body));
   board.position.set(d.x,y+1.85,d.z);board.rotation.y=d.x<-400?.5:-.35;details.add(board);
  }
  // Six 2.6 m x 1.7 m translucent panes used to hover 1.55 m over the ground
