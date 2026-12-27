@@ -379,7 +379,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   const base=grid.terrain(x,z)-.3;
   if(x<BOUNDS.x0-8||x>BOUNDS.x1+8||z<BOUNDS.z0-8||z>BOUNDS.z1+8)continue;
   const near=(x>-145&&x<220&&z>-239&&z<-60);
-  const building={id,buildingId:id,minX:Math.min(...vertices.map(p=>p[0]))-.44,maxX:Math.max(...vertices.map(p=>p[0]))+.44,minZ:Math.min(...vertices.map(p=>p[1]))-.44,maxZ:Math.max(...vertices.map(p=>p[1]))+.44,test:(xx,zz)=>pointInPolygon(xx,zz,ring)||vertices.some((p,i)=>segmentDistance(xx,zz,p,vertices[(i+1)%vertices.length])<.37)};
+  const building={id,buildingId:id,minX:Math.min(...vertices.map(p=>p[0]))-.44,maxX:Math.max(...vertices.map(p=>p[0]))+.44,minZ:Math.min(...vertices.map(p=>p[1]))-.44,maxZ:Math.max(...vertices.map(p=>p[1]))+.44,test:(xx,zz)=>pointInPolygon(xx,zz,ring)||vertices.some((p,i)=>segmentDistance(xx,zz,p,vertices[(i+1)%vertices.length])<.37),solid:(xx,zz)=>pointInPolygon(xx,zz,ring)};
   blockers.push(building);
   // Landmark visuals replace the generic shell, never the mapped collider.
   if(id===lifeboatStationId){const site=lifeboatStationSite(ring);if(site){buildLifeboatStation(group,site,grid.terrain,maps[5],nightFeatures);continue;}}
@@ -914,6 +914,8 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
   const hit=locals(x,z).filter(b=>occupied(b,x,z));if(!hit.length||!hit.every(b=>b.fence&&Math.abs(dx*b.nx+dz*b.nz)>.75))return 0;
   return Math.max(...hit.map(b=>b.fence));
  };
+ // Footprint only, without the walk-into buffer: the camera may sit just outside a wall.
+ const solidColumn=(x,z)=>locals(x,z).some(b=>b.solid?.(x,z));
  const narrowHeight=(x,z)=>{
   const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.parkourRail)?Math.max(...hit.map(b=>b.parkourRail)):0;
  };
@@ -931,5 +933,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  const walkway=(x,z)=>nearby(x,z)||z>316&&z<506&&x<-211&&x>-301&&strandDistance(x,z,townRoads)<9.1||pavingAreas.some(p=>pointInPolygon(x,z,p));
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality);
- return {root:group,blocks,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
+ return {root:group,blocks,solidColumn,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
 }

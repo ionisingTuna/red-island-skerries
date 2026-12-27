@@ -367,6 +367,8 @@ async function start(){
  const skateCueStabilizer=createSkateCueStabilizer();
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
  const afloat=(x,z)=>quay.hazards.some(h=>(x-h.x)**2+(z-h.z)**2<h.r*h.r),parkourWorld={...world,unsafe:afloat};
+ // A building occupies its whole column, so the camera is not allowed inside it at any height.
+ const solidAbove=(x,z)=>inDublin(x,z)?dublinBlocked(...toDublin(x,z)):inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.solidColumn?.(x,z)??false;
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
 const zombies=createZombies(scene,{grid,world,toast});
 const weapons=createWeapons(scene,{character,zombies,toast});
@@ -389,7 +391,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  const footLevel=(x,z)=>roofFeet?roofFeet.heightAt(x,z):grid.terrain(x,z);
  const roofShadowSurface=(x,z)=>roofFeet.heightAt(x,z);
  wireTargets(()=>[flying?flyer:pos,displayYaw]);if(!capture)prebuildNeighbourAreas();
- const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=43,walkYaw=0,walkPitch=.20;
+ const keys=new Set(),pointer={id:null,x:0,y:0},move={id:null,x:0,y:0},look={id:null,x:0,y:0};let running=false,flying=false,flyHeight=30,walkYaw=0,walkPitch=.20,flyBank=0,lastFlyYaw=0;
  let phoneInput=touch,followAim=null,recenterInputYaw=null,settings=touchOptions(),inspectionAltitude=null;
  try{settings=touchOptions(JSON.parse(localStorage.getItem(TOUCH_STORAGE_KEY)||'null'));}catch{/* Controls still work when storage is unavailable. */}
  const flyer=new T.Vector3(),releases=[[canvas,pointer],[$('movePad'),move],[$('viewPad'),look]];
@@ -540,10 +542,10 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  tap('openMotionComfort',()=>{help.close();open(livingDialog);$('reducedMotion').focus();});
  tap('runButton',()=>{running=!running;$('runButton').setAttribute('aria-pressed',String(running));});
  tap('soundButton',()=>audio.toggle(),'pointerup');
- const zoomBy=delta=>{if(flying){flyHeight=clamp(flyHeight+delta*9,16,125);return;}zoom=clamp(zoom+delta,2.65,10.5);};
+ const zoomBy=delta=>{if(flying){flyHeight=clamp(flyHeight+delta*9,7,150);return;}zoom=clamp(zoom+delta,2.65,10.5);};
  function flyMode(state){
   if(state===flying||state&&(parkour||trick))return;if(state)endChallenge();if(state&&skating)skateMode(false,true);if(state){boardOut=0;pendingDisembark=false;}flying=state;deck.visible=!state;$('compass').disabled=state;followAim=recenterInputYaw=null;inspectionAltitude=null;if(move.id!==null)move.anchor=null;refreshTouchMode();parkour=null;vx=vz=0;
-  if(state){walkYaw=yaw;walkPitch=pitch;flyHeight=43;flyer.set(pos.x,pos.y+flyHeight,pos.z);pitch=.62;displayPitch=pitch;toast('Fly mode. Use the same controls to explore.');}
+  if(state){walkYaw=yaw;walkPitch=pitch;flyHeight=30;flyer.set(pos.x,pos.y+flyHeight,pos.z);pitch=.30;displayPitch=pitch;flyBank=0;lastFlyYaw=yaw;toast('Fly mode. Sprint to climb speed, scroll to change height.');}
   else{yaw=displayYaw=walkYaw;pitch=displayPitch=walkPitch;movement=0;toast('Returned to your walking spot');}
   $('flyButton').textContent=t(state?'Land':'Fly');$('flyButton').setAttribute('aria-label',t(state?'Land at walking position':'Fly'));$('flyButton').setAttribute('aria-pressed',String(state));
   $('runButton').disabled=state;$('jumpButton').disabled=state;character.root.visible=!state;
@@ -888,7 +890,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    const s=(keyboardSteering&&!skating?0:steer)+(follow?0:move.x);
    const sprint=keys.has('shift')||running||pad?.sprint,slow=keys.has('slow')||pad?.slow;
    sprintJumpHeld=Boolean(sprint&&!slow&&!bikeRiding);
-   const len=Math.max(1,Math.hypot(f,s)),pace=flying?56:swimming?(sprint?2.9:1.9):bikeRiding?bikePace(boardGroundAt(pos.x,pos.z),grid.terrain(pos.x+Math.sin(yaw)*4,pos.z-Math.cos(yaw)*4)-pos.y,sprint):slow?WALK_PACE*.43:sprint?SPRINT_PACE:WALK_PACE;
+   const len=Math.max(1,Math.hypot(f,s)),pace=flying?(sprint?96:56):swimming?(sprint?2.9:1.9):bikeRiding?bikePace(boardGroundAt(pos.x,pos.z),grid.terrain(pos.x+Math.sin(yaw)*4,pos.z-Math.cos(yaw)*4)-pos.y,sprint):slow?WALK_PACE*.43:sprint?SPRINT_PACE:WALK_PACE;
    if(skating&&!trick){
     if(boardSpeed<.40&&f>.1&&!keyboardSteering&&!follow)boardYaw=yaw;
     boardGround=boardGroundAt(pos.x,pos.z);const ground=boardSurfaces[boardGround];
@@ -910,7 +912,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   let vMode=skating?'skate':'walk';
   if(flying){flyer.x=clamp(flyer.x+dx*dt,-2280,2280);flyer.z=clamp(flyer.z+dz*dt,-2280,2280);
    const floor=Math.max(WATER,inFlightGrid(flyer.x,flyer.z)?grid.terrain(flyer.x,flyer.z):WATER);
-   flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(18,floor+flyHeight),6,dt);
+   flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(7,floor+flyHeight),flying&&sprint?7:6,dt);
   }else{
    prev.copy(pos);
    let vPhase=boardPhase,gaitMetres=0,boardPose=null;roofGrip=null;
@@ -987,7 +989,12 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   if(composition){
    const {eye,look,roll}=composition.camera;camera.position.fromArray(eye);camera.lookAt(aim.fromArray(look));camera.rotateZ(roll);
    if(shot.fill){const [x,y,z]=shot.fill.offset;shotFill.position.set(pos.x+x,pos.y+y,pos.z+z);}
-  }else if(flying){camera.position.copy(flyer);camera.lookAt(aim.set(flyer.x+sy*cp*50,flyer.y-sp*50,flyer.z-cy*cp*50));}
+  }else if(flying){
+   // Bank into turns so the flight reads as a body rolling through the air.
+   const turn=angleDifference(yaw,lastFlyYaw);lastFlyYaw=yaw;
+   flyBank=T.MathUtils.damp(flyBank,clamp((dt>0?turn/dt:0)*.09,-.5,.5),5,dt);
+   camera.position.copy(flyer);camera.lookAt(aim.set(flyer.x+sy*cp*50,flyer.y-sp*50,flyer.z-cy*cp*50));camera.rotateZ(flyBank);
+  }
   else if(benchRest.active&&benchRest.bench){
    const by=benchRest.bench.viewYaw+(reduced?0:Math.sin(clock*.22)*.14);
    const bsy=Math.sin(by),bcy=Math.cos(by);
@@ -1006,6 +1013,11 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    const x=aim.x-sy*cp*i,z=aim.z+cy*cp*i,y=aim.y+sp*i,floor=grid.terrain(x,z);
    if(roofFeet?.inside(x,z)&&y<roofFeet.heightAt(x,z)+.26)return true;
    if(y<Math.max(floor,WATER)+.32)return true;
+   if(solidAbove(x,z)){
+    // Above the roof is clear, so a roof-top camera never collapses into the hiker.
+    let over=false;for(const r of world.roofsNear?.(x,z)??[])if(r.inside(x,z)&&y>=r.heightAt(x,z)+.24){over=true;break;}
+    if(!over)return true;
+   }
    if(y>=floor+1.85||!world.blocks(x,z))return false;
    // Low vaultable walls should not force the camera into the hiker on landing.
    const lowWall=world.vaultable(x,z)||world.narrowHeight(x,z);
@@ -1022,7 +1034,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   const targetZoomFov=lookoutZoom.step(dt,{reduced,blocked:stopped});
   // A little lens stretch at speed, so sprinting and skating read faster than
   // walking without a post-processing pass.
-  const speedFov=composition||lookoutZoom.active?0:Math.min(3.4,Math.max(0,movement-4.2)*0.5);
+  const speedFov=composition||lookoutZoom.active?0:Math.min(3.4,Math.max(0,movement-4.2)*0.5)+(flying?Math.min(9,Math.max(0,Math.hypot(dx,dz)-46)*.18):0);
   const nextCamFov=(composition?.camera.fov??targetZoomFov)+speedFov;
   if(Math.abs(camera.fov-nextCamFov)>.02){camera.fov+=(nextCamFov-camera.fov)*Math.min(1,dt*7);camera.updateProjectionMatrix();}
   if(wasLookout!==lookoutZoom.active)syncLookoutBtn();
