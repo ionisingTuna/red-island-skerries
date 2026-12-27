@@ -976,7 +976,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    }
    character.root.position.copy(pos);if(!boardPose&&!roofFeet&&parkour?.kind!=='roof-grab')character.root.position.y+=clamp(shadowSurface(pos.x,pos.z)-grid.terrain(pos.x,pos.z),-.30,.30);
    swimBlend=T.MathUtils.damp(swimBlend,swimming&&vMode==='walk'?1:0,6,dt);if(swimBlend>.02&&vMode==='walk')vMode='swim';
-   if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut),roofGrip,weaponHold:!capture&&!flying&&!skating&&!swimming&&weapons.held!==null?1:0,weaponSwing:weapons.swing??0}))audio.foot(roofFeet?'rock':rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
+   if(character.update(dt,movement,face,{swim:swimBlend,mode:vMode,lean:boardLean,phase:vMode==='swim'?swimPhase:vPhase,pushWeight:boardPush,brake:boardBrake,roll:boardSpeed,metres:gaitMetres,deckTurn:boardPose?.deckTurn||0,packGesture:Math.sin(Math.PI*boardOut),roofGrip,sprintJump:parkour?.sprintHop?1:0,weaponHold:!capture&&!flying&&!skating&&!swimming&&weapons.held!==null?1:0,weaponSwing:weapons.swing??0}))audio.foot(roofFeet?'rock':rural?boardGroundAt(pos.x,pos.z):grid.sample(pos.x,pos.z,1)<11||grid.accessible(pos.x,pos.z)?'rock':'grass',movement);
    if(boardPose&&skateChain.snapshot().manualActive)boardPose.deckPitch=(boardPose.deckPitch||0)+0.22;showDeck(boardPose);
   }
   if(!stopped&&skating)updateTrial(elapsedTrial);
