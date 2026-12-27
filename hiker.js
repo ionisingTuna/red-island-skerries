@@ -97,6 +97,22 @@ export function hiker(scene,wetness={value:0}){
    for(const [i,a] of axes.entries()){a.shoulder.rotation.x=-2.32*rise;a.elbow.rotation.x=.38*rise;a.hip.rotation.x=-(.70+i*.16)*tuck;a.knee.rotation.x=.86*tuck;}
    return false;
   }
+  if(mode==='jump'||mode==='roof-drop'){
+   // Airborne: the lead knee drives up, the trailing leg folds behind, the arms
+   // lift with the arc and reach for the landing in the last quarter.
+   const p=saturate(movePhase??0,0,1), arc=Math.sin(Math.PI*Math.min(1,p*1.06));
+   const reach=saturate((p-.72)/.28,0,1), air=(mode==='roof-drop'?.94:.84)*arc*(1-reach*.72);
+   main.rotation.x=.19*air;main.rotation.z=Math.cos(t*2)*.045*(1-reach);
+   head.rotation.x=-.10-.13*air;
+   for(const [i,a] of axes.entries()){
+    const lead=i===0;
+    const hip=(lead?-.82:.44)*air+(lead?-.20:.16)*reach, knee=(lead?1.26:1.02)*air+.22*reach;
+    a.hip.rotation.x=hip;a.knee.rotation.x=knee;a.boot.rotation.x=-(hip+knee)*.62-main.rotation.x*.35;
+    a.shoulder.rotation.x=(lead?-.92:-.44)*air-(lead?.10:.18)*reach;
+    a.elbow.rotation.x=-(.30+.72*air)-(lead?.14:.02)*reach;
+   }
+   return false;
+  }
   const half=Math.floor(phase*2+.001), contact=half!==lastHalf&&speed>.55;lastHalf=half;
   return contact;
  }};
