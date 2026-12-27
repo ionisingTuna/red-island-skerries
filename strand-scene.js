@@ -299,7 +299,25 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
  for(const mat of [marking,curb,side,yellow,tactile])lights.addFloor(mat);
  const positions=new Map([[marking,[]],[curb,[]],[side,[]],[yellow,[]],[tactile,[]],[gutter,[]]]);
  const triangle=(m,...v)=>positions.get(m).push(...v.flat());
- function ribbon(m,a,b,offset,width,lift,step=1.7){
+ // Kerbs, footways and paint must stop at a junction mouth, or they run
+ // straight across the crossing road as striped bands.
+ const junctionPoints=(()=>{
+  const roads=strandRoads(data),pts=[];
+  const cut=(p,q,r,s)=>{
+   const d=(q[0]-p[0])*(s[1]-r[1])-(q[1]-p[1])*(s[0]-r[0]);if(Math.abs(d)<1e-9)return null;
+   const t=((r[0]-p[0])*(s[1]-r[1])-(r[1]-p[1])*(s[0]-r[0]))/d,u=((r[0]-p[0])*(q[1]-p[1])-(r[1]-p[1])*(q[0]-p[0]))/d;
+   if(t<0||t>1||u<0||u>1)return null;
+   return [p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])];
+  };
+  for(let i=0;i<roads.length;i++)for(let j=i+1;j<roads.length;j++){
+   const A=roads[i][1],B=roads[j][1];
+   for(let a=1;a<A.length;a++)for(let b=1;b<B.length;b++){const p=cut(A[a-1],A[a],B[b-1],B[b]);if(p)pts.push(p);}
+  }
+  pts.push([strandLandmarks.monument.x,strandLandmarks.monument.z]);
+  return pts;
+ })();
+ const atJunction=(x,z,r)=>junctionPoints.some(p=>Math.hypot(x-p[0],z-p[1])<r);
+ function ribbon(m,a,b,offset,width,lift,step=1.7,clear=0){
   const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);if(l<.02)return;
   const nx=-dz/l,nz=dx/l,n=Math.ceil(l/step),shaped=typeof lift==='function';
   const cuts=Array.from({length:n+1},(_,i)=>i/n);
@@ -312,6 +330,7 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
   for(let i=1;i<cuts.length;i++){
    const t=cuts[i-1],u=cuts[i];if(u-t<1e-7)continue;
    const p=pt(t,offset-width/2),q=pt(u,offset-width/2),r=pt(u,offset+width/2),s=pt(t,offset+width/2);
+   if(clear&&atJunction((p[0]+q[0]+r[0]+s[0])*.25,(p[2]+q[2]+r[2]+s[2])*.25,clear))continue;
    triangle(m,p,r,q);triangle(m,p,s,r);
    if(m===curb){
     const start=middle(p,s),end=middle(q,r);
@@ -330,12 +349,12 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
    const t=Math.max(0,(314-a[1])/dz),u=Math.min(1,(499-a[1])/dz),A=[T.MathUtils.lerp(a[0],b[0],t),T.MathUtils.lerp(a[1],b[1],t)],B=[T.MathUtils.lerp(a[0],b[0],u),T.MathUtils.lerp(a[1],b[1],u)];
    const l=Math.hypot(B[0]-A[0],B[1]-A[1]),width=id===23404923?2.60:3.26;
    for(const s of [-1,1]){
-    ribbon(side,A,B,s*(width+1.16),2.12,.052);
+    ribbon(side,A,B,s*(width+1.16),2.12,.052,1.7,6.4);
     // A dark gutter channel inside the kerb, then the kerbstone itself, so the
     // carriageway edge reads as a real edge at eye level.
-    ribbon(gutter,A,B,s*(width+.34),.20,.040);
-    ribbon(curb,A,B,s*(width+.14),.26,id===23404923?.086:z=>crossingKerbLift(z,strandCrossings)+.017);
-   if(id!==23404923){ribbon(yellow,A,B,s*(width-.34),.11,.092);ribbon(yellow,A,B,s*(width-.12),.11,.093);}
+    ribbon(gutter,A,B,s*(width+.34),.20,.040,1.7,6.0);
+    ribbon(curb,A,B,s*(width+.14),.26,id===23404923?.086:z=>crossingKerbLift(z,strandCrossings)+.017,1.7,6.0);
+   if(id!==23404923){ribbon(yellow,A,B,s*(width-.34),.11,.092,1.7,7.4);ribbon(yellow,A,B,s*(width-.12),.11,.093,1.7,7.4);}
    }
    if(id!==23404923)for(let d=3;d+1.56<l;d+=5.4){
     const p0=[T.MathUtils.lerp(A[0],B[0],d/l),T.MathUtils.lerp(A[1],B[1],d/l)],t=(d+1.56)/l;
