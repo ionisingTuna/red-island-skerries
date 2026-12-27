@@ -143,6 +143,7 @@
 
 /* Living world batch: reserved chips so HUD controls do not jump. */
 #subtitleBar{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(112px + env(safe-area-inset-bottom));max-width:min(620px,calc(100vw - 24px));padding:8px 12px;font-size:13px;text-align:center;pointer-events:none;z-index:4}
+#zombieHud{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(152px + env(safe-area-inset-bottom));min-width:120px;padding:8px 11px;font-size:12px;font-weight:750;pointer-events:none;z-index:4}
 #comboChip{position:absolute;left:max(16px,env(safe-area-inset-left));bottom:calc(112px + env(safe-area-inset-bottom));min-width:132px;padding:8px 11px;font-size:12px;font-weight:750;pointer-events:none;z-index:4}
 #livingDialog .panel-actions{margin:8px 0}
 #livingDialog .panel-actions button[aria-pressed=true]{background:#ddbf87;color:#152624}
