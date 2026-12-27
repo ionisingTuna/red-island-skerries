@@ -44,7 +44,7 @@ export function makeFacadeDetail({box,mats,nearestRoad}){
  return {
   // Per-building trim. `vertices` is the mapped footprint without its
   // closing point; `eaves` is the top of the wall.
-  building({vertices,base,eaves,h,id,type,quality}){
+  building({vertices,base,eaves,h,id,type,quality,detail}){
    const n=vertices.length;
    if(n<3)return;
    const edges=[];
@@ -66,6 +66,30 @@ export function makeFacadeDetail({box,mats,nearestRoad}){
     place(e.l+.30,.07,.34,mats.soffit,e.mx+e.nx*.12,eaves+.015,e.mz+e.nz*.12,e.rot);
     place(e.l+.24,.17,.075,mats.fascia,e.mx+e.nx*.028,eaves-.085,e.mz+e.nz*.028,e.rot);
     place(e.l+.24,.105,.145,mats.gutter,e.mx+e.nx*.055,eaves+.10,e.mz+e.nz*.055,e.rot);
+   }
+   if(detail){
+    const cx=vertices.reduce((a,p)=>a+p[0],0)/n,cz=vertices.reduce((a,p)=>a+p[1],0)/n;
+    // Dressed stone quoins on every corner, alternating long and short blocks
+    // so the corner reads as built rather than extruded.
+    for(let i=0;i<n;i++){
+     const here=vertices[i],next=vertices[(i+1)%n];
+     const dx=next[0]-here[0],dz=next[1]-here[1],l=Math.hypot(dx,dz);
+     if(l<1.2)continue;
+     const rot=-Math.atan2(dz,dx);
+     let step=0;
+     for(let y=base+.36;y<eaves-.30;y+=.52,step++){
+      const long=step%2===0;
+      const w=long?.42:.26;
+      // Sit each block into the corner so it reads as dressed stone rather
+      // than a box stuck on the outside.
+      const inx=(cx-here[0]),inz=(cz-here[1]),il=Math.hypot(inx,inz)||1;
+      place(w,.40,.22,mats.quoin,here[0]+inx/il*.05,y,here[1]+inz/il*.05,rot);
+     }
+    }
+    if(h>5){
+     // First-floor string course between the window rows.
+     for(const e of edges)place(e.l+.04,.10,.10,mats.quoin,e.mx+e.nx*.035,base+2.62,e.mz+e.nz*.035,e.rot);
+    }
    }
    // Front edge: the facade nearest a road or path, so the door faces the street.
    const front=edges.reduce((best,e)=>e.road<(best?.road??Infinity)?e:best,null);

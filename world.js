@@ -343,7 +343,8 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   sill:rainFinish(standard(0xdad4c4),'plaster',wetness),
   doorStone:rainFinish(standard(0xbdb6a6),'plaster',wetness),
   doorGlass:standard(0x2c383a,null,{roughness:.4}),
-  door:[0x3f5b52,0x5a312c,0x33405a,0x6b5a3f,0x24302f].map(c=>rainFinish(standard(c),'metal',wetness))
+  door:[0x3f5b52,0x5a312c,0x33405a,0x6b5a3f,0x24302f].map(c=>rainFinish(standard(c),'metal',wetness)),
+  quoin:rainFinish(standard(0xc9c2b2),'plaster',wetness)
  };
 
  // Use a single shared render/metal palette for the photo-referenced service bay.
@@ -414,7 +415,7 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   // from its own footprint instead of a flat lid.
   const rise=frontage?frontage.rise:(h>3?roofPitch(vertices):0);
   const gable=quayGable(vertices,rise),eaves=base+h;
-  facadeDetail.building({vertices,base,eaves,h,id,type});
+  facadeDetail.building({vertices,base,eaves,h,id,type,detail:near||town});
   const guard=id===coastGuardId?coastGuardFrontage(ring,data.paths):null;
   // A few of the older houses are brick; the rest keep their painted render.
   const bricked=!guard&&!frontage&&['house','terrace','residential'].includes(type)&&id%7===3;
