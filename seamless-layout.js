@@ -19,9 +19,9 @@ export function areaVisibility(x, z) {
   return {
     coast: coastDistance(x, z) <= 300,
     link: link.distance <= 310,
-    pub: pubDistance <= 460,
+    pub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 460,
     buildLink: link.distance <= 430 || z > 240,
-    buildPub: pubDistance <= 630 || z > 400,
+    buildPub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 630 || z > 400,
     linkDistance: link.distance,
     linkAlong: link.along,
     pubDistance,
@@ -32,8 +32,14 @@ const linkStart = { x: linkRoute[0][0], z: linkRoute[0][1] };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function routeSide(point) {
-  if (inManowar(point.x, point.z) || (point.z > 760 && point.x < -430)) return 'manowar';
+  // The Courtlough data rectangle now reaches the strand, so the inland test
+  // alone would claim coastal waypoints. Order the tests by how close each
+  // area is to the point: the link corridor, then the coastal map, then the
+  // inland map.
   if (inLink(point.x, point.z)) return 'link';
+  const { x, z } = point;
+  if (x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= BOUNDS.z1) return 'coast';
+  if (inManowar(x, z) || (z > 760 && x < -430)) return 'manowar';
   return 'coast';
 }
 

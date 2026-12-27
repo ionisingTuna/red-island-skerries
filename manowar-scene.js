@@ -133,7 +133,10 @@ function fieldMesh(group,quality,lit,wetness){
  }
  for(let z=z0;z<z1;z+=64)for(let x=x0;x<x1;x+=64){const hi=Math.abs(x+32)<103&&Math.abs(z+32)<121,n=hi?quality?32:16:8;patch(x,z,Math.min(x+64,x1),Math.min(z+64,z1),n,n,m);}
  // Align the apron vertices with the last 8 m survey grid line so no sky cracks show in Fly.
- const outer=835,wx=(x1-x0)/8,wz=(z1-z0)/8;
+ // The apron carries the ground past the survey edge so no sea plane or sky
+ // shows through at the horizon. It has to reach beyond the widest bound, which
+ // now runs 1080 m north to the shooting grounds.
+ const outer=Math.max(835,-x0,x1,-z0,z1)+1250,wx=(x1-x0)/8,wz=(z1-z0)/8;
  for(const [a,b,c,d,nx,nz] of [[-outer,z0,x0,z1,17,wz],[x1,z0,outer,z1,17,wz],[x0,-outer,x1,z0,wx,16],[x0,z1,x1,outer,wx,16],[-outer,-outer,x0,z0,17,16],[x1,-outer,outer,z0,17,16],[-outer,z1,x0,outer,17,16],[x1,z1,outer,outer,17,16]])patch(a,b,c,d,nx,nz,edge);
  const dryEdge=edge.color.clone();let lastWetness=-1;
  return ()=>{
