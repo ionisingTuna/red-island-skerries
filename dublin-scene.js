@@ -118,6 +118,57 @@ export function makeDublin(scene, quality = true, lit = { value: 0 }, wetness = 
     o.castShadow = quality; o.receiveShadow = true; root.add(o);
   }
 
+  // Ground floors. Every block gets a stone plinth and a glazed shopfront band,
+  // slightly proud of the wall so the two surfaces do not fight, which is what
+  // makes the street read as a street rather than a model.
+  const grow = (ps, k) => {
+    let cx = 0, cz = 0;
+    for (const [x, z] of ps) { cx += x; cz += z; }
+    cx /= ps.length; cz /= ps.length;
+    return ps.map(([x, z]) => [cx + (x - cx) * k, cz + (z - cz) * k]);
+  };
+  const plinthParts = [], shopParts = [];
+  for (const [, ps] of data.buildings) {
+    // Blocks are extruded from y=0, so the street-level bands have to be lifted
+    // to the ground under each footprint or they sit underground.
+    let cx = 0, cz = 0;
+    for (const [x, z] of ps) { cx += x; cz += z; }
+    const gy = height(cx / ps.length, cz / ps.length);
+    const plinth = buildingGeometry(grow(ps, 1.008), 0.55);
+    plinth.translate(0, gy, 0); plinthParts.push(plinth);
+    const shop = buildingGeometry(grow(ps, 1.004), 2.7);
+    shop.translate(0, gy + 0.55, 0);
+    shopParts.push(shop);
+  }
+  for (const [parts, mat] of [
+    [plinthParts, new T.MeshStandardMaterial({ color: 0x8b8478, roughness: 0.95 })],
+    [shopParts, new T.MeshStandardMaterial({ color: 0x39434a, roughness: 0.42, metalness: 0.12 })],
+  ]) {
+    if (!parts.length) continue;
+    const m = new T.Mesh(mergeGeometries(parts), mat);
+    m.receiveShadow = true; root.add(m);
+  }
+
+  // Kerbside furniture along the quays: bollards between the lamps, and bins.
+  const bollards = [], binParts = [];
+  for (let x = x0 + 12; x < x1 - 12; x += 15) for (const side of [-1, 1]) {
+    const z = dublinRiver.z + side * 16.4, y = height(x, z);
+    const post = new T.CylinderGeometry(0.09, 0.11, 0.95, 8); post.translate(x, y + 0.48, z); bollards.push(post);
+    const cap = new T.SphereGeometry(0.1, 8, 6); cap.translate(x, y + 0.98, z); bollards.push(cap);
+  }
+  for (let x = x0 + 40; x < x1 - 40; x += 62) for (const side of [-1, 1]) {
+    const z = dublinRiver.z + side * 17.2, y = height(x, z);
+    const bin = new T.CylinderGeometry(0.26, 0.22, 0.92, 10); bin.translate(x, y + 0.46, z); binParts.push(bin);
+  }
+  for (const [parts, mat] of [
+    [bollards, new T.MeshStandardMaterial({ color: 0x2c3234, roughness: 0.6, metalness: 0.35 })],
+    [binParts, new T.MeshStandardMaterial({ color: 0x35503c, roughness: 0.8 })],
+  ]) {
+    if (!parts.length) continue;
+    const m = new T.Mesh(mergeGeometries(parts), mat);
+    m.castShadow = quality; m.receiveShadow = true; root.add(m);
+  }
+
   // The Liffey, the quay walls, and the three central bridges.
   const riverMat = new T.MeshStandardMaterial({ color: 0x3d5c63, roughness: 0.22, metalness: 0.15, transparent: true, opacity: 0.92 });
   const river = new T.Mesh(new T.PlaneGeometry(x1 - x0, 22), riverMat);
