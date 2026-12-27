@@ -107,7 +107,31 @@ export function makeFacadeDetail({box,mats,nearestRoad}){
    const corner=front.a,dir=front.ux*.12;
    place(.075,eaves-base-.24,.075,mats.gutter,corner[0]+front.nx*.10-dir,base+(eaves-base)*.5,corner[1]+front.nz*.10-dir,0);
    place(.115,.16,.115,mats.gutter,corner[0]+front.nx*.11-dir,base+.10,corner[1]+front.nz*.11-dir,0);
-   if(doorType)place(width+.9,.14,.20,mats.fascia,px+front.nx*.04,base+2.62,pz+front.nz*.04,front.rot);
+   if(doorType){
+    place(width+.9,.14,.20,mats.fascia,px+front.nx*.04,base+2.62,pz+front.nz*.04,front.rot);
+    // Shopfront: a glazed bay either side of the door, on a stall riser, under
+    // a painted fascia. Retail units otherwise read as houses with a wide door.
+    const bayW=(front.l-width-1.55)/2;
+    if(bayW>1.0){
+     for(const s of [-1,1]){
+      const along=s*(width/2+.30+bayW/2);
+      const bx=px+front.ux*along,bz=pz+front.uz*along;
+      const out=o=>[bx+front.nx*o,bz+front.nz*o];
+      let q=out(.07);place(bayW,.52,.11,mats.shopRiser,q[0],base+.30,q[1],front.rot);
+      q=out(.055);place(bayW-.12,1.50,.045,mats.shopGlass,q[0],base+1.33,q[1],front.rot);
+      q=out(.075);place(bayW+.06,.09,.13,mats.sill,q[0],base+.575,q[1],front.rot);
+      q=out(.075);place(bayW,.09,.11,mats.fascia,q[0],base+2.10,q[1],front.rot);
+      for(const f of [-.5,.5]){
+       const mx2=bx+front.ux*f*bayW+front.nx*.07,mz2=bz+front.uz*f*bayW+front.nz*.07;
+       place(.07,1.50,.09,mats.fascia,mx2,base+1.33,mz2,front.rot);
+      }
+     }
+     // Fascia board across the front with a plain sign panel, no lettering.
+     const sign=mats.shopSigns[Math.abs(id)%mats.shopSigns.length];
+     place(front.l*.88,.40,.16,mats.fascia,px+front.nx*.05,base+2.52,pz+front.nz*.05,front.rot);
+     place(front.l*.80,.24,.05,sign,px+front.nx*.105,base+2.52,pz+front.nz*.105,front.rot);
+    }
+   }
   },
   // Sill and lintel around a placed window plane. The plane is 1 unit wide
   // and 1.22 tall before its scale, so the trim sits just outside it.

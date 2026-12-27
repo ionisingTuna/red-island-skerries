@@ -16,7 +16,7 @@ function harness(road=nearest){
  const boxes=[];
  const detail=makeFacadeDetail({
   box:(w,h,d,mat,x,y,z)=>{const m={w,h,d,mat,x,y,z,rotation:{y:0}};boxes.push(m);return m;},
-  mats:{plinth:'plinth',soffit:'soffit',fascia:'fascia',gutter:'gutter',sill:'sill',doorStone:'stone',doorGlass:'glass',door:['door-a','door-b']},
+  mats:{plinth:'plinth',soffit:'soffit',fascia:'fascia',gutter:'gutter',sill:'sill',doorStone:'stone',doorGlass:'glass',shopGlass:'shopGlass',shopRiser:'shopRiser',shopSigns:['sign-a','sign-b'],door:['door-a','door-b']},
   nearestRoad:road
  });
  return {boxes,detail};
@@ -56,6 +56,21 @@ test('sheds keep the plinth only, and windows take a sill and a lintel',()=>{
  detail.window({x:1,y:3.5,z:2,rot:0,width:.94});
  assert.equal(count(boxes,'sill'),2);
  assert.ok(boxes.every(b=>b.w>0&&b.h>0&&b.d>0));
+});
+
+test('a retail unit gets a glazed shopfront under a sign panel',()=>{
+ const {boxes,detail}=harness();
+ detail.building({vertices:[[-5,-2],[5,-2],[5,2],[-5,2]],base:0,eaves:8,h:8,id:12,type:'retail'});
+ assert.equal(count(boxes,'shopGlass'),2);
+ assert.ok(boxes.filter(b=>b.mat.startsWith('sign')).length===1);
+ assert.equal(count(boxes,'glass'),1);
+ assert.equal(count(boxes,'shopRiser'),2);
+});
+
+test('a house gets no shopfront',()=>{
+ const {boxes,detail}=harness();
+ detail.building({vertices:[[-5,-2],[5,-2],[5,2],[-5,2]],base:0,eaves:8,h:8,id:12,type:'house'});
+ assert.equal(count(boxes,'shopGlass'),0);
 });
 
 test('an L-shaped footprint keeps one door and trims every edge it can',()=>{
