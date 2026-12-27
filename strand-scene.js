@@ -225,7 +225,11 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
  // separate starting area.
  const directionSign=(x,z,lines,standOff=.9)=>{
   const y=ground(x,z),sign=new T.Group();sign.position.set(x,y,z);group.add(sign);
-  put('cylinder',sign,0x4c4438,0,1.35,0,.07,2.7,.07);
+  put('cylinder',sign,0x4c4438,0,1.35,0,.11,2.7,.11);
+  // A paler post and a stone collar so the sign reads as planted, not
+  // hovering: the old dark post disappeared against the buildings.
+  put('cylinder',sign,0x77705f,0,1.40,0,.075,2.6,.075);
+  put('cylinder',sign,0x8d8776,0,.10,0,.135,.20,.135);
   lines.forEach(([text,yaw],i)=>{
    const c=document.createElement('canvas');c.width=512;c.height=72;const g=c.getContext('2d');
    g.fillStyle='#f3ecd8';g.fillRect(0,0,512,72);g.strokeStyle='#2e3a34';g.lineWidth=6;g.strokeRect(3,3,506,66);
@@ -233,6 +237,14 @@ export function buildStrand(group,grid,data,maps,quality,lights,blockers,skateTr
    const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;
    const board=new T.Group();board.position.set(Math.sin(yaw)*standOff,2.42-i*.44,Math.cos(yaw)*standOff);board.rotation.y=yaw;sign.add(board);
    const core=add(board,unit,material(0xf3ecd8),0,0,0);core.scale.set(2.5,.36,.07);core.castShadow=true;
+   // Dark frame and a bracket to the post: at distance the bare cream panel
+   // read as a floating rectangle because its edge had nothing to catch.
+   const frame=material(0x2e3a34);
+   for(const [w,h,d,fx,fy] of [[2.60,.05,.11,0,.199],[2.60,.05,.11,0,-.199],[.05,.42,.11,1.272,0],[.05,.42,.11,-1.272,0]]){
+    const bar=add(board,unit,frame,fx,fy,0);bar.scale.set(w,h,d);
+   }
+   const arm=add(sign,unit,frame,Math.sin(yaw)*standOff*.5,2.42-i*.44,Math.cos(yaw)*standOff*.5);
+   arm.scale.set(.055,.055,Math.max(.12,standOff+.08));arm.rotation.y=yaw;
    const panel=material(0xffffff,tex),panelGeometry=new T.PlaneGeometry(2.5,.36);
    for(const side of [1,-1]){
     const face=add(board,panelGeometry,panel,0,0,side*.081);

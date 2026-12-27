@@ -155,9 +155,11 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
  const seasonal={};
  const seasonSpecs={
   spring:{color:0xf2b8c6,geo:new T.SphereGeometry(.16,8,6),y:.35},
-  summer:{color:0xe9a13b,geo:new T.BoxGeometry(.55,.34,.04),y:2.7},
+  // Grounded, not floating: these used to sit 2.7 m up with nothing holding
+  // them, which read as amber rectangles hanging in the sky over the town.
+  summer:{color:0xe9a13b,geo:new T.BoxGeometry(.55,.34,.40),y:.18},
   autumn:{color:0xc96f35,geo:new T.CircleGeometry(.2,7),y:.12},
-  winter:{color:0xffd98a,geo:new T.SphereGeometry(.11,8,6),y:2.5},
+  winter:{color:0xffd98a,geo:new T.SphereGeometry(.11,8,6),y:.08},
  };
  for(const [name,spec] of Object.entries(seasonSpecs)){
   const inst=new T.InstancedMesh(spec.geo,new T.MeshBasicMaterial({color:spec.color,side:T.DoubleSide}),90);
