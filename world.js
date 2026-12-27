@@ -354,7 +354,10 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
   doorStone:rainFinish(standard(0xbdb6a6),'plaster',wetness),
   doorGlass:standard(0x2c383a,null,{roughness:.4}),
   door:[0x3f5b52,0x5a312c,0x33405a,0x6b5a3f,0x24302f].map(c=>rainFinish(standard(c),'metal',wetness)),
-  quoin:rainFinish(standard(0xc9c2b2),'plaster',wetness)
+  quoin:rainFinish(standard(0xc9c2b2),'plaster',wetness),
+  shopRiser:rainFinish(standard(0x3b4a45),'metal',wetness),
+  shopGlass:standard(0x39484c,null,{roughness:.32}),
+  shopSigns:[0x2f4a3d,0x5a2f2c,0x2c3a52,0x6a5330].map(c=>rainFinish(standard(c),'metal',wetness))
  };
 
  // Use a single shared render/metal palette for the photo-referenced service bay.
