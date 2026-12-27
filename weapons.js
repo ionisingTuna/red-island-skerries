@@ -60,11 +60,11 @@ function metal(color,roughness=.42){return new T.MeshStandardMaterial({color,rou
 
 function pistolModel(){
  const g=new T.Group();
- const body=new T.Mesh(new T.BoxGeometry(.052,.062,.21),metal(0x2b2f33));
+ const body=new T.Mesh(new T.BoxGeometry(.052,.062,.21),metal(0x4b5359));
  body.position.set(0,.028,-.075);g.add(body);
  const grip=new T.Mesh(new T.BoxGeometry(.045,.12,.062),new T.MeshStandardMaterial({color:0x3b2a20,roughness:.85}));
  grip.position.set(0,-.038,.014);grip.rotation.x=-.24;g.add(grip);
- const barrel=new T.Mesh(new T.CylinderGeometry(.014,.014,.1,10),metal(0x1d2023,.35));
+ const barrel=new T.Mesh(new T.CylinderGeometry(.014,.014,.1,10),metal(0x343b40,.35));
  barrel.rotation.x=Math.PI/2;barrel.position.set(0,.036,-.19);g.add(barrel);
  const sight=new T.Mesh(new T.BoxGeometry(.012,.014,.016),metal(0x111314,.5));
  sight.position.set(0,.064,-.15);g.add(sight);
@@ -101,6 +101,9 @@ export function createWeapons(scene,{character,zombies,toast=()=>{}}={}){
  }
  else{scene.add(socket);socket.position.set(.2,1.0,.1);}
  socket.add(models.pistol,models.axe);
+ // The third-person camera sits about three metres back, so both weapons get a
+ // small lift over life size to stay readable against the street.
+ models.pistol.scale.setScalar(1.4);models.axe.scale.setScalar(1.25);
  const flashUntil={pistol:0};
  let shown=state.held,lastTime=0;
 
