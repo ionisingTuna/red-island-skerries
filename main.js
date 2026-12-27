@@ -12,7 +12,7 @@ import { sky, sea, environmentUniforms, horizonColour } from './atmosphere.js';
 import { DEFAULT_SCENE, lightPresets, lightPreset, solarDirection } from './light-cycle.js';
 import { makeNightFeatures } from './night-features.js';
 import { drizzle } from './drizzle.js';
-import { manowarAir } from './manowar-look.js';
+import { manowarAir, inlandRidge } from './manowar-look.js';
 import { addManowarRange } from './manowar-range.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
@@ -288,6 +288,7 @@ async function start(){
    pubPhoto=mp.addManowarPhotorealism(pubWorld.root,quality,localLightGain,wetness);
    pubSurroundings=su.addManowarSurroundings(pubWorld.root,quality,localLightGain,wetness);
    pubRange=addManowarRange(pubWorld.root,quality,localLightGain);
+   inlandRidge(pubWorld.root);
    switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
    return pubWorld;
   }).catch(()=>{pubPromise=null;return null;});

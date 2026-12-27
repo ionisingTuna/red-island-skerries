@@ -19,9 +19,9 @@ export function areaVisibility(x, z) {
   return {
     coast: coastDistance(x, z) <= 300,
     link: link.distance <= 310,
-    pub: pubDistance <= 1300,
+    pub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 460,
     buildLink: link.distance <= 430 || z > 240,
-    buildPub: pubDistance <= 1450 || z > 400,
+    buildPub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 630 || z > 400,
     linkDistance: link.distance,
     linkAlong: link.along,
     pubDistance,

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { manowarOffset } from './manowar-layout.js';
 
 // Surface relief and light for the Man O'War area. Everything here is visual
 // only: no collision, no layout, no gameplay state.
@@ -95,4 +96,26 @@ void main(){float d=length(gl_PointCoord-.5);float a=smoothstep(.5,.05,d);gl_Fra
       }
     }
   };
+}
+
+// Distant hills beyond the inland survey edge. Without them the ground meets
+// the sea plane at the horizon and the shooting grounds read as a coastal
+// field; with them the map closes as farmland rising into the north.
+export function inlandRidge(root) {
+  const g = new T.Group(); g.name = 'Inland ridge'; root.add(g);
+  const mat = new T.MeshStandardMaterial({ color: 0x6b7d5e, roughness: 1 });
+  const far = new T.MeshStandardMaterial({ color: 0x77887a, roughness: 1 });
+  const hills = [
+    [-1240, -640, 340, 132, mat], [-980, -820, 300, 168, mat], [-640, -760, 260, 108, mat],
+    [-320, -720, 240, 86, mat], [-1420, -220, 320, 140, far], [-1460, 200, 340, 152, far]
+  ];
+  for (const [wx, wz, r, h, m] of hills) {
+    // The ridge hangs off the pub world group, which is placed at the map
+    // offset, so the hill coordinates are map-local.
+    const x = wx - manowarOffset.x, z = wz - manowarOffset.z;
+    const geo = new T.IcosahedronGeometry(1, 1).scale(r, h, r * 0.82).translate(x, -h * 0.35, z);
+    const o = new T.Mesh(geo, m);
+    o.receiveShadow = false; o.castShadow = false; o.renderOrder = -1; g.add(o);
+  }
+  return g;
 }

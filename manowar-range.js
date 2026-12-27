@@ -62,9 +62,10 @@ export function addManowarRange(root, quality = true, lit = { value: 0 }) {
     B(timber, x, y + h + 0.1, z, 3.6, 0.18, 3.6);
     B(cream, x, y + h + 1.1, z, 0.9, 1.6, 0.06);
   }
-  // Safety fence along the lane side, and the entrance sign.
-  for (let x = -455; x >= -565; x -= 5.5) {
-    const z = -856, y = Y(x, z);
+  // Safety fence along the lane side of the car park, kept clear of the stands
+  // and of the lane itself, and the entrance sign.
+  for (let x = -452; x >= -556; x -= 5.5) {
+    const z = -798, y = Y(x, z);
     B(darkTimber, x, y + 0.62, z, 0.1, 1.24, 0.1);
     B(white, x - 2.7, y + 1.02, z, 5.5, 0.09, 0.06);
     B(white, x - 2.7, y + 0.58, z, 5.5, 0.09, 0.06);
