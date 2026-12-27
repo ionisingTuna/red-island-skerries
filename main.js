@@ -26,7 +26,7 @@ import { shoreSites } from './coast-sites.js';
 import { coastAudio } from './audio.js';
 import terrainAsset from './red-island-height.bin?url';
 import {spawnChoices,startingSpot} from './spawn-places.js';
-import {dublinStart,dublinBounds,dublinMap,inDublin,toDublin,dublinHeight,dublinBlocked,dublinSurface} from './dublin-layout.js';
+import {dublinStart,dublinBounds,dublinMap,dublinData,dublinOffset,dublinRiver,riverLevel,inDublin,toDublin,dublinHeight,dublinBlocked,dublinSurface} from './dublin-layout.js';
 // Inland Man O'War / Courtlough scene modules are lazy-loaded in switchArea() (#10).
 import {manowarRange,manowarBounds,manowarMap,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,northHouseId,manowarOffset,manowarData,inManowar,toManowar,manowarHeight,courtloughLinkHeight,manowarBlocked,manowarSurface,inlandRandom} from './manowar-layout.js';
 import {inLink,linkHeight,linkBlocked,linkSurface,linkRoute,linkLandmarks,linkLength,linkDepartureHeight} from './link-layout.js';
@@ -96,9 +96,15 @@ function compass(yaw){
  const deg=((Math.round(yaw*180/Math.PI)%360)+360)%360;
  setHudText($('rose'),['N','NE','E','SE','S','SW','W','NW'][Math.round(deg/45)%8]);setHudText($('heading'),String(deg).padStart(3,'0')+'°');
 }
-const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:strandMapBounds,link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap};
+const width=640,mapAreas={headland:{x0:-339,x1:241,z0:-288,z1:-12},strand:strandMapBounds,link:{x0:-560,x1:-190,z0:320,z1:830},manowar:manowarMap,dublin:{x0:dublinBounds.x0,x1:dublinBounds.x1,z0:dublinBounds.z0,z1:dublinBounds.z1}};
 const mappedStrandLane=strandLane(data);
-const landmarks=[...places.slice(1),...(mappedStrandLane?[mappedStrandLane.target]:[]),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,manowarRange],isRuralMap=()=>mapMode==='manowar';
+const dublinLandmarks=[
+ {id:'oconnell-bridge',name:'O\'Connell Bridge',note:'Over the Liffey',x:dublinOffset.x+3,z:dublinOffset.z+3,region:'dublin'},
+ {id:'oconnell-monument',name:'O\'Connell Monument',note:'South end of O\'Connell Street',x:dublinOffset.x-43,z:dublinOffset.z-182,region:'dublin'},
+ {id:'the-spire',name:'The Spire',note:'O\'Connell Street',x:dublinOffset.x-46,z:dublinOffset.z-226,region:'dublin'},
+ {id:'trinity',name:'Trinity College',note:'West front on College Green',x:dublinOffset.x+350,z:dublinOffset.z+426,region:'dublin'}
+];
+const landmarks=[...places.slice(1),...(mappedStrandLane?[mappedStrandLane.target]:[]),...linkLandmarks,manowarMarker,manowarGarden,manowarJunction,manowarNorthHouse,manowarRange,...dublinLandmarks],isRuralMap=()=>mapMode==='manowar';
 let mapMode='headland',mapArea=mapAreas.headland,height=0,mapZoom=1,mapPanX=0,mapPanY=0,lastMapFrame=null;
 const clampMapPan=()=>{const maxX=Math.max(0,(width*mapZoom-width)/2),maxY=Math.max(0,(height*mapZoom-height)/2);mapPanX=clamp(mapPanX,-maxX,maxX);mapPanY=clamp(mapPanY,-maxY,maxY);};
 const resetMapView=()=>{mapZoom=1;mapPanX=0;mapPanY=0;};
@@ -107,7 +113,7 @@ function setMapMode(mode,resetView=true){
  mapMode=mode;mapArea=mapAreas[mode];height=Math.round(width*(mapArea.z1-mapArea.z0)/(mapArea.x1-mapArea.x0));
  if(mapCanvas.height!==height){mapCanvas.width=width;mapCanvas.height=height;lastMapFrame=null;}
  if(resetView)resetMapView();
- mapDialog.dataset.mapMode=mode;const inland=mode==='manowar';$('mapTitle').textContent=inland?'Courtlough':t(mode==='link'?'Skerries to Courtlough':'Find your bearings');$('ruralLegend').hidden=!inland;$('coastLegend').hidden=inland;
+ mapDialog.dataset.mapMode=mode;const inland=mode==='manowar',city=mode==='dublin';$('mapTitle').textContent=inland?'Courtlough':city?'Dublin city centre':t(mode==='link'?'Skerries to Courtlough':'Find your bearings');$('mapEyebrow').textContent=city?'DUBLIN FIELD MAP':'SKERRIES FIELD MAP';$('ruralLegend').hidden=!inland;$('coastLegend').hidden=inland||city;
  for(const key of Object.keys(mapAreas)){const b=$('mapMode-'+key);b.setAttribute('aria-pressed',String(key===mode));}
 }
 const toMap=(x,z)=>[(x-mapArea.x0)/(mapArea.x1-mapArea.x0)*width,(z-mapArea.z0)/(mapArea.z1-mapArea.z0)*height];
@@ -118,11 +124,12 @@ function makeFieldMap(grid){
  for(let j=0;j<height;j++)for(let i=0;i<width;i++){
   const x=mapArea.x0+(mapArea.x1-mapArea.x0)*i/width,z=mapArea.z0+(mapArea.z1-mapArea.z0)*j/height,d=grid.sample(x,z,1),h=grid.sample(x,z),k=j*width+i,o=4*k;
   const shade=clamp((h-grid.sample(x-3,z-3))*.34,-.2,.2), bank=clamp(-d/34,0,1),tone=isRuralMap()?Math.min(h,24):h;
-  const c=d<0?[56-24*bank,109-39*bank,113-30*bank]:[101+tone*.97,128+tone*.74,103+tone*.63].map(v=>v*(1+shade));
+  // The city map is paving between the blocks, not grassland.
+  const c=mapMode==='dublin'?(h<=riverLevel+.2?[61,92,99]:[143+shade*90,139+shade*90,129+shade*90]):d<0?[56-24*bank,109-39*bank,113-30*bank]:[101+tone*.97,128+tone*.74,103+tone*.63].map(v=>v*(1+shade));
   pixels.data.set([...c,255],o);depth[k]=h;land[k]=+(d>5);
  }
  for(let j=1;j<height;j++)for(let i=1;i<width;i++){
-  const k=j*width+i, h=depth[k];if(!land[k]||h<2||!isRuralMap()&&h>22)continue;
+  const k=j*width+i, h=depth[k];if(mapMode==='dublin')continue;if(!land[k]||h<2||!isRuralMap()&&h>22)continue;
   const n=Math.floor(h/2);if(n!==Math.floor(depth[k-1]/2)||n!==Math.floor(depth[k-width]/2))for(let c=0;c<3;c++)pixels.data[4*k+c]*=n%5===0?.60:.76;
  }
  bc.putImageData(pixels,0,0);bc.lineJoin='round';bc.lineCap='round';
@@ -136,6 +143,13 @@ function makeFieldMap(grid){
   for(const [,ps,kind] of manowarData.paths){line(local(ps));bc.lineWidth=kind==='unclassified'?6:3.6;bc.strokeStyle='#574b3e';bc.stroke();bc.lineWidth=kind==='unclassified'?3.6:1.8;bc.strokeStyle='#e1cda0';bc.stroke();}
   for(const [id,ps] of manowarData.buildings){line(local(ps));bc.closePath();bc.fillStyle=id===65473843||id===northHouseId?'#bc825a':'#414f42';bc.fill();}
   line(linkRoute);bc.lineWidth=7;bc.strokeStyle='#574b3e';bc.stroke();bc.lineWidth=4;bc.strokeStyle='#e8d9ae';bc.stroke();
+ }else if(mapMode==='dublin'){
+  const local=ps=>ps.map(([x,z])=>[x+dublinOffset.x,z+dublinOffset.z]);
+  // The Liffey, then the streets, then the blocks between them.
+  line(local([[mapArea.x0-dublinOffset.x,dublinRiver.z-11],[mapArea.x1-dublinOffset.x,dublinRiver.z-11],[mapArea.x1-dublinOffset.x,dublinRiver.z+11],[mapArea.x0-dublinOffset.x,dublinRiver.z+11]]));
+  bc.closePath();bc.fillStyle='#3d5c63';bc.fill();
+  for(const [,ps,kind] of dublinData.paths){line(local(ps));const walk=kind==='footway';bc.strokeStyle='#524e3dbe';bc.lineWidth=walk?2.2:4.6;bc.stroke();bc.strokeStyle=walk?'#f2dfae':'#c8b897';bc.lineWidth=walk?1:2.4;bc.stroke();}
+  for(const [,ps] of dublinData.buildings){line(local(ps));bc.closePath();bc.fillStyle='#3e5250';bc.fill();}
  }else if(isRuralMap()){
   const local=ps=>ps.map(([x,z])=>[x+manowarOffset.x,z+manowarOffset.z]);
   for(const [id,ps,kind] of manowarData.areas){line(local(ps));bc.closePath();bc.fillStyle=kind==='farmland'?['#697e5989','#7d8e6389','#68886689'][id%3]:'#8a8670a0';bc.fill();bc.lineWidth=1.3;bc.strokeStyle='#3b594cab';bc.stroke();}
@@ -157,7 +171,7 @@ function makeFieldMap(grid){
   bc.save();bc.font='bold 19px system-ui';bc.fillStyle='#fef3d5';bc.strokeStyle='#283c36';bc.lineWidth=3;
   bc.strokeText('South Strand',tx-45,tz-12);bc.fillText('South Strand',tx-45,tz-12);bc.restore();
  }
- bc.font='italic 18px Georgia';bc.fillStyle='#d1eeee';if(mapMode==='headland'){bc.fillText('Skerries Harbour',22,63);bc.fillText('Irish Sea',521,216);}else{bc.fillStyle='#e8ddc1';bc.fillText(isRuralMap()?'Courtlough · Old Coach Road':mapMode==='link'?'Road to Courtlough':'Strand Street',23,36);}bc.font='bold 16px system-ui';bc.fillStyle='#f2e3bd';bc.fillText('N',608,26);bc.beginPath();bc.moveTo(614,34);bc.lineTo(614,58);bc.strokeStyle='#f2e3bd';bc.lineWidth=1.7;bc.stroke();bc.beginPath();bc.moveTo(608,40);bc.lineTo(614,33);bc.lineTo(620,40);bc.stroke();
+ bc.font='italic 18px Georgia';bc.fillStyle='#d1eeee';if(mapMode==='headland'){bc.fillText('Skerries Harbour',22,63);bc.fillText('Irish Sea',521,216);}else{bc.fillStyle='#e8ddc1';bc.fillText(isRuralMap()?'Courtlough · Old Coach Road':mapMode==='dublin'?'Dublin city centre · O\'Connell Bridge':mapMode==='link'?'Road to Courtlough':'Strand Street',23,36);}bc.font='bold 16px system-ui';bc.fillStyle='#f2e3bd';bc.fillText('N',608,26);bc.beginPath();bc.moveTo(614,34);bc.lineTo(614,58);bc.strokeStyle='#f2e3bd';bc.lineWidth=1.7;bc.stroke();bc.beginPath();bc.moveTo(608,40);bc.lineTo(614,33);bc.lineTo(620,40);bc.stroke();
  bc.beginPath();bc.moveTo(20,height-29);bc.lineTo(20+50*width/(mapArea.x1-mapArea.x0),height-29);bc.stroke();bc.font='13px system-ui';bc.fillText('50 m',20,height-11);
  return bg;
 }
@@ -180,7 +194,7 @@ function mapOverlay(bg,x,z,yaw){
 }
 function wireTargets(view){
  const buttons=$('mapActions');for(const p of landmarks){
-  const b=document.createElement('button');b.type='button';b.dataset.region=inManowar(p.x,p.z)?'manowar':p.id.startsWith('link-')?'link':p.z>300?'strand':'headland';b.textContent=p.name;b.title=p.note;b.setAttribute('aria-pressed','false');buttons.append(b);
+  const b=document.createElement('button');b.type='button';b.dataset.region=p.region??(inManowar(p.x,p.z)?'manowar':p.id.startsWith('link-')?'link':p.z>300?'strand':'headland');b.textContent=p.name;b.title=p.note;b.setAttribute('aria-pressed','false');buttons.append(b);
   b.addEventListener('click',()=>{target=nextWaypointTarget(target,p);const set=Boolean(target);for(const el of buttons.children)el.setAttribute('aria-pressed',String(set&&el===b));$('target').hidden=!target;if(set){$('targetName').textContent=p.name;setWaypointDistance(...view());mapDialog.close();toast('Waypoint set');}});
  }
  $('clearTarget')?.addEventListener('click',()=>{target=null;for(const el of buttons.children)el.setAttribute('aria-pressed','false');$('target').hidden=true;toast('Waypoint cleared');});
@@ -518,7 +532,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  if(askedStart&&askedStart!=='random'&&startPoint.id!==askedStart)toast('That spot is blocked. Started somewhere else.');
  function drawMap(mode){setMapMode(mode);mapCache[mode]??=makeFieldMap(grid);mapOverlay(mapCache[mode],flying?flyer.x:pos.x,flying?flyer.z:pos.z,yaw);}
  for(const mode of Object.keys(mapAreas))tap('mapMode-'+mode,()=>drawMap(mode));
- function open(dialog){if(!dialog.open&&isActive()){halt();if(dialog===mapDialog){const ax=flying?flyer.x:pos.x,az=flying?flyer.z:pos.z;drawMap(inManowar(ax,az)||az>640&&ax<-380?'manowar':az>505?'link':az>289?'strand':'headland');}dialog.showModal();}}
+ function open(dialog){if(!dialog.open&&isActive()){halt();if(dialog===mapDialog){const ax=flying?flyer.x:pos.x,az=flying?flyer.z:pos.z;drawMap(inDublin(ax,az)?'dublin':inManowar(ax,az)||az>640&&ax<-380?'manowar':az>505?'link':az>289?'strand':'headland');}dialog.showModal();}}
  tap('closeMap',()=>mapDialog.close());tap('closeHelp',()=>help.close());
  tap('guideButton',()=>open(guideDialog));tap('closeGuide',()=>guideDialog.close());
  tap('openMotionComfort',()=>{help.close();open(livingDialog);$('reducedMotion').focus();});
