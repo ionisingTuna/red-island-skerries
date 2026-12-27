@@ -129,7 +129,7 @@ export function makeFacadeDetail({box,mats,nearestRoad}){
      // Fascia board across the front with a plain sign panel, no lettering.
      const sign=mats.shopSigns[Math.abs(id)%mats.shopSigns.length];
      place(front.l*.88,.40,.16,mats.fascia,px+front.nx*.05,base+2.52,pz+front.nz*.05,front.rot);
-     place(front.l*.80,.24,.05,sign,px+front.nx*.105,base+2.52,pz+front.nz*.105,front.rot);
+     place(front.l*.80,.24,.04,sign,px+front.nx*.13,base+2.52,pz+front.nz*.13,front.rot);
     }
    }
   },
