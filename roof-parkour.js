@@ -35,13 +35,13 @@ export function pickRoofLedge(x,z,yaw,grid,world,sprint=false){
    if(length<1.12)continue;
    const det=cross(vx,vz,dx,dz);if(Math.abs(det)<length*.78)continue;
    const ax=a[0]-x,az=a[1]-z,d=cross(ax,az,dx,dz)/det,u=cross(ax,az,vx,vz)/det;
-   if(d<.51||d>1.85||u*length<.43||(1-u)*length<.43||best&&d>=best.d)continue;
+   if(d<.28||d>1.85||u*length<.43||(1-u)*length<.43||best&&d>=best.d)continue;
    const hx=x+vx*d,hz=z+vz*d;
    let nx=-uz,nz=ux;
    if(!roof.inside(hx+nx*.15,hz+nz*.15)){nx=-nx;nz=-nz;}
    if(vx*nx+vz*nz<.78||!roof.inside(hx+nx*.14,hz+nz*.14))continue;
    const top=roof.heightAt(hx,hz),rise=top-from;
-   if(!Number.isFinite(top)||rise<1.64||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
+   if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
    const gripX=hx-nx*.40,gripZ=hz-nz*.40,landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
    if(Math.abs(y-top)>.49||!roofWalkable(roof,landX,landZ,world))continue;
    const safe=(p,q)=>[-.21,0,.21].every(s=>{
