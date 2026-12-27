@@ -65,7 +65,10 @@ function groundMask(data,quality) {
  const townRoads=strandRoads(data);
  const inTown=(x,z)=>z>316&&z<506&&x<-209&&x>-303&&strandDistance(x,z,townRoads)<11;
  for(const [id,ps,kind,surface] of data.paths){
-  const name=id===strandFootway?'concrete':pathGround(kind,surface);if(name==='grass')continue;
+  // An untagged footway is still a paved footway. Left to pathGround it fell
+  // through to gravel and painted a red earth strip along the town pavement.
+  const paved=(kind==='footway'||kind==='pedestrian')&&!surface;
+  const name=id===strandFootway||paved?'concrete':pathGround(kind,surface);if(name==='grass')continue;
   const line=name==='gravel'?ps.filter(([x,z])=>!inTown(x,z)):ps;
   if(line.length<2)continue;
   trace(line);k.lineWidth=id===strandFootway?3.0:pathWidth(kind);k.strokeStyle=marks[name]||marks.trail;k.stroke();
