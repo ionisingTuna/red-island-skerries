@@ -1224,6 +1224,25 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  };
  if(debug)window.__roofProbe=(x,z)=>[...world.roofsNear?.(x,z)??[]].map(r=>({id:r.id,inside:r.inside(x,z),h:+r.heightAt(x,z).toFixed(2),clear:r.clear(x,z),walk:roofWalkable(r,x,z,parkourWorld),blocksExcept:world.blocksExceptRoof(x,z,r.id),blocks:world.blocks(x,z)}));
  if(debug)window.__mergeTest=(name)=>{const r=name==='pub'?pubWorld?.root:name==='coast'?coast.root:name==='link'?linkWorld?.root:null;if(!r)return null;return mergeStaticGroup(r);};
+ if(debug)window.__whatAt=(x,z)=>{
+  const list=[];
+  scene.traverse(o=>{if((o.isMesh||o.isInstancedMesh)&&o.matrixWorld&&o.visible)list.push(o);});
+  const ray=new T.Raycaster(new T.Vector3(x,60,z),new T.Vector3(0,-1,0),0,200);
+  let hits=[];
+  try{hits=ray.intersectObjects(list,false).slice(0,3);}catch(e){return [{error:String(e).slice(0,80)}];}
+  return hits.map(h=>{const o=h.object;const chain=[];let p=o;while(p){chain.push(p.name||p.type);p=p.parent;}return {y:+h.point.y.toFixed(2),geo:o.geometry?.type,color:o.material?.color?.getHexString?.(),chain:chain.slice(0,4)};});
+ };
+ if(debug)window.__rings=()=>{
+  const out=[];scene.traverse(o=>{
+   if(!o.isMesh||!o.geometry)return;
+   const g=o.geometry.type;
+   if(g!=='TorusGeometry'&&g!=='RingGeometry')return;
+   const v=new T.Vector3();o.getWorldPosition(v);
+   const chain=[];let p=o.parent;while(p&&chain.length<3){chain.push(p.name||p.type);p=p.parent;}
+   out.push({geo:g,color:o.material?.color?.getHexString?.(),x:+v.x.toFixed(1),y:+v.y.toFixed(1),z:+v.z.toFixed(1),chain});
+  });
+  return out;
+ };
  if(debug)window.__scan=()=>scanReport;
  if(debug)window.__draws=()=>scene.children.map((c,i)=>{let meshes=0,instanced=0,hidden=0;c.traverse(n=>{if(n.isInstancedMesh)instanced++;else if(n.isMesh){if(n.visible)meshes++;else hidden++;}});return {i,name:c.name||c.type,visible:c.visible,meshes,instanced,hidden};}).sort((a,b)=>b.meshes-a.meshes);
  if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{
