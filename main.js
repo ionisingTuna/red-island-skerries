@@ -17,6 +17,7 @@ import { addManowarRange } from './manowar-range.js';
 import { addManowarLightShafts } from './manowar-light.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import {scanSurfaces} from './surface-scan.js';
+import {mergeStaticGroup} from './merge-static.js';
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
 import {closeToRoofEdge,pickRoofDeparture,pickRoofLeap,pickRoofLedge,pickWallRun,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
@@ -293,7 +294,7 @@ async function start(){
  const atmosphere=sky(scene,airState,quality),water=sea(scene,grid,BOUNDS,airState,quality),{sun,fill}=lighting(scene,quality);
  const nightFeatures=makeNightFeatures(data,{...ground,terrain:shadowSurface},pier.height,localLightGain);
  const coast=makeWorld(scene,ground,data,maps,quality,sites,wetness,windowGain,nightFeatures,cloud);
- let harbourProps=null;const harbourPropsPromise=import('./harbour-props.js').then(m=>m.makeHarbourProps(coast.root,pier.height)).then(p=>{harbourProps=p;return p;}).catch(()=>null);
+ let harbourProps=null;const harbourPropsPromise=import('./harbour-props.js').then(m=>m.makeHarbourProps(coast.root,pier.height)).then(p=>{harbourProps=p;mergeScenery(coast.root,'coast');return p;}).catch(()=>null);
  const character=await trailCharacter(scene,nightFeatures,wetness,loadingCharacter);
  const wardrobe=wardrobeSettings($,choices=>character.setWardrobe?.(choices));
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
@@ -312,6 +313,18 @@ async function start(){
  // Parkour onto the pub: the map data has no roof there, so the scene's own
  // geometry is scanned for walkable tops and registered as roof surfaces. This
  // is the same shape a mapped roof has, so climbing and leaping work unchanged.
+
+ // One draw call per material instead of one per prop. Scenery in these groups is
+ // static, so baking it together costs nothing visually and cuts the per frame
+ // call count, which is the part of the frame budget resolution cannot fix.
+ function mergeScenery(root,label){
+  if(!root||/nomerge/.test(location.search))return null;
+  try{
+   const out=mergeStaticGroup(root);
+   if(debug)console.info(`merged ${label}: ${out.before} to ${out.after} meshes, ${out.merged} baked, ${out.skipped} skipped`);
+   return out;
+  }catch(e){console.warn('merge skipped for '+label,e);return null;}
+ }
  function registerScannedRoofs(root){
   if(!root||!world?.addRoofSurface)return 0;
   // Scan the pub building itself. Anchoring on the cluster of roof-height
@@ -364,6 +377,7 @@ async function start(){
    pubLight=addManowarLightShafts(pubWorld.root,quality,airState.uLowSun);
    inlandRidge(pubWorld.root);
    registerScannedRoofs(pubWorld.root);
+   mergeScenery(pubWorld.root,'pub');
    switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
    return pubWorld;
   }).catch(()=>{pubPromise=null;return null;});
@@ -373,6 +387,7 @@ async function start(){
   if(linkPromise)return linkPromise;
   linkPromise=import('./link-scene.js').then(m=>{
    linkWorld=m.makeLinkRoad(scene,quality,localLightGain,(a,b)=>grid.terrain(a,b));
+   mergeScenery(linkWorld.root,'link');
    switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
    return linkWorld;
   }).catch(()=>{linkPromise=null;return null;});
@@ -1208,6 +1223,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   return out.slice(0,14);
  };
  if(debug)window.__roofProbe=(x,z)=>[...world.roofsNear?.(x,z)??[]].map(r=>({id:r.id,inside:r.inside(x,z),h:+r.heightAt(x,z).toFixed(2),clear:r.clear(x,z),walk:roofWalkable(r,x,z,parkourWorld),blocksExcept:world.blocksExceptRoof(x,z,r.id),blocks:world.blocks(x,z)}));
+ if(debug)window.__mergeTest=(name)=>{const r=name==='pub'?pubWorld?.root:name==='coast'?coast.root:name==='link'?linkWorld?.root:null;if(!r)return null;return mergeStaticGroup(r);};
  if(debug)window.__scan=()=>scanReport;
  if(debug)window.__draws=()=>scene.children.map((c,i)=>{let meshes=0,instanced=0,hidden=0;c.traverse(n=>{if(n.isInstancedMesh)instanced++;else if(n.isMesh){if(n.visible)meshes++;else hidden++;}});return {i,name:c.name||c.type,visible:c.visible,meshes,instanced,hidden};}).sort((a,b)=>b.meshes-a.meshes);
  if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{
