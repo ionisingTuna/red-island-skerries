@@ -72,17 +72,8 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   const rope=mesh(b,new T.CylinderGeometry(.025,.025,3.2,5),0xd8c9a3,1.8,.35,.8);rope.rotation.z=1.05;
   boats.push({group:b,rope,phase:i*1.7});
  }
- const crateGeo=new T.BoxGeometry(.72,.55,.72);
- const crates=new T.InstancedMesh(crateGeo,mat(0x8a6a44),36);
- const dummy=new T.Object3D();
- for(let i=0;i<36;i++){dummy.position.set(-122+(i%9)*3.1,grid.terrain(-122+(i%9)*3.1,-188+Math.floor(i/9)*2.2)+.3,-188+Math.floor(i/9)*2.2);dummy.rotation.y=i*.37;dummy.updateMatrix();crates.setMatrixAt(i,dummy.matrix);}
- harbour.add(crates);
- for(let i=0;i<8;i++){
-  const pot=mesh(harbour,new T.TorusGeometry(.48,.09,7,16),0x35565c,-118+i*4.2,grid.terrain(-118+i*4.2,-181)+.45,-181);
-  pot.rotation.x=Math.PI/2;
-  const net=mesh(harbour,new T.TorusGeometry(.62,.035,5,18),0xc9b98d,-116+i*4.2,grid.terrain(-116+i*4.2,-184)+.25,-184);
-  net.rotation.x=Math.PI/2.3;
- }
+ // The rows of brown crates and the hoops on the grass read as unexplained clutter,
+ // so the quay keeps its boats, ropes and fishers and loses those props.
  const fishers=[figure(harbour,0xd0a94e,-112,-190),figure(harbour,0x4e7d8a,-101,-188)];
  fishers.forEach((f,i)=>{f.group.position.y=grid.terrain(f.group.position.x,f.group.position.z);animated.push(t=>{f.armL.rotation.x=Math.sin(t*2.2+i)*.75;f.armR.rotation.x=-Math.sin(t*2.2+i)*.75;f.group.position.y=grid.terrain(f.group.position.x,f.group.position.z)+Math.abs(Math.sin(t*2.2+i))*.05;});});
 
