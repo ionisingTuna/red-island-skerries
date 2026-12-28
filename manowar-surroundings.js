@@ -329,6 +329,8 @@ export function addManowarSurroundings(root, quality = true, lit = { value: 0 },
     o.castShadow = quality; o.receiveShadow = true; g.add(o);
   }
   let detailCount = 0; g.traverse(o => { if (o.isMesh || o.isSprite || o.isLineSegments) detailCount++; });
+  // Patrons, parasols and crows move every frame, so this group is never baked.
+  g.userData.dynamic = true;
   return {
     group: g, detailCount,
     update(time = 0) {
