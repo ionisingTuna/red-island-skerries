@@ -80,6 +80,30 @@ export function roofClimbPose(p,t){
   grip,stage:t<.27?'jump':t<.36?'hang':t<.65?'pull':t<.86?'over':'land'};
 }
 
+// A sprint at a wall with a ledge above the grab ceiling is a wall run: the
+// player runs up the face, and the jump handler then tries the ledge again from
+// the higher feet position.
+export function pickWallRun(x,z,yaw,grid,world,sprint,feetY=null){
+ if(!sprint)return null;
+ const from=feetY??grid.terrain(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!Number.isFinite(from)||world.unsafe?.(x,z))return null;
+ let wall=null;
+ for(let d=.40;d<=1.10;d+=.05){
+  const px=x+vx*d,pz=z+vz*d;
+  if(world.unsafe?.(px,pz)||world.blocks(px,pz)){wall=[px,pz,d];break;}
+ }
+ if(!wall)return null;
+ const [wx,wz,wd]=wall;
+ let top=world.topAt?.(wx+vx*.30,wz+vz*.30,from+1.1);
+ if(!Number.isFinite(top)){
+  // The wall's own top may only be known through a registered roof surface.
+  const above=[...(world.roofsNear?.(wx,wz)??[])].map(r=>r.heightAt(wx,wz)).filter(y=>Number.isFinite(y)&&y>from+1.1);
+  if(above.length)top=Math.max(...above);
+ }
+ if(!Number.isFinite(top)||top-from<2.2||top-from>6.2)return null;
+ return {kind:'wall-run',x:x+vx*(wd-.45),z:z+vz*(wd-.45),y:from+1.95,yaw,arc:0,duration:.52,wallX:wx,wallZ:wz,wallTop:top};
+}
+
 // Two flat roofs at a similar height with a gap between them is a leap, not a
 // climb: run off the edge and land on the neighbouring roof.
 export function pickRoofLeap(roof,x,z,yaw,grid,world,sprint=false){

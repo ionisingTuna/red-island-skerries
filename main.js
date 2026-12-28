@@ -18,7 +18,7 @@ import { addManowarLightShafts } from './manowar-light.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import {scanSurfaces} from './surface-scan.js';
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
-import {closeToRoofEdge,pickRoofDeparture,pickRoofLeap,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
+import {closeToRoofEdge,pickRoofDeparture,pickRoofLeap,pickRoofLedge,pickWallRun,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { makeTopProbe, planProbeClimb } from './parkour-probe.js';
 import { walkers } from './visitors.js';
@@ -992,7 +992,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
      }
      else{
       const obstacle=bikeRiding?(pickMantle(pos.x,pos.z,heading,grid,parkourWorld)??pickVault(pos.x,pos.z,heading,grid,parkourWorld,true)):pickObstacleJump(pos.x,pos.z,heading,grid,parkourWorld)??pickRoofLedge(pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35);
-      beginVault(obstacle??probeClimb(pos.x,pos.z,heading)??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
+      const run=pickWallRun(pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35,footLevel(pos.x,pos.z));
+      beginVault(obstacle??run??probeClimb(pos.x,pos.z,heading)??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
      }
     }
    }
@@ -1022,6 +1023,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
       const landed=[...world.roofsNear?.(pos.x,pos.z)??[]].find(r=>r.inside(pos.x,pos.z)&&Math.abs(pos.y-r.heightAt(pos.x,pos.z))<.62&&roofWalkable(r,pos.x,pos.z,parkourWorld));
       if(landed){roofFeet=landed;pos.y=landed.heightAt(pos.x,pos.z);}
      }
+     if(mode==='wall-run'){const grab=pickRoofLedge(pos.x,pos.z,parkour.yaw,grid,parkourWorld,true,pos.y);if(grab)beginVault(grab);}
      parkour=null;if(challenge.current)recordChallengeLanding(mode);vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(roofFeet?'rock':mode==='jump'||mode==='roof-drop'?boardGroundAt(pos.x,pos.z):'rock',2);}
    } else {
     function pass(x,z){if(roofFeet)return roofWalkable(roofFeet,x,z,parkourWorld)&&Math.abs(footLevel(x,z)-footLevel(pos.x,pos.z))<.30;return !afloat(x,z)&&(gamePassable(grid,x,z,world.blocks)&&Math.abs(grid.terrain(x,z)-grid.terrain(pos.x,pos.z))<(!skating&&grid.terrain(pos.x,pos.z)<=WATER+.16?1.7:.46)||!skating&&swimOk(x,z));}
@@ -1142,6 +1144,42 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  if(debug)window.__rocks=()=>world.plants.rocks;
  if(debug)window.__meshGroups=(gi)=>{const c=scene.children[gi];if(!c)return null;const m=new Map();c.traverse(n=>{if(!n.isMesh||n.isInstancedMesh)return;const g=n.geometry,mat=Array.isArray(n.material)?n.material[0]:n.material;const verts=g?.attributes?.position?.count??0;const k=`${verts}v|${mat?.type??''}|${mat?.color?.getHexString?.()??''}|${n.castShadow?'s':''}`;const e=m.get(k)||{key:k,count:0,names:new Set()};e.count++;if(n.name)e.names.add(n.name);m.set(k,e);});return [...m.values()].map(e=>({key:e.key,count:e.count,names:[...e.names].slice(0,3)})).sort((a,b)=>b.count-a.count).slice(0,10);};
  if(debug)window.__meshes=(gi)=>{const c=scene.children[gi];if(!c)return null;const m=new Map();c.traverse(n=>{if(n.isMesh||n.isInstancedMesh){const k=n.name||n.type;const e=m.get(k)||{name:k,count:0,inst:n.isInstancedMesh?n.count:0};e.count++;m.set(k,e);}});return [...m.values()].sort((a,b)=>b.count-a.count).slice(0,12);};
+ if(debug)window.__chainTry=(x,z,yaw)=>{
+  const run=pickWallRun(x,z,yaw,grid,parkourWorld,true,footLevel(x,z));
+  if(!run)return null;
+  const grab=pickRoofLedge(run.x,run.z,run.yaw,grid,parkourWorld,true,run.y);
+  const why=[];
+  if(!grab){
+   const vx=Math.sin(run.yaw),vz=-Math.cos(run.yaw),cross=(ax,az,bx,bz)=>ax*bz-az*bx;
+   for(const roof of parkourWorld.roofsNear?.(run.x,run.z)??[]){
+    if(roof.inside(run.x,run.z)){why.push({roof:roof.id,why:'on it'});continue;}
+    for(const {a,b,dx,dz,length,ux,uz} of roof.edges){
+     if(length<1.12)continue;
+     const det=cross(vx,vz,dx,dz);
+     if(Math.abs(det)<length*.78){why.push({roof:roof.id,why:'not crossing'});continue;}
+     const ax=a[0]-run.x,az=a[1]-run.z,d=cross(ax,az,dx,dz)/det,u=cross(ax,az,vx,vz)/det;
+     if(d<.28||d>1.85||u*length<.43||(1-u)*length<.43){why.push({roof:roof.id,why:'approach',d:+d.toFixed(2)});continue;}
+     const hx=run.x+vx*d,hz=run.z+vz*d,top=roof.heightAt(hx,hz),rise=top-run.y;
+     if(!Number.isFinite(top)||rise<1.34||rise>3.24){why.push({roof:roof.id,why:'rise',rise:+rise.toFixed(2)});continue;}
+     why.push({roof:roof.id,why:'would grab',rise:+rise.toFixed(2)});
+    }
+   }
+  }
+  return {run:{x:+run.x.toFixed(2),z:+run.z.toFixed(2),y:+run.y.toFixed(2),top:+run.wallTop.toFixed(2)},grab:grab?{kind:grab.kind,top:+grab.top.toFixed(2)}:null,why:why.slice(0,6)};
+ };
+ if(debug)window.__wallWhy=(x,z,yaw,sprint=true)=>{
+  const from=footLevel(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw),out={from:+from.toFixed(2),unsafe:!!afloat(x,z)};
+  if(!sprint)return {...out,why:'not sprinting'};
+  let wall=null;
+  for(let d=.40;d<=1.10;d+=.05){const px=x+vx*d,pz=z+vz*d;if(afloat(px,pz)||world.blocks(px,pz)){wall=[px,pz,d];break;}}
+  if(!wall)return {...out,why:'no wall within 1.1 m'};
+  out.wall=[+wall[0].toFixed(1),+wall[1].toFixed(1),+wall[2].toFixed(2)];
+  const top=topProbe(wall[0]+vx*.30,wall[1]+vz*.30,from+1.1);
+  out.top=top===null?null:+Number(top).toFixed(2);
+  out.rise=top===null?null:+(top-from).toFixed(2);
+  return out;
+ };
+ if(debug)window.__wallTry=(x,z,yaw,sprint=true,feetY=null)=>pickWallRun(x,z,yaw,grid,parkourWorld,sprint,feetY??footLevel(x,z));
  if(debug)window.__ledgeTry=(x,z,yaw,sprint=false)=>{
   const grid2=grid,w=parkourWorld,vx=Math.sin(yaw),vz=-Math.cos(yaw),from=grid2.terrain(x,z),out=[];
   const cross=(ax,az,bx,bz)=>ax*bz-az*bx;
