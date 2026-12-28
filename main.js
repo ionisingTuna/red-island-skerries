@@ -874,7 +874,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   else if((graphicsMode==='auto'||graphicsMode==='high')&&!low){
    // High keeps every visual setting but scales its own resolution, so a laptop
    // that cannot hold 60 loses sharpness rather than detail.
-   const change=adapt.sample(frame*1000,adaptiveStep>0),floor=graphicsMode==='high'?.85:.55;
+   const change=adapt.sample(frame*1000,adaptiveStep>0),floor=graphicsMode==='high'?.62:.55;
    if(change<0&&ratio>floor+.001||change>0&&adaptiveStep>0){
     adaptiveStep-=change;ratio=Math.max(floor,baseRatio(graphicsMode,compact,devicePixelRatio,low)*.90**adaptiveStep);syncGraphics();syncCloud();resize();
    }
@@ -1086,6 +1086,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    obstacle:short(pickObstacleJump(x,z,yaw,grid,w)),vault:short(pickVault(x,z,yaw,grid,w,true)),roof:short(pickRoofLedge(x,z,yaw,grid,w,true))};
  };
  if(debug)window.__rocks=()=>world.plants.rocks;
+ if(debug)window.__draws=()=>scene.children.map((c,i)=>{let meshes=0,instanced=0,hidden=0;c.traverse(n=>{if(n.isInstancedMesh)instanced++;else if(n.isMesh){if(n.visible)meshes++;else hidden++;}});return {i,name:c.name||c.type,visible:c.visible,meshes,instanced,hidden};}).sort((a,b)=>b.meshes-a.meshes);
  if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{
   const roof=[...world.roofsNear?.(x,z)??[]].find(r=>r.inside(x,z));
   if(!roof)return {why:'no roof here'};
