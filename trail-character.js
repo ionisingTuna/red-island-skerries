@@ -135,7 +135,7 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0},loadi
   const {mode='walk',lean=0,phase=0,swim=0,pushWeight=0,brake=0,roll=0,metres=0,deckTurn=0,packGesture=0,roofGrip=null,weaponHold=0,weaponSwing=0,sprintJump=0}=extras;
   let contact=false;
   const board=mode==='skate'||mode==='ollie'||mode==='kickflip'||mode==='grind'||mode==='skate-land';
-  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='roof-grab'||mode==='roof-drop'||mode==='jump'||mode==='fence'||mode==='rail'||mode==='swim';
+  const special=board||mode==='vault'||mode==='climb'||mode==='mantle'||mode==='roof-grab'||mode==='roof-drop'||mode==='wall-run'||mode==='jump'||mode==='fence'||mode==='rail'||mode==='swim';
   const yawDelta=special?angleDifference(root.rotation.y,face)*(-Math.expm1(-16*dt)):turnStep(root.rotation.y,face,dt);
   root.rotation.y+=yawDelta;
   const turnRate=dt>0?yawDelta/dt:0,pace=clamp(speed/WALK_PACE,0,1);
@@ -209,6 +209,16 @@ export async function trailCharacter(scene,nightFeatures,wetness={value:0},loadi
     pose('armR',(.69-.96*run)*air,0,(.22+.10*run)*air);
     pose('foreL',-(.37+.32*run)*air);pose('foreR',-(.35+.18*run)*air);
     pose('body',(.06+.10*run)*air);pose('head',-(.05+.11*run)*air);
+   }else if(mode==='wall-run'){
+    // Running up a face: the chest stays close to the wall, both hands reach
+    // ahead for the ledge, and the legs drive in quick alternating steps.
+    const drive=Math.sin(phase*Math.PI*3);
+    frame.rotation.x=.16;
+    pose('body',.12);pose('head',-.26);
+    pose('armL',1.62+.22*drive,0,-.22);pose('armR',1.48-.22*drive,0,.22);
+    pose('foreL',-.52);pose('foreR',-.58);
+    pose('left',-1.02-.38*drive,0,.10);pose('right',-.80+.38*drive,0,-.10);
+    pose('kneeL',1.46+.34*drive);pose('kneeR',1.22-.34*drive);
    }else{
     const arc=Math.sin(phase*Math.PI),climb=mode==='climb',lead=Math.sin(Math.PI*Math.min(1,phase*1.30)),trail=Math.sin(Math.PI*Math.max(0,(phase-.16)/.84));
     frame.rotation.x=arc*(climb?.36:.34);
