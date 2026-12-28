@@ -21,7 +21,11 @@ export function roofWalkable(roof,x,z,world){
  const y=roof.heightAt(x,z);
  return Number.isFinite(y)&&footprint.every(([a,b])=>{
   const u=x+a,v=z+b;
-  return roof.clear(u,v)&&!world.unsafe?.(u,v)&&!world.blocksExceptRoof(u,v,roof.id)&&Math.abs(roof.heightAt(u,v)-y)<.126;
+  // A mapped roof is treated as flat. A roof scanned from real pitched
+  // geometry says so, and is allowed a slope of about 37 degrees across the
+  // player's footprint, which is what a gable slope actually is.
+  const slope=roof.pitched?.30:.126;
+  return roof.clear(u,v)&&!world.unsafe?.(u,v)&&!world.blocksExceptRoof(u,v,roof.id)&&Math.abs(roof.heightAt(u,v)-y)<slope;
  });
 }
 
@@ -42,9 +46,13 @@ export function pickRoofLedge(x,z,yaw,grid,world,sprint=false,feetY=null){
    if(!roof.inside(hx+nx*.15,hz+nz*.15)){nx=-nx;nz=-nz;}
    if(vx*nx+vz*nz<.78||!roof.inside(hx+nx*.14,hz+nz*.14))continue;
    const top=roof.heightAt(hx,hz),rise=top-from;
+   // A sprinting jump reaches higher: the expert parkour character can grab a
+   // ledge at eye height on the way up, which is how the pub eaves come within reach.
+   // A sprinting jump reaches higher: the expert parkour character can grab a
+   // ledge at eye height on the way up, which is how the pub eaves come within reach.
    if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
    const gripX=hx-nx*.40,gripZ=hz-nz*.40,landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
-   if(Math.abs(y-top)>.49||!roofWalkable(roof,landX,landZ,world))continue;
+   if(Math.abs(y-top)>(roof.pitched?.85:.49)||!roofWalkable(roof,landX,landZ,world))continue;
    // From a roof top the approach crosses open air, so only the far side has to be
    // ground the player could stand on.
    const safe=(p,q)=>[-.21,0,.21].every(s=>{

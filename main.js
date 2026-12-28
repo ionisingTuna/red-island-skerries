@@ -341,7 +341,10 @@ async function start(){
   ray.far=80;
   const probe=(x,z)=>{
    origin.set(x,scan.max.y+12,z);ray.set(origin,dir);
-   for(const hit of ray.intersectObjects(candidates,false))if(hit.point.y>=minY)return hit.point.y;
+   // A roof has to stand clear of the ground under it, or the hillside itself
+   // would register as one enormous walkable top.
+   const clear=grid.terrain(x,z)+1.2;
+   for(const hit of ray.intersectObjects(candidates,false))if(hit.point.y>=minY&&hit.point.y>=clear)return hit.point.y;
    return null;
   };
   const area={minX:scan.min.x,maxX:scan.max.x,minZ:scan.min.z,maxZ:scan.max.z};
@@ -1144,6 +1147,32 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
  if(debug)window.__rocks=()=>world.plants.rocks;
  if(debug)window.__meshGroups=(gi)=>{const c=scene.children[gi];if(!c)return null;const m=new Map();c.traverse(n=>{if(!n.isMesh||n.isInstancedMesh)return;const g=n.geometry,mat=Array.isArray(n.material)?n.material[0]:n.material;const verts=g?.attributes?.position?.count??0;const k=`${verts}v|${mat?.type??''}|${mat?.color?.getHexString?.()??''}|${n.castShadow?'s':''}`;const e=m.get(k)||{key:k,count:0,names:new Set()};e.count++;if(n.name)e.names.add(n.name);m.set(k,e);});return [...m.values()].map(e=>({key:e.key,count:e.count,names:[...e.names].slice(0,3)})).sort((a,b)=>b.count-a.count).slice(0,10);};
  if(debug)window.__meshes=(gi)=>{const c=scene.children[gi];if(!c)return null;const m=new Map();c.traverse(n=>{if(n.isMesh||n.isInstancedMesh){const k=n.name||n.type;const e=m.get(k)||{name:k,count:0,inst:n.isInstancedMesh?n.count:0};e.count++;m.set(k,e);}});return [...m.values()].sort((a,b)=>b.count-a.count).slice(0,12);};
+ if(debug)window.__ledgeTry=(x,z,yaw,sprint=false)=>{
+  const grid2=grid,w=parkourWorld,vx=Math.sin(yaw),vz=-Math.cos(yaw),from=grid2.terrain(x,z),out=[];
+  const cross=(ax,az,bx,bz)=>ax*bz-az*bx;
+  for(const roof of w.roofsNear?.(x,z)??[]){
+   if(roof.inside(x,z)){out.push({roof:roof.id,why:'already on it'});continue;}
+   for(const {a,b,dx,dz,length,ux,uz} of roof.edges){
+    if(length<1.12){out.push({roof:roof.id,why:'edge short',length:+length.toFixed(2)});continue;}
+    const det=cross(vx,vz,dx,dz);
+    if(Math.abs(det)<length*.78){out.push({roof:roof.id,why:'not crossing',det:+det.toFixed(2)});continue;}
+    const ax=a[0]-x,az=a[1]-z,d=cross(ax,az,dx,dz)/det,u=cross(ax,az,vx,vz)/det;
+    if(d<.28||d>1.85||u*length<.43||(1-u)*length<.43){out.push({roof:roof.id,why:'approach',d:+d.toFixed(2)});continue;}
+    const hx=x+vx*d,hz=z+vz*d;
+    let nx=-uz,nz=ux;
+    if(!roof.inside(hx+nx*.15,hz+nz*.15)){nx=-nx;nz=-nz;}
+    if(vx*nx+vz*nz<.78){out.push({roof:roof.id,why:'facing'});continue;}
+    const top=roof.heightAt(hx,hz),rise=top-from;
+    if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)){out.push({roof:roof.id,why:'rise',rise:+rise.toFixed(2)});continue;}
+    const landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
+    if(Math.abs(y-top)>(roof.pitched?.85:.49)){out.push({roof:roof.id,why:'landing height',delta:+(y-top).toFixed(2)});continue;}
+    if(!roofWalkable(roof,landX,landZ,w)){out.push({roof:roof.id,why:'landing not walkable',delta:+(y-top).toFixed(2)});continue;}
+    out.push({roof:roof.id,ok:true,top:+top.toFixed(2),rise:+rise.toFixed(2)});
+   }
+  }
+  return out.slice(0,14);
+ };
+ if(debug)window.__roofProbe=(x,z)=>[...world.roofsNear?.(x,z)??[]].map(r=>({id:r.id,inside:r.inside(x,z),h:+r.heightAt(x,z).toFixed(2),clear:r.clear(x,z),walk:roofWalkable(r,x,z,parkourWorld),blocksExcept:world.blocksExceptRoof(x,z,r.id),blocks:world.blocks(x,z)}));
  if(debug)window.__scan=()=>scanReport;
  if(debug)window.__draws=()=>scene.children.map((c,i)=>{let meshes=0,instanced=0,hidden=0;c.traverse(n=>{if(n.isInstancedMesh)instanced++;else if(n.isMesh){if(n.visible)meshes++;else hidden++;}});return {i,name:c.name||c.type,visible:c.visible,meshes,instanced,hidden};}).sort((a,b)=>b.meshes-a.meshes);
  if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{

@@ -67,18 +67,22 @@ export function scanSurfaces(prefix,{minX,maxX,minZ,maxZ,step=.5,probe,minY=0,ma
   }
   if(cells.length<minCells)continue;
   const inCell=new Set(cells);
+  // A patch is standable over any cell it owns, including the half cell at its
+  // rim: a climb that ends on the edge of a roof still has to count as standing
+  // on it, and that rim is exactly where a mantle lands.
   const inside=(x,z)=>{
-   const fi=(x-minX)/step,fj=(z-minZ)/step;
-   const i=Math.floor(fi),j=Math.floor(fj);
-   if(fi<0||fj<0||i>=nx-1||j>=nz-1)return false;
-   return inCell.has(j*nx+i)&&inCell.has(j*nx+i+1)&&inCell.has((j+1)*nx+i)&&inCell.has((j+1)*nx+i+1);
+   const i=Math.floor((x-minX)/step),j=Math.floor((z-minZ)/step);
+   if(i<0||j<0||i>=nx||j>=nz)return false;
+   return inCell.has(j*nx+i);
   };
   const heightAt=(x,z)=>{
    const fi=Math.max(0,Math.min(nx-1.0001,(x-minX)/step)),fj=Math.max(0,Math.min(nz-1.0001,(z-minZ)/step));
    const i=Math.floor(fi),j=Math.floor(fj),fx=fi-i,fz=fj-j;
    const a=at(i,j),b=at(i+1,j),c=at(i,j+1),d=at(i+1,j+1);
-   if(![a,b,c,d].every(Number.isFinite))return NaN;
-   return (a*(1-fx)+b*fx)*(1-fz)+(c*(1-fx)+d*fx)*fz;
+   const corners=[[a,(1-fx)*(1-fz)],[b,fx*(1-fz)],[c,(1-fx)*fz],[d,fx*fz]];
+   let sum=0,weight=0;
+   for(const [y,w] of corners)if(Number.isFinite(y)){sum+=y*w;weight+=w;}
+   return weight>.001?sum/weight:NaN;
   };
   const runs=[];
   for(const c of cells){
@@ -93,7 +97,7 @@ export function scanSurfaces(prefix,{minX,maxX,minZ,maxZ,step=.5,probe,minY=0,ma
   let lo=Infinity,hi=-Infinity;
   for(const c of cells){const y=h[c];if(y<lo)lo=y;if(y>hi)hi=y;}
   const clear=(x,z)=>inside(x,z)&&!obstructions.some(([a,b,r])=>Math.hypot(x-a,z-b)<r);
-  surfaces.push({id:`${prefix}:${cells.length}:${Math.round(minX+cells[0]%nx*step)}`,edges,heightAt,inside,clear,low:lo,high:hi,cells:cells.length});
+  surfaces.push({id:`${prefix}:${cells.length}:${Math.round(minX+cells[0]%nx*step)}`,edges,heightAt,inside,clear,low:lo,high:hi,cells:cells.length,pitched:true});
  }
  return surfaces;
 }
