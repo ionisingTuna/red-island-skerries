@@ -66,13 +66,16 @@ test('a roof far above or far below the edge is not a leap',()=>{
  assert.equal(pickRoofLeap(low.a,0,2,Math.PI/2,grid,low.world,false),null);
 });
 
-test('a sprint at a tall wall runs up it, and a short wall or a walk does not',()=>{
+test('a wall run only exists when the run finishes on a ledge',()=>{
  const grid={terrain:()=>2,sample:()=>12};
- const tall={blocks:(x)=>x>.9,unsafe:()=>false,topAt:()=>6.2};
- const short={blocks:(x)=>x>.9,unsafe:()=>false,topAt:()=>3.6};
- const run=pickWallRun(0,0,Math.PI/2,grid,tall,true,2);
- assert.ok(run);assert.equal(run.kind,'wall-run');assert.ok(run.y>3.8&&run.y<4.1);assert.ok(run.wallTop>6);
- assert.equal(pickWallRun(0,0,Math.PI/2,grid,tall,false,2),null);
- assert.equal(pickWallRun(0,0,Math.PI/2,grid,short,true,2),null);
- assert.equal(pickWallRun(0,0,-Math.PI/2,grid,tall,true,2),null);
+ const roof=makeRoofSurface(91,[[1.2,0],[5.2,0],[5.2,4],[1.2,4]],()=>5.32,[]);
+ const world={blocks:(x)=>x>.9,blocksExceptRoof:()=>false,unsafe:()=>false,roofsNear:()=>[roof]};
+ const run=pickWallRun(0,2,Math.PI/2,grid,world,true,2);
+ assert.ok(run);assert.equal(run.kind,'wall-run');assert.ok(run.y>3.8&&run.y<4.1);
+ assert.ok(run.grab&&run.grab.kind==='roof-grab');assert.equal(run.grab.roofTarget,roof);
+ assert.equal(pickWallRun(0,2,Math.PI/2,grid,world,false,2),null);
+ const noRoof={...world,roofsNear:()=>[]};
+ assert.equal(pickWallRun(0,2,Math.PI/2,grid,noRoof,true,2),null);
+ assert.equal(pickWallRun(0,2,-Math.PI/2,grid,world,true,2),null);
 });
+

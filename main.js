@@ -1023,8 +1023,10 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
       const landed=[...world.roofsNear?.(pos.x,pos.z)??[]].find(r=>r.inside(pos.x,pos.z)&&Math.abs(pos.y-r.heightAt(pos.x,pos.z))<.62&&roofWalkable(r,pos.x,pos.z,parkourWorld));
       if(landed){roofFeet=landed;pos.y=landed.heightAt(pos.x,pos.z);}
      }
-     if(mode==='wall-run'){const grab=pickRoofLedge(pos.x,pos.z,parkour.yaw,grid,parkourWorld,true,pos.y);if(grab)beginVault(grab);}
-     parkour=null;if(challenge.current)recordChallengeLanding(mode);vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(roofFeet?'rock':mode==='jump'||mode==='roof-drop'?boardGroundAt(pos.x,pos.z):'rock',2);}
+     const chain=mode==='wall-run'?parkour.grab:null;
+     parkour=null;
+     if(chain)beginVault(chain);
+     if(challenge.current)recordChallengeLanding(mode);vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(roofFeet?'rock':mode==='jump'||mode==='roof-drop'?boardGroundAt(pos.x,pos.z):'rock',2);}
    } else {
     function pass(x,z){if(roofFeet)return roofWalkable(roofFeet,x,z,parkourWorld)&&Math.abs(footLevel(x,z)-footLevel(pos.x,pos.z))<.30;return !afloat(x,z)&&(gamePassable(grid,x,z,world.blocks)&&Math.abs(grid.terrain(x,z)-grid.terrain(pos.x,pos.z))<(!skating&&grid.terrain(pos.x,pos.z)<=WATER+.16?1.7:.46)||!skating&&swimOk(x,z));}
     // Keep collision probes close together at the higher paved board speed.
