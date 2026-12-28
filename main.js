@@ -314,28 +314,23 @@ async function start(){
  // is the same shape a mapped roof has, so climbing and leaping work unchanged.
  function registerScannedRoofs(root){
   if(!root||!world?.addRoofSurface)return 0;
-  const report={candidates:0,span:0,minY:0,surfaces:0,added:0,samples:0,hitSample:null};scanReport=report;
-  const whole=new T.Box3().setFromObject(root),mid=new T.Vector3();
-  whole.getCenter(mid);
-  const groundY=grid.terrain(mid.x,mid.z),minY=groundY+1.2;
-  const candidates=[],centres=[];
-  root.traverse(o=>{
+  // Scan the pub building itself. Anchoring on the cluster of roof-height
+  // geometry drifted between loads, so the named building is the target.
+  const report={candidates:0,surfaces:0,added:0,samples:0,found:false};scanReport=report;
+  const building=root.getObjectByName("Man O'War pub")??root;
+  report.found=!!root.getObjectByName("Man O'War pub");
+  root.updateMatrixWorld(true);
+  const whole=new T.Box3().setFromObject(building),minY=whole.min.y+1.2;
+  const candidates=[],scan=new T.Box3();
+  scan.copy(whole);
+  building.traverse(o=>{
    if(!o.isMesh||o.isInstancedMesh)return;
    const b=new T.Box3().setFromObject(o);
-   if(b.max.y<minY||b.min.y>groundY+22)return;
+   if(b.max.y<minY)return;
    candidates.push(o);
-   const c=b.getCenter(new T.Vector3());
-   centres.push([c.x,c.z]);
   });
+  report.candidates=candidates.length;report.minY=+minY.toFixed(2);report.playerY=+pos.y.toFixed(2);
   if(!candidates.length)return 0;
-  // One distant ridge mesh can stretch a plain bounding box across kilometres,
-  // so centre the scan on the cluster of roof-height geometry instead.
-  const median=values=>{const s=[...values].sort((a,b)=>a-b);return s[Math.floor(s.length/2)];};
-  const cx=median(centres.map(c=>c[0])),cz=median(centres.map(c=>c[1]));
-  const scan=new T.Box3(new T.Vector3(cx-38,groundY,cz-38),new T.Vector3(cx+38,groundY+24,cz+38));
-  report.candidates=candidates.length;
-  if(!candidates.length)return 0;
-  report.minY=+minY.toFixed(2);report.centre=[+cx.toFixed(1),+cz.toFixed(1)];
   const started=performance.now();
   const ray=new T.Raycaster(),dir=new T.Vector3(0,-1,0),origin=new T.Vector3();
   ray.far=80;

@@ -177,7 +177,7 @@ function thatchTexture(){return canvasTex(512,256,(c,w,h)=>{
 function panel(group,w,h,texture,x,y,z,yaw=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:texture,side:T.DoubleSide,roughness:.82}));m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);}
 export function makeManowar(scene,quality,lit,wetness={value:0}){
  const root=new T.Group();root.name='Man O\'War, Courtlough';root.position.set(manowarOffset.x,0,manowarOffset.z);scene.add(root);const updateTerrain=fieldMesh(root,quality,lit,wetness);pubPaving(root,lit);
- const house=new T.Group();house.position.set(10.41,height(10.41,-.15)-.15,-.1);house.rotation.y=Math.PI/2+.013;house.scale.x=-1;root.add(house);
+ const house=new T.Group();house.name="Man O'War pub";house.position.set(10.41,height(10.41,-.15)-.15,-.1);house.rotation.y=Math.PI/2+.013;house.scale.x=-1;root.add(house);
  const wallGrain=tilingNormal(256,4471,1.9);wallGrain.repeat.set(4,4);
  const mat=(color,map)=>new T.MeshStandardMaterial({color,map,roughness:.94,normalMap:wallGrain,normalScale:new T.Vector2(.5,.5)});
  const wash=canvasTex(256,256,(c,w,h)=>{const r=rand(31104),p=c.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,g=234+(r()-.5)*15+Math.sin(x*.059+Math.sin(y*.062))*4+Math.sin(y*.127+x*.009)*5;p.data.set([g,g-1,g-4,255],i);}c.putImageData(p,0,0);});
