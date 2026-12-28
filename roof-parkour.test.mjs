@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {makeRoofSurface,pickRoofDeparture,pickRoofLeap,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
+import {makeRoofSurface,pickRoofDeparture,pickRoofLeap,pickRoofLedge,pickWallRun,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 
 const wall=[[-2,0],[2,0],[2,4],[-2,4]];
 const grid={terrain:()=>2,sample:()=>12};
@@ -65,3 +65,17 @@ test('a roof far above or far below the edge is not a leap',()=>{
  assert.equal(pickRoofLeap(high.a,0,2,Math.PI/2,grid,high.world,false),null);
  assert.equal(pickRoofLeap(low.a,0,2,Math.PI/2,grid,low.world,false),null);
 });
+
+test('a wall run only exists when the run finishes on a ledge',()=>{
+ const grid={terrain:()=>2,sample:()=>12};
+ const roof=makeRoofSurface(91,[[1.2,0],[5.2,0],[5.2,4],[1.2,4]],()=>5.32,[]);
+ const world={blocks:(x)=>x>.9,blocksExceptRoof:()=>false,unsafe:()=>false,roofsNear:()=>[roof]};
+ const run=pickWallRun(0,2,Math.PI/2,grid,world,true,2);
+ assert.ok(run);assert.equal(run.kind,'wall-run');assert.ok(run.y>3.8&&run.y<4.1);
+ assert.ok(run.grab&&run.grab.kind==='roof-grab');assert.equal(run.grab.roofTarget,roof);
+ assert.equal(pickWallRun(0,2,Math.PI/2,grid,world,false,2),null);
+ const noRoof={...world,roofsNear:()=>[]};
+ assert.equal(pickWallRun(0,2,Math.PI/2,grid,noRoof,true,2),null);
+ assert.equal(pickWallRun(0,2,-Math.PI/2,grid,world,true,2),null);
+});
+

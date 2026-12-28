@@ -48,8 +48,6 @@ export function pickRoofLedge(x,z,yaw,grid,world,sprint=false,feetY=null){
    const top=roof.heightAt(hx,hz),rise=top-from;
    // A sprinting jump reaches higher: the expert parkour character can grab a
    // ledge at eye height on the way up, which is how the pub eaves come within reach.
-   // A sprinting jump reaches higher: the expert parkour character can grab a
-   // ledge at eye height on the way up, which is how the pub eaves come within reach.
    if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
    const gripX=hx-nx*.40,gripZ=hz-nz*.40,landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
    if(Math.abs(y-top)>(roof.pitched?.85:.49)||!roofWalkable(roof,landX,landZ,world))continue;
@@ -78,6 +76,28 @@ export function roofClimbPose(p,t){
  const grip=eased(.19,.29,t)*(1-eased(.56,.66,t));
  return {x:mix(mix(p.fromX,p.gripX,up),p.x,over),z:mix(mix(p.fromZ,p.gripZ,up),p.z,over),y:mix(mix(mix(p.fromY,held,up),clear,pull),p.y,land),
   grip,stage:t<.27?'jump':t<.36?'hang':t<.65?'pull':t<.86?'over':'land'};
+}
+
+// A sprint at a wall with a ledge above the grab ceiling is a wall run: the
+// player runs up the face, and the jump handler then tries the ledge again from
+// the higher feet position.
+export function pickWallRun(x,z,yaw,grid,world,sprint,feetY=null){
+ if(!sprint)return null;
+ const from=feetY??grid.terrain(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!Number.isFinite(from)||world.unsafe?.(x,z))return null;
+ let wall=null;
+ for(let d=.40;d<=1.10;d+=.05){
+  const px=x+vx*d,pz=z+vz*d;
+  if(world.unsafe?.(px,pz)||world.blocks(px,pz)){wall=[px,pz,d];break;}
+ }
+ if(!wall)return null;
+ const [wx,wz,wd]=wall,endX=x+vx*(wd-.45),endZ=z+vz*(wd-.45),top=from+1.95;
+ // The run only exists if it finishes on a ledge: the grab is planned at press
+ // time, from the height the run reaches, so the move never leaves the player
+ // hanging on a wall with nothing above it.
+ const grab=pickRoofLedge(endX,endZ,yaw,grid,world,true,top);
+ if(!grab||!(grab.roofTarget||grab.top>top))return null;
+ return {kind:'wall-run',x:endX,z:endZ,y:top,yaw,arc:0,duration:.52,wallX:wx,wallZ:wz,wallTop:grab.top,grab};
 }
 
 // Two flat roofs at a similar height with a gap between them is a leap, not a
@@ -127,7 +147,10 @@ export function pickRoofDeparture(roof,x,z,yaw,pace,grid,world,sprint){
   if(d>3.2||d-edge>1.48)break;
   if(d-edge<.72||!worldSafeFootprint(safeDry,a,b))continue;
   const y=grid.terrain(a,b);
-  if(start-y<.28||start-y>3.34)continue;
+  // A roof can be higher than a hop down and still be a way off: six metres onto
+  // safe ground is a drop an expert parkour runner takes, and without it every
+  // roof above three metres would be refused as a dead end.
+  if(start-y<.28||start-y>6.0)continue;
   const footprintHeight=footprint.every(([u,v])=>Math.abs(grid.terrain(a+u,b+v)-y)<.27);
   if(!footprintHeight)continue;
   const [outX,outZ]=forward(edge+.48);
