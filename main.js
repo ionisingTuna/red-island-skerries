@@ -16,6 +16,7 @@ import { manowarAir, inlandRidge } from './manowar-look.js';
 import { addManowarRange } from './manowar-range.js';
 import { addManowarLightShafts } from './manowar-light.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
+import {scanSurfaces} from './surface-scan.js';
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
 import {closeToRoofEdge,pickRoofDeparture,pickRoofLeap,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
@@ -297,7 +298,7 @@ async function start(){
  const wardrobe=wardrobeSettings($,choices=>character.setWardrobe?.(choices));
  const groundDetail=makeGroundDetail(scene,{quality,wetness,terrain:(x,z)=>landView(x,z),shore:(x,z)=>ground.sample(x,z,1),hardSurface:coast.hardSurface});
  const world={...coast,blocks:(x,z)=>inDublin(x,z)?dublinBlocked(...toDublin(x,z)):inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z)||(inBounds(x,z)&&coast.blocks(x,z)):coast.blocks(x,z),skateBlocked:(x,z,owner)=>inDublin(x,z)?dublinBlocked(...toDublin(x,z)):inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.skateBlocked(x,z,owner)};
- let rural=false,dublinWorld=null,dublinPromise=null,pubWorld=null,pubPhoto=null,pubLight=null,pubSurroundings=null,pubRange=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
+ let scanReport=null,rural=false,dublinWorld=null,dublinPromise=null,pubWorld=null,pubPhoto=null,pubLight=null,pubSurroundings=null,pubRange=null,pubPromise=null,linkWorld=null,linkPromise=null,linkNearPub=false;
  function loadDublinArea(){
   if(dublinPromise)return dublinPromise;
   dublinPromise=import('./dublin-scene.js').then(m=>{
@@ -306,6 +307,51 @@ async function start(){
    return dublinWorld;
   }).catch(e=>{console.error('dublin build failed',e);dublinPromise=null;return null;});
   return dublinPromise;
+ }
+
+ // Parkour onto the pub: the map data has no roof there, so the scene's own
+ // geometry is scanned for walkable tops and registered as roof surfaces. This
+ // is the same shape a mapped roof has, so climbing and leaping work unchanged.
+ function registerScannedRoofs(root){
+  if(!root||!world?.addRoofSurface)return 0;
+  // Scan the pub building itself. Anchoring on the cluster of roof-height
+  // geometry drifted between loads, so the named building is the target.
+  const report={candidates:0,surfaces:0,added:0,samples:0,found:false};scanReport=report;
+  const building=root.getObjectByName("Man O'War pub")??root;
+  report.found=!!root.getObjectByName("Man O'War pub");
+  root.updateMatrixWorld(true);
+  const whole=new T.Box3().setFromObject(building),minY=whole.min.y+1.2;
+  const candidates=[],scan=new T.Box3();
+  scan.copy(whole);
+  building.traverse(o=>{
+   if(!o.isMesh||o.isInstancedMesh)return;
+   const b=new T.Box3().setFromObject(o);
+   if(b.max.y<minY)return;
+   candidates.push(o);
+  });
+  report.candidates=candidates.length;report.minY=+minY.toFixed(2);report.playerY=+pos.y.toFixed(2);
+  if(!candidates.length)return 0;
+  const started=performance.now();
+  const ray=new T.Raycaster(),dir=new T.Vector3(0,-1,0),origin=new T.Vector3();
+  ray.far=80;
+  const probe=(x,z)=>{
+   origin.set(x,scan.max.y+12,z);ray.set(origin,dir);
+   // A roof has to stand clear of the ground under it, or the hillside itself
+   // would register as one enormous walkable top.
+   const clear=grid.terrain(x,z)+1.2;
+   for(const hit of ray.intersectObjects(candidates,false))if(hit.point.y>=minY&&hit.point.y>=clear)return hit.point.y;
+   return null;
+  };
+  const area={minX:scan.min.x,maxX:scan.max.x,minZ:scan.min.z,maxZ:scan.max.z};
+  let added=0,probes=0,hits=0,firstHit=null;
+  const probeRaw=probe;
+  const counted=(x,z)=>{probes++;const y=probeRaw(x,z);if(Number.isFinite(y)){hits++;if(!firstHit)firstHit=[+x.toFixed(1),+z.toFixed(1),+y.toFixed(2)];}return y;};
+  for(const surface of scanSurfaces('pub',{...area,step:.8,probe:counted,minY,maxRise:1.7,minCells:3})){
+   if(world.addRoofSurface(surface,area)){added++;report.list=(report.list||[]).concat([{id:surface.id,low:+surface.low.toFixed(1),high:+surface.high.toFixed(1),cells:surface.cells,edges:surface.edges.length}]);}
+  }
+  report.ms=Math.round(performance.now()-started);
+  report.surfaces=added;report.samples=probes;report.hits=hits;report.hitSample=firstHit;
+  return added;
  }
  function loadPubArea(){
   if(pubPromise)return pubPromise;
@@ -317,6 +363,7 @@ async function start(){
    pubRange=addManowarRange(pubWorld.root,quality,localLightGain);
    pubLight=addManowarLightShafts(pubWorld.root,quality,airState.uLowSun);
    inlandRidge(pubWorld.root);
+   registerScannedRoofs(pubWorld.root);
    switchArea(flying?flyer.x:pos.x,flying?flyer.z:pos.z);
    return pubWorld;
   }).catch(()=>{pubPromise=null;return null;});
@@ -968,7 +1015,14 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
     else if(parkour.kind==='roof-drop'){const q=roofDropPose(parkour,t);pos.set(q.x,q.y,q.z);}
     else{pos.x=T.MathUtils.lerp(parkour.fromX,parkour.x,progress);pos.z=T.MathUtils.lerp(parkour.fromZ,parkour.z,progress);pos.y=T.MathUtils.lerp(parkour.fromY,parkour.y,progress)+Math.sin(t*Math.PI)*parkour.arc;}
     face=parkour.yaw!==undefined?Math.PI-parkour.yaw:Math.atan2(parkour.x-parkour.fromX,parkour.z-parkour.fromZ);vMode=parkour.kind||(parkour.climb?'climb':'vault');vPhase=t;
-    if(t>=1){const mode=parkour.kind;if(Object.hasOwn(parkour,'roofTarget'))roofFeet=parkour.roofTarget;parkour=null;if(challenge.current)recordChallengeLanding(mode);vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(roofFeet?'rock':mode==='jump'||mode==='roof-drop'?boardGroundAt(pos.x,pos.z):'rock',2);}
+    if(t>=1){const mode=parkour.kind;if(Object.hasOwn(parkour,'roofTarget'))roofFeet=parkour.roofTarget;
+     // A climb that ends on top of a scanned roof should leave the player standing
+     // on it, not falling through geometry the map data never described.
+     if(!roofFeet){
+      const landed=[...world.roofsNear?.(pos.x,pos.z)??[]].find(r=>r.inside(pos.x,pos.z)&&Math.abs(pos.y-r.heightAt(pos.x,pos.z))<.62&&roofWalkable(r,pos.x,pos.z,parkourWorld));
+      if(landed){roofFeet=landed;pos.y=landed.heightAt(pos.x,pos.z);}
+     }
+     parkour=null;if(challenge.current)recordChallengeLanding(mode);vaultAfter=clock+(mode==='jump'?.24:.44);audio.foot(roofFeet?'rock':mode==='jump'||mode==='roof-drop'?boardGroundAt(pos.x,pos.z):'rock',2);}
    } else {
     function pass(x,z){if(roofFeet)return roofWalkable(roofFeet,x,z,parkourWorld)&&Math.abs(footLevel(x,z)-footLevel(pos.x,pos.z))<.30;return !afloat(x,z)&&(gamePassable(grid,x,z,world.blocks)&&Math.abs(grid.terrain(x,z)-grid.terrain(pos.x,pos.z))<(!skating&&grid.terrain(pos.x,pos.z)<=WATER+.16?1.7:.46)||!skating&&swimOk(x,z));}
     // Keep collision probes close together at the higher paved board speed.
@@ -1086,6 +1140,35 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    obstacle:short(pickObstacleJump(x,z,yaw,grid,w)),vault:short(pickVault(x,z,yaw,grid,w,true)),roof:short(pickRoofLedge(x,z,yaw,grid,w,true))};
  };
  if(debug)window.__rocks=()=>world.plants.rocks;
+ if(debug)window.__meshGroups=(gi)=>{const c=scene.children[gi];if(!c)return null;const m=new Map();c.traverse(n=>{if(!n.isMesh||n.isInstancedMesh)return;const g=n.geometry,mat=Array.isArray(n.material)?n.material[0]:n.material;const verts=g?.attributes?.position?.count??0;const k=`${verts}v|${mat?.type??''}|${mat?.color?.getHexString?.()??''}|${n.castShadow?'s':''}`;const e=m.get(k)||{key:k,count:0,names:new Set()};e.count++;if(n.name)e.names.add(n.name);m.set(k,e);});return [...m.values()].map(e=>({key:e.key,count:e.count,names:[...e.names].slice(0,3)})).sort((a,b)=>b.count-a.count).slice(0,10);};
+ if(debug)window.__meshes=(gi)=>{const c=scene.children[gi];if(!c)return null;const m=new Map();c.traverse(n=>{if(n.isMesh||n.isInstancedMesh){const k=n.name||n.type;const e=m.get(k)||{name:k,count:0,inst:n.isInstancedMesh?n.count:0};e.count++;m.set(k,e);}});return [...m.values()].sort((a,b)=>b.count-a.count).slice(0,12);};
+ if(debug)window.__ledgeTry=(x,z,yaw,sprint=false)=>{
+  const grid2=grid,w=parkourWorld,vx=Math.sin(yaw),vz=-Math.cos(yaw),from=grid2.terrain(x,z),out=[];
+  const cross=(ax,az,bx,bz)=>ax*bz-az*bx;
+  for(const roof of w.roofsNear?.(x,z)??[]){
+   if(roof.inside(x,z)){out.push({roof:roof.id,why:'already on it'});continue;}
+   for(const {a,b,dx,dz,length,ux,uz} of roof.edges){
+    if(length<1.12){out.push({roof:roof.id,why:'edge short',length:+length.toFixed(2)});continue;}
+    const det=cross(vx,vz,dx,dz);
+    if(Math.abs(det)<length*.78){out.push({roof:roof.id,why:'not crossing',det:+det.toFixed(2)});continue;}
+    const ax=a[0]-x,az=a[1]-z,d=cross(ax,az,dx,dz)/det,u=cross(ax,az,vx,vz)/det;
+    if(d<.28||d>1.85||u*length<.43||(1-u)*length<.43){out.push({roof:roof.id,why:'approach',d:+d.toFixed(2)});continue;}
+    const hx=x+vx*d,hz=z+vz*d;
+    let nx=-uz,nz=ux;
+    if(!roof.inside(hx+nx*.15,hz+nz*.15)){nx=-nx;nz=-nz;}
+    if(vx*nx+vz*nz<.78){out.push({roof:roof.id,why:'facing'});continue;}
+    const top=roof.heightAt(hx,hz),rise=top-from;
+    if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)){out.push({roof:roof.id,why:'rise',rise:+rise.toFixed(2)});continue;}
+    const landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
+    if(Math.abs(y-top)>(roof.pitched?.85:.49)){out.push({roof:roof.id,why:'landing height',delta:+(y-top).toFixed(2)});continue;}
+    if(!roofWalkable(roof,landX,landZ,w)){out.push({roof:roof.id,why:'landing not walkable',delta:+(y-top).toFixed(2)});continue;}
+    out.push({roof:roof.id,ok:true,top:+top.toFixed(2),rise:+rise.toFixed(2)});
+   }
+  }
+  return out.slice(0,14);
+ };
+ if(debug)window.__roofProbe=(x,z)=>[...world.roofsNear?.(x,z)??[]].map(r=>({id:r.id,inside:r.inside(x,z),h:+r.heightAt(x,z).toFixed(2),clear:r.clear(x,z),walk:roofWalkable(r,x,z,parkourWorld),blocksExcept:world.blocksExceptRoof(x,z,r.id),blocks:world.blocks(x,z)}));
+ if(debug)window.__scan=()=>scanReport;
  if(debug)window.__draws=()=>scene.children.map((c,i)=>{let meshes=0,instanced=0,hidden=0;c.traverse(n=>{if(n.isInstancedMesh)instanced++;else if(n.isMesh){if(n.visible)meshes++;else hidden++;}});return {i,name:c.name||c.type,visible:c.visible,meshes,instanced,hidden};}).sort((a,b)=>b.meshes-a.meshes);
  if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{
   const roof=[...world.roofsNear?.(x,z)??[]].find(r=>r.inside(x,z));
