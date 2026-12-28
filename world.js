@@ -493,7 +493,9 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
    const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;roofProps.push([x-.8,z+.5,.67]);
    mesh(group,potGeo,potMat,x-.8,eaves+1.24,z+.5);
   }
-  if(h<=3.0)building.roof=makeRoofSurface(id,vertices,gable?(x,z)=>eaves+gable.height(x,z):()=>eaves+.06,roofProps);
+  // Register a walkable top for every low building, not just the tiny ones, so a
+  // player on a low roof can step up to the next section instead of hitting a wall.
+  if(h<=4.6)building.roof=makeRoofSurface(id,vertices,gable?(x,z)=>eaves+gable.height(x,z):()=>eaves+.06,roofProps);
  }
  const addSkate=(kind,points,owner)=>{const t=skateTrack(kind,points,owner);if(t)skateTracks.push(t);};
  const fenceLocations=new Set(),{junctions,rails}=roadJunctions(data,grid);
