@@ -19,6 +19,7 @@ import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolutio
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
 import {closeToRoofEdge,pickRoofDeparture,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
+import { makeTopProbe, planProbeClimb } from './parkour-probe.js';
 import { walkers } from './visitors.js';
 import { pierSurface, pierApproach, harbour, shoals } from './harbour.js';
 import data from './osm-red-island.json';
@@ -368,6 +369,13 @@ async function start(){
  const fishing=shoals(scene,ground,compact),quay=harbour(scene,pier,maps,ground,approach,nightFeatures);
  const afloat=(x,z)=>quay.hazards.some(h=>(x-h.x)**2+(z-h.z)**2<h.r*h.r),parkourWorld={...world,unsafe:afloat};
  // A building occupies its whole column, so the camera is not allowed inside it at any height.
+ // The jump planner can measure a wall from the geometry, so walls that never
+ // carried a vault or mantle flag are climbable too.
+ const topProbe=makeTopProbe(scene,9,camera);
+ const probeClimb=(x,z,yaw)=>{
+  const plan=planProbeClimb(x,z,yaw,grid.terrain(x,z),{top:topProbe,blocks:(a,b)=>world.blocks(a,b)||afloat(a,b),passable:(a,b)=>!afloat(a,b)&&gamePassable(grid,a,b,world.blocks)});
+  return plan&&!plan.ledge?plan:null;
+ };
  const solidAbove=(x,z)=>inDublin(x,z)?dublinBlocked(...toDublin(x,z)):inManowar(x,z)?manowarBlocked(...toManowar(x,z)):inLink(x,z)?linkBlocked(x,z):coast.solidColumn?.(x,z)??false;
  const routes=walkRoutes(data,grid,world.blocks),visitors=walkers(scene,routes,grid,compact),deck=skateDeck(scene),straps=boardCarryStraps(character.packSocket),contactShadow=dustShadow(scene,sunDir);
 const zombies=createZombies(scene,{grid,world,toast});
@@ -936,7 +944,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
      }
      else{
       const obstacle=bikeRiding?(pickMantle(pos.x,pos.z,heading,grid,parkourWorld)??pickVault(pos.x,pos.z,heading,grid,parkourWorld,true)):pickObstacleJump(pos.x,pos.z,heading,grid,parkourWorld)??pickRoofLedge(pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35);
-      beginVault(obstacle??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
+      beginVault(obstacle??probeClimb(pos.x,pos.z,heading)??pickHop(pos.x,pos.z,heading,pace,grid,{blocks:(x,z)=>world.blocks(x,z)||afloat(x,z)},sprintJumpHeld));
      }
     }
    }
@@ -1077,6 +1085,13 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    obstacle:short(pickObstacleJump(x,z,yaw,grid,w)),vault:short(pickVault(x,z,yaw,grid,w,true)),roof:short(pickRoofLedge(x,z,yaw,grid,w,true))};
  };
  if(debug)window.__rocks=()=>world.plants.rocks;
+ if(debug)window.__climbPlan=(x,z,yaw)=>probeClimb(x,z,yaw);
+ if(debug)window.__topAt=(x,z,minY)=>topProbe(x,z,minY);
+ if(debug)window.__roofs=(x,z)=>[...world.roofsNear?.(x,z)??[]].map(r=>{
+  let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity;
+  for(const e of r.edges){for(const p of [e.a,e.b]){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[1]);z1=Math.max(z1,p[1]);}}
+  return {id:r.id,y:r.heightAt(x,z),inside:r.inside(x,z),box:[+x0.toFixed(1),+z0.toFixed(1),+x1.toFixed(1),+z1.toFixed(1)]};
+ });
  if(debug)window.__benches=()=>world.benches;
  if(debug)window.__setLight=setLight;
  if(debug)window.__zombies=zombies;
