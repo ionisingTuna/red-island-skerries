@@ -25,9 +25,10 @@ export function roofWalkable(roof,x,z,world){
  });
 }
 
-export function pickRoofLedge(x,z,yaw,grid,world,sprint=false){
- const from=grid.terrain(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
- if(!gamePassable(grid,x,z,world.blocks)||world.unsafe?.(x,z))return null;
+export function pickRoofLedge(x,z,yaw,grid,world,sprint=false,feetY=null){
+ const from=feetY??grid.terrain(x,z),onRoof=feetY!==null&&Math.abs(feetY-grid.terrain(x,z))>.05,vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!onRoof&&(!gamePassable(grid,x,z,world.blocks)||world.unsafe?.(x,z)))return null;
+ if(onRoof&&world.unsafe?.(x,z))return null;
  let best=null;
  for(const roof of world.roofsNear?.(x,z)??[]){
   if(roof.inside(x,z))continue;
@@ -44,8 +45,11 @@ export function pickRoofLedge(x,z,yaw,grid,world,sprint=false){
    if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
    const gripX=hx-nx*.40,gripZ=hz-nz*.40,landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
    if(Math.abs(y-top)>.49||!roofWalkable(roof,landX,landZ,world))continue;
+   // From a roof top the approach crosses open air, so only the far side has to be
+   // ground the player could stand on.
    const safe=(p,q)=>[-.21,0,.21].every(s=>{
     const i=p+ux*s,j=q+uz*s;
+    if(onRoof)return !roof.inside(i,j)&&!world.unsafe?.(i,j)&&!world.blocksExceptRoof(i,j,roof.id);
     return !roof.inside(i,j)&&!world.unsafe?.(i,j)&&gamePassable(grid,i,j,(a,b)=>world.blocksExceptRoof(a,b,roof.id))&&Math.abs(grid.terrain(i,j)-from)<.46;
    });
    const checks=Array.from({length:7},(_,i)=>i/6);
