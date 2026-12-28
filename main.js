@@ -748,7 +748,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   const lighter=graphicsMode==='fast'||adaptiveStep>1;
   shadowToggle.disabled=!shadowAvailable();renderer.shadowMap.enabled=shadowAvailable()&&shadowToggle.checked&&lit.direct>.4;
   forceShadow=true;world.plants.setLite(lighter);water.uniforms.uLite.value=lighter?1:0;
-  graphicsStatus.textContent=root.lang==='ga'?`Scála rindreála: ${Math.round(ratio*100)}%. Ní athraíonn socruithe an tsolais ná na haimsire.`:`${Math.round(ratio*100)}% render scale${graphicsMode==='auto'&&adaptiveStep?' (Auto reduced it)':''}. Light and weather settings stay the same.`;
+  graphicsStatus.textContent=root.lang==='ga'?`Scála rindreála: ${Math.round(ratio*100)}%. Ní athraíonn socruithe an tsolais ná na haimsire.`:`${Math.round(ratio*100)}% render scale${adaptiveStep?' (reduced to hold frame rate)':''}. Light and weather settings stay the same.`;
   for(const b of $('graphicsChoices').children)b.setAttribute('aria-pressed',String(b.dataset.graphics===graphicsMode));
  }
  function setGraphics(id){
@@ -863,10 +863,12 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   if(challenge.current&&!stopped){if(swimming||Math.hypot(pos.x-challenge.course.start.x,pos.z-challenge.course.start.z)>22)endChallenge();else challenge.advance(elapsedTrial);}
   if(reduced)boardOut=Number(skating);else if(!stopped)boardOut=skating?Math.min(1,boardOut+dt/.33):Math.max(0,boardOut-dt/.40);
   if(stopped){frameInactive=true;}else if(frameInactive){adapt.reset();frameInactive=false;}
-  else if(graphicsMode==='auto'&&!low){
-   const change=adapt.sample(frame*1000,adaptiveStep>0);
-   if(change<0&&ratio>.55||change>0&&adaptiveStep>0){
-    adaptiveStep-=change;ratio=Math.max(.55,baseRatio('auto',compact,devicePixelRatio,low)*.81**adaptiveStep);syncGraphics();syncCloud();resize();
+  else if((graphicsMode==='auto'||graphicsMode==='high')&&!low){
+   // High keeps every visual setting but scales its own resolution, so a laptop
+   // that cannot hold 60 loses sharpness rather than detail.
+   const change=adapt.sample(frame*1000,adaptiveStep>0),floor=graphicsMode==='high'?.85:.55;
+   if(change<0&&ratio>floor+.001||change>0&&adaptiveStep>0){
+    adaptiveStep-=change;ratio=Math.max(floor,baseRatio(graphicsMode,compact,devicePixelRatio,low)*.90**adaptiveStep);syncGraphics();syncCloud();resize();
    }
   }
   let dx=0,dz=0,intentX=0,intentZ=0,sprintJumpHeld=false;
@@ -912,7 +914,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   let vMode=skating?'skate':'walk';
   if(flying){flyer.x=clamp(flyer.x+dx*dt,-2280,2280);flyer.z=clamp(flyer.z+dz*dt,-2280,2280);
    const floor=Math.max(WATER,inFlightGrid(flyer.x,flyer.z)?grid.terrain(flyer.x,flyer.z):WATER);
-   flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(7,floor+flyHeight),flying&&sprint?7:6,dt);
+   const flyFast=keys.has('shift')||running||pad?.sprint;
+   flyer.y=T.MathUtils.damp(flyer.y,inspectionAltitude??Math.max(7,floor+flyHeight),flyFast?7:6,dt);
   }else{
    prev.copy(pos);
    let vPhase=boardPhase,gaitMetres=0,boardPose=null;roofGrip=null;
@@ -1029,7 +1032,7 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   }
   const seaTime=motionClock*seaMotionRate;
   let fishCount=0;if(pubWorld?.root.visible){pubWorld.update();pubPhoto?.update(clock);pubLight?.update(clock,sunDir,camera);pubSurroundings?.update(clock);}if(coast.root.visible){visitors.update(clock,camera.position,capture);quay.update(clock,seaTime);fishCount=fishing.update(clock,camera.position,graphicsMode!=='fast'&&adaptiveStep<2,camera,capture);}
-  if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>1.8||Math.abs(pos.z-sun.target.position.z)>1.8)){forceShadow=false;shiftShadow();}
+  if(renderer.shadowMap.enabled&&(forceShadow||Math.abs(pos.x-sun.target.position.x)>3.0||Math.abs(pos.z-sun.target.position.z)>3.0)){forceShadow=false;shiftShadow();}
   const wasLookout=lookoutZoom.active;
   const targetZoomFov=lookoutZoom.step(dt,{reduced,blocked:stopped});
   // A little lens stretch at speed, so sprinting and skating read faster than

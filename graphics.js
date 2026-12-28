@@ -5,7 +5,10 @@ export const QUALITY_STORAGE_KEY='red-island-graphics-v1';
 export function baseRatio(mode,compact,dpr,software=false){
  if(mode==='fast')return Math.min(dpr,compact?.64:.70);
  if(software)return .70;
- return Math.min(dpr,compact?(mode==='high'?1.30:1.15):(mode==='high'?1.65:1.5));
+ // Retina screens ask for two device pixels per CSS pixel, which quadruples the
+ // shading cost for very little visible gain on a heavy scene. Cap the internal
+ // resolution so a 2018 laptop GPU still holds 60.
+ return Math.min(dpr,compact?(mode==='high'?1.05:.95):(mode==='high'?1.35:1.15));
 }
 // Lower quality promptly under pressure, but only try a higher quality after
 // a long smooth spell. A failed recovery waits longer before trying again.
