@@ -148,8 +148,11 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
  const postcardMarkers=POSTCARDS.map(p=>{
   const g=register(new T.Group(),p.x,p.z);
   const groundY=grid.terrain(p.x,p.z);
+  // The flat ring on the grass went: it read as an unexplained hoop to walk
+  // around rather than a viewpoint. The postcard on its post marks the spot.
   const ring=mesh(g,new T.TorusGeometry(1.15,.07,8,32),0xddbf87,p.x,groundY+.16,p.z);
   ring.rotation.x=Math.PI/2;ring.material=new T.MeshBasicMaterial({color:0xddbf87});
+  ring.visible=false;
   // The card used to float a metre and a half over the marker with nothing
   // holding it up, which read as a pale pane hanging beside the buildings.
   // It now sits on a short post at the edge of its ring.
@@ -291,7 +294,7 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   if(near&&!state.postcards.includes(near.id))collected=near;
   postcardMarkers.forEach(m=>{
    const done=state.postcards.includes(m.id);
-   m.ring.material.color.set(done?0x69a86b:state.colourblind?0x56b4e9:0xddbf87);
+   m.ring.material.color.set(done?0x69a86b:state.colourblind?0x56b4e9:0xddbf87);m.ring.visible=false;
    m.card.rotation.y=time*.55*motion;m.group.visible=!capture&&!shouldCull(Math.hypot(pos.x-m.x,pos.z-m.z),quality());
   });
   // Bike follows the rider and wheels turn with speed.
