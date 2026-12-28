@@ -72,6 +72,33 @@ export function roofClimbPose(p,t){
   grip,stage:t<.27?'jump':t<.36?'hang':t<.65?'pull':t<.86?'over':'land'};
 }
 
+// Two flat roofs at a similar height with a gap between them is a leap, not a
+// climb: run off the edge and land on the neighbouring roof.
+export function pickRoofLeap(roof,x,z,yaw,grid,world,sprint=false){
+ if(!roof)return null;
+ const start=roof.heightAt(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!Number.isFinite(start)||world.unsafe?.(x,z))return null;
+ const maxGap=sprint?3.6:2.4;
+ let edge=0;
+ for(let d=.1;d<=12;d+=.1){
+  const px=x+vx*d,pz=z+vz*d;
+  if(roof.inside(px,pz)){edge=d;continue;}
+  if(!edge)return null;
+  const gap=d-edge;
+  if(gap<.2)continue;
+  if(gap>maxGap)break;
+  for(const other of world.roofsNear?.(px,pz)??[]){
+   if(other===roof||!other.inside(px,pz))continue;
+   const top=other.heightAt(px,pz),rise=top-start;
+   if(!Number.isFinite(top)||rise>1.45||rise<-3.3)continue;
+   if(!roofWalkable(other,px,pz,world))continue;
+   if(world.unsafe?.(px,pz))continue;
+   return {kind:'jump',x:px,z:pz,y:top,yaw,arc:Math.max(sprint?1.62:1.32,rise+.42),duration:sprint?.81:.70,sprintHop:Boolean(sprint),roofTarget:other};
+  }
+ }
+ return null;
+}
+
 // The edge is firm under normal walking. Jump inward for a hop, or jump
 // outward to a verified dry landing; falling through a blocked wall is never an exit.
 export function pickRoofDeparture(roof,x,z,yaw,pace,grid,world,sprint){

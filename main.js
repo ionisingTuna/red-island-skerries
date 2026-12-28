@@ -17,7 +17,7 @@ import { addManowarRange } from './manowar-range.js';
 import { addManowarLightShafts } from './manowar-light.js';
 import {qualityChoices,qualityId,QUALITY_STORAGE_KEY,baseRatio,adaptiveResolution} from './graphics.js';
 import { preloadTrailCharacter, trailCharacter, skateDeck, boardCarryStraps, dustShadow } from './trail-character.js';
-import {closeToRoofEdge,pickRoofDeparture,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
+import {closeToRoofEdge,pickRoofDeparture,pickRoofLeap,pickRoofLedge,roofClimbPose,roofDropPose,roofWalkable} from './roof-parkour.js';
 import { WALK_PACE, SPRINT_PACE, BOARD_TOP, walkRoutes, rideStep, pickVault, autoVaultPlan, pickMantle, pickObstacleJump, mantlePose, pickHop, makeSkateSurface, boardSurfaces } from './mobility.js';
 import { makeTopProbe, planProbeClimb } from './parkour-probe.js';
 import { walkers } from './visitors.js';
@@ -940,7 +940,8 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
       // On a roof top, a jump first looks for a higher roof within reach, so the
       // player can step up to the next section, and only then looks for a way down.
       const up=pickRoofLedge(pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35,footLevel(pos.x,pos.z));
-      beginVault(up&&up.roofTarget!==roofFeet?up:pickRoofDeparture(roofFeet,pos.x,pos.z,heading,pace,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35));
+      const leap=pickRoofLeap(roofFeet,pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35);
+      beginVault(up&&up.roofTarget!==roofFeet?up:leap??pickRoofDeparture(roofFeet,pos.x,pos.z,heading,pace,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35));
      }
      else{
       const obstacle=bikeRiding?(pickMantle(pos.x,pos.z,heading,grid,parkourWorld)??pickVault(pos.x,pos.z,heading,grid,parkourWorld,true)):pickObstacleJump(pos.x,pos.z,heading,grid,parkourWorld)??pickRoofLedge(pos.x,pos.z,heading,grid,parkourWorld,sprintJumpHeld&&pace>WALK_PACE*1.35);
@@ -1085,6 +1086,26 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
    obstacle:short(pickObstacleJump(x,z,yaw,grid,w)),vault:short(pickVault(x,z,yaw,grid,w,true)),roof:short(pickRoofLedge(x,z,yaw,grid,w,true))};
  };
  if(debug)window.__rocks=()=>world.plants.rocks;
+ if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{
+  const roof=[...world.roofsNear?.(x,z)??[]].find(r=>r.inside(x,z));
+  if(!roof)return {why:'no roof here'};
+  const start=roof.heightAt(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw),trace=[];let edge=0;
+  for(let d=.1;d<=4.1;d+=.1){
+   const px=x+vx*d,pz=z+vz*d;
+   if(roof.inside(px,pz)){edge=d;continue;}
+   if(!edge)return {why:'not on roof along heading',trace};
+   const gap=d-edge;
+   if(gap>3.6)break;
+   const near=[...world.roofsNear?.(px,pz)??[]];
+   for(const other of near){
+    if(other===roof||!other.inside(px,pz))continue;
+    const top=other.heightAt(px,pz),diff=top-start,walk=roofWalkable(other,px,pz,world);
+    trace.push({d:+d.toFixed(1),gap:+gap.toFixed(1),other:other.id,diff:+diff.toFixed(2),walk,unsafe:world.unsafe?.(px,pz)});
+    if(diff<=1.45&&diff>=-3.3&&walk&&!world.unsafe?.(px,pz))return {ok:true,x:+px.toFixed(1),z:+pz.toFixed(1),top:+top.toFixed(2),trace};
+   }
+  }
+  return {why:'no leap found',trace};
+ };
  if(debug)window.__climbPlan=(x,z,yaw)=>probeClimb(x,z,yaw);
  if(debug)window.__topAt=(x,z,minY)=>topProbe(x,z,minY);
  if(debug)window.__roofs=(x,z)=>[...world.roofsNear?.(x,z)??[]].map(r=>{
