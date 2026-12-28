@@ -31,9 +31,15 @@ export function mergeStaticGroup(root, { minCount = 4 } = {}) {
   const toLocal = new T.Matrix4().copy(root.matrixWorld).invert();
   const buckets = new Map();
   let before = 0;
+  const animated = o => {
+    // Anything the game moves each frame has to stay its own object, or the bake
+    // would freeze it in place.
+    for (let p = o; p; p = p.parent) if (p.userData?.dynamic) return true;
+    return false;
+  };
   root.traverse(o => {
     if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
-    if (Array.isArray(o.material)) return;
+    if (Array.isArray(o.material) || animated(o)) return;
     if (!mergeable(o.geometry) || !finite(o.geometry)) return;
     before++;
     const key = `${o.material.uuid}|${Boolean(o.geometry.index)}|${o.castShadow ? 1 : 0}${o.receiveShadow ? 1 : 0}`;

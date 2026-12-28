@@ -1243,6 +1243,12 @@ const livingWorld=livingWorldRef=createLivingWorld(scene,{grid,toast,subtitle,ca
   });
   return out;
  };
+ if(debug){let snap=null;window.__movingMeshes=()=>{
+  const now=[];scene.traverse(o=>{if(o.isMesh||o.isInstancedMesh){const v=new T.Vector3();o.getWorldPosition(v);now.push([o.uuid,v.x,v.y,v.z]);}});
+  if(!snap){snap=now;return {sampled:now.length,moved:0};}
+  let moved=0;for(let i=0;i<Math.min(snap.length,now.length);i++){const a=snap[i],b=now[i];if(a[0]===b[0]&&(Math.abs(a[1]-b[1])>.002||Math.abs(a[2]-b[2])>.002||Math.abs(a[3]-b[3])>.002))moved++;}
+  const out={sampled:now.length,moved};snap=null;return out;
+ };}
  if(debug)window.__scan=()=>scanReport;
  if(debug)window.__draws=()=>scene.children.map((c,i)=>{let meshes=0,instanced=0,hidden=0;c.traverse(n=>{if(n.isInstancedMesh)instanced++;else if(n.isMesh){if(n.visible)meshes++;else hidden++;}});return {i,name:c.name||c.type,visible:c.visible,meshes,instanced,hidden};}).sort((a,b)=>b.meshes-a.meshes);
  if(debug)window.__leapTry=(x,z,yaw,sprint=false)=>{
