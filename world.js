@@ -923,6 +923,16 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
   }
   return found;
  };
+ // Roofs found by scanning the scene's own geometry are registered here, so
+ // parkour works on buildings the map data never described.
+ const addRoofSurface=(roof,bounds)=>{
+  if(!roof||!bounds)return null;
+  const b={buildingId:roof.id,roof,minX:bounds.minX,maxX:bounds.maxX,minZ:bounds.minZ,maxZ:bounds.maxZ,test:(x,z)=>roof.inside(x,z)};
+  for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
+   const k=ix+','+iz;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);
+  }
+  return b;
+ };
  const skateBlocked=(x,z,owner)=>locals(x,z).some(b=>b.skateOwner!==owner&&occupied(b,x,z));
  const vaultable=(x,z)=>{const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
  const vaultContact=(x,z,dx,dz)=>{
@@ -953,5 +963,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality,build.blockers);
  bucketBlockers();
- return {benches:{solid:build.benchSolids||0,sample:build.benchSample||null},root:group,blocks,solidColumn,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
+ return {benches:{solid:build.benchSolids||0,sample:build.benchSample||null},root:group,blocks,solidColumn,addRoofSurface,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
 }
