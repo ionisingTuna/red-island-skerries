@@ -68,9 +68,9 @@ export function hiker(scene,wetness={value:0}){
   if(lastWet!==wetness.value){lastWet=wetness.value;M.warm.color.copy(shoulderColour).multiplyScalar(1.-lastWet*.32);}
   root.rotation.y += angleDifference(root.rotation.y,yaw)*(1-Math.exp(-13*dt));
   blend=T.MathUtils.damp(blend,saturate(speed/.92,0,1),13,dt);
-  const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.22+speed*.46;
+  const sprint=saturate((speed-3.45)/2.9,0,1), cadence=1.12+speed*.34;
   if(blend>.10)phase+=dt*cadence*.5;
-  const t=phase*Math.PI*2, reach=(.23+Math.min(speed,3.4)*.037+sprint*.105)*blend;
+  const t=phase*Math.PI*2, reach=(.23+Math.min(speed,3.4)*.041+sprint*.175)*blend;
   const bob=(.023+sprint*.048)*blend, stance=.63-sprint*.20;
   main.position.y=-.037*blend+Math.sin(t*2-.4)*bob;
   main.position.x=Math.sin(t)*blend*.018;
@@ -87,7 +87,7 @@ export function hiker(scene,wetness={value:0}){
    a.hip.rotation.x=-hip*blend;a.knee.rotation.x=bend*blend;
    a.boot.rotation.x=-(a.hip.rotation.x+a.knee.rotation.x)+(strike-main.rotation.x)*blend;
    const arm=Math.cos(t+j*Math.PI);
-   a.shoulder.rotation.x=arm*(.34+sprint*.38)*blend;
+   a.shoulder.rotation.x=arm*(.38+sprint*.52)*blend;
    a.elbow.rotation.x=-.08-(.20+sprint*.77+Math.max(0,-arm)*.20)*blend;
   }
   if(mode==='roof-grab'){
@@ -95,6 +95,22 @@ export function hiker(scene,wetness={value:0}){
    const tuck=Math.sin(Math.PI*saturate((movePhase-.32)/.68,0,1));
    main.rotation.x=.23*tuck;
    for(const [i,a] of axes.entries()){a.shoulder.rotation.x=-2.32*rise;a.elbow.rotation.x=.38*rise;a.hip.rotation.x=-(.70+i*.16)*tuck;a.knee.rotation.x=.86*tuck;}
+   return false;
+  }
+  if(mode==='jump'||mode==='roof-drop'){
+   // Airborne: the lead knee drives up, the trailing leg folds behind, the arms
+   // lift with the arc and reach for the landing in the last quarter.
+   const p=saturate(movePhase??0,0,1), arc=Math.sin(Math.PI*Math.min(1,p*1.06));
+   const reach=saturate((p-.72)/.28,0,1), air=(mode==='roof-drop'?.94:.84)*arc*(1-reach*.72);
+   main.rotation.x=.19*air;main.rotation.z=Math.cos(t*2)*.045*(1-reach);
+   head.rotation.x=-.10-.13*air;
+   for(const [i,a] of axes.entries()){
+    const lead=i===0;
+    const hip=(lead?-.82:.44)*air+(lead?-.20:.16)*reach, knee=(lead?1.26:1.02)*air+.22*reach;
+    a.hip.rotation.x=hip;a.knee.rotation.x=knee;a.boot.rotation.x=-(hip+knee)*.62-main.rotation.x*.35;
+    a.shoulder.rotation.x=(lead?-.92:-.44)*air-(lead?.10:.18)*reach;
+    a.elbow.rotation.x=-(.30+.72*air)-(lead?.14:.02)*reach;
+   }
    return false;
   }
   const half=Math.floor(phase*2+.001), contact=half!==lastHalf&&speed>.55;lastHalf=half;

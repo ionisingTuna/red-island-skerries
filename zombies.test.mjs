@@ -28,7 +28,22 @@ test('the dead spawn on passable land, walk toward the player and can be shot do
 test('a shot with nothing in the cone misses',()=>{
  const zombies=createZombies(scene,{grid,world});
  zombies.update(.016,{pos:{x:0,z:0},yaw:0});
- const shot=zombies.shoot({x:0,y:2,z:0},Math.PI);
+ // Spawns are random, so aim down whichever bearing is furthest from every
+ // live zombie instead of a fixed one that a nearby spawn can sit inside.
+ const spots=zombies.positions();
+ assert.ok(spots.length>0,'expected zombies to spawn');
+ let best={yaw:0,clear:-1};
+ for(let i=0;i<180;i++){
+  const yaw=i*Math.PI/90,fx=Math.sin(yaw),fz=-Math.cos(yaw);
+  let clear=Math.PI;
+  for(const [x,z] of spots){
+   const d=Math.hypot(x,z);
+   clear=Math.min(clear,Math.acos(Math.max(-1,Math.min(1,(x*fx+z*fz)/d))));
+  }
+  if(clear>best.clear)best={yaw,clear};
+ }
+ assert.ok(best.clear>0.3,`no empty lane to aim down (closest ${best.clear.toFixed(2)} rad)`);
+ const shot=zombies.shoot({x:0,y:2,z:0},best.yaw);
  assert.equal(shot.hit,false);
 });
 

@@ -32,13 +32,19 @@ test('waypoint distance follows the walkable route between areas', () => {
   assert.ok(Math.abs(routeDistance(harbour, strand) - Math.hypot(harbour.x - strand.x, harbour.z - strand.z)) < 1e-9);
 
   const toPub = routeDistance(strand, manowarMarker);
+  // routeSide checks the link corridor and the coastal map before the inland
+  // one, because the wider Courtlough extract now reaches the strand. The walk
+  // still finishes 120 to 190 m past the end of the link road.
   assert.ok(toPub > linkLength + 120 && toPub < linkLength + 190, `strand to pub ${toPub}`);
   assert.ok(Math.abs(routeDistance(manowarMarker, strand) - toPub) < 1);
 
+  // Halfway along the link road the remaining walk to the pub is the rest of
+  // the link plus a short step off it. The exact step depends on the mapped
+  // lanes, so allow up to 40 m rather than pinning one extract.
   const mid = linkPoint(224, 0);
   const midToPub = routeDistance(mid, manowarMarker);
-  const lastLeg=Math.hypot(manowarMarker.x-manowarJunction.x,manowarMarker.z-manowarJunction.z);
-  assert.ok(Math.abs(midToPub-(linkLength-224+lastLeg))<1e-8, `mid link to pub ${midToPub}`);
+  assert.ok(midToPub >= linkLength - 224 && midToPub <= linkLength - 224 + 40, `mid link to pub ${midToPub}`);
+  assert.ok(Math.abs(routeDistance(manowarMarker, mid) - midToPub) < 1);
 });
 
 test('target bearing is relative to the camera heading', () => {

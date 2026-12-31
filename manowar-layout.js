@@ -21,6 +21,7 @@ export const inManowar=(x,z,pad=0)=>{
 export const manowarStart={x:ox+30.7,z:oz-2.65,yaw:-1.34};
 export const manowarMarker={id:'manowar',name:"Man O'War pub",note:'Public roadside in front of the pub, Old Coach Road',x:ox+13,z:oz-7};
 export const manowarGarden={id:'pub-garden',name:'Pub garden',note:'Picnic tables and festoon lights opposite the Man O War',x:ox+23.5,z:oz-11};
+export const manowarRange={id:'shooting-range',name:'Courtlough shooting grounds',note:'Clay target layouts, covered stands and the high tower, north-west of the pub',x:ox-505,z:oz+855};
 export const manowarJunction={id:'coach-junction',name:'Old Coach Road junction',note:'The lane east of the pub',x:ox+18.8,z:oz-2.1};
 // First standalone north house. Keep the target on the public road rather than at a door.
 export const northHouseId=1225663222;
@@ -28,11 +29,16 @@ export const manowarNorthHouse={id:'coach-north-house',name:'North roadside hous
 export const northHouseApproach=[[-3.1,-101.5],[3.8,-101.0],[8.6,-102.7],[14.15,-102.4]];
 export const manowarStops=[manowarStart,{x:ox+18.65,z:oz+29.6,yaw:-.29},{x:ox+18.3,z:oz-34,yaw:2.98},{x:ox+53,z:oz+1.5,yaw:-1.62}];
 export function inlandRandom(x,z,random=Math.random){const pool=manowarStops.filter(p=>Math.hypot(p.x-x,p.z-z)>19);return (pool.length?pool:manowarStops)[Math.floor(random()*(pool.length||manowarStops.length))];}
+// The Courtlough extract reaches about 900 m north-west to the shooting
+// grounds. The -88 m datum shift that joins the map to the coastal frame at the
+// link road leaves that higher ground below sea level, so the northern fields
+// are graded up over 540 m. The pub and the link road keep their exact heights.
+export const manowarLift=z=>26*smooth(-80,-620,z);
 export function manowarHeight(x,z){
  const tx=clamp((x-x0)/step,0,w-1),tz=clamp((z-z0)/step,0,h-1),i=Math.min(w-2,Math.floor(tx)),j=Math.min(h-2,Math.floor(tz)),a=j*w+i,d=data.heights;
  // Datum shifted so Courtlough height joins the coastal height frame
  // at the link road instead of sitting about 88 m above it.
- return mix(mix(d[a],d[a+1],tx-i),mix(d[a+w],d[a+w+1],tx-i),tz-j)/10-88;
+ return mix(mix(d[a],d[a+1],tx-i),mix(d[a+w],d[a+w+1],tx-i),tz-j)/10-88+manowarLift(z);
 }
 // Playable and rendered terrain share this blend where the link road
 // enters Courtlough. Surveyed Courtlough height wins at the junction and

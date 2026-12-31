@@ -4,3 +4,4 @@ red-island-offline.html
 .DS_Store
 
 /dist-release/
+tmp-*.mjs

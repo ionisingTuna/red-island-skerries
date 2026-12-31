@@ -1,6 +1,7 @@
 import { BOUNDS } from './geography.js';
 import { inLink, linkLength, linkNearest, linkRoute } from './link-layout.js';
 import { inManowar, manowarJunction, manowarMarker } from './manowar-layout.js';
+import { dublinBounds } from './dublin-layout.js';
 
 // The coast, Strand Street, link road and Courtlough are one walkable
 // union. Visibility therefore uses broad overlapping ranges instead of
@@ -16,12 +17,20 @@ export function coastDistance(x, z) {
 export function areaVisibility(x, z) {
   const link = linkNearest(x, z);
   const pubDistance = Math.hypot(x - manowarMarker.x, z - manowarMarker.z);
+  // Dublin is its own region, reached by travel rather than on foot, so it is
+  // only built and shown while the walker is inside it.
+  const ddx = Math.max(dublinBounds.x0 - x, 0, x - dublinBounds.x1);
+  const ddz = Math.max(dublinBounds.z0 - z, 0, z - dublinBounds.z1);
+  const dublinDistance = Math.hypot(ddx, ddz);
   return {
+    dublin: dublinDistance <= 40,
+    buildDublin: dublinDistance <= 220,
+    dublinDistance,
     coast: coastDistance(x, z) <= 300,
     link: link.distance <= 310,
-    pub: pubDistance <= 460,
+    pub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 460,
     buildLink: link.distance <= 430 || z > 240,
-    buildPub: pubDistance <= 630 || z > 400,
+    buildPub: (inManowar(x, z) && coastDistance(x, z) > 60) || pubDistance <= 630 || z > 400,
     linkDistance: link.distance,
     linkAlong: link.along,
     pubDistance,
@@ -32,8 +41,14 @@ const linkStart = { x: linkRoute[0][0], z: linkRoute[0][1] };
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
 function routeSide(point) {
-  if (inManowar(point.x, point.z) || (point.z > 760 && point.x < -430)) return 'manowar';
+  // The Courtlough data rectangle now reaches the strand, so the inland test
+  // alone would claim coastal waypoints. Order the tests by how close each
+  // area is to the point: the link corridor, then the coastal map, then the
+  // inland map.
   if (inLink(point.x, point.z)) return 'link';
+  const { x, z } = point;
+  if (x >= BOUNDS.x0 && x <= BOUNDS.x1 && z >= BOUNDS.z0 && z <= BOUNDS.z1) return 'coast';
+  if (inManowar(x, z) || (z > 760 && x < -430)) return 'manowar';
   return 'coast';
 }
 

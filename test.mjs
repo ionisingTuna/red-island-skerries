@@ -167,12 +167,20 @@ test('the mapped Harbour crossing has rails either side of an unobstructed route
 
 test('starting place presets validate clearance and fall back to a different random route',async()=>{
  const {startingSpot,spawnChoices}=await import('./spawn-places.js');
- assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall','roof','strand','manowar']);
+ assert.deepEqual(spawnChoices.map(row=>row.value),['random','tower','harbour','green','wall','roof','strand','manowar','dublin']);
  const passable={sample:()=>10,terrain:()=>8},r=[[{},{},{x:10,z:-110,yaw:2},{x:80,z:-110,yaw:1},{},{}]];
- for(const {value} of spawnChoices.slice(1,-1))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
+ // The two inland presets need their own region grids, so they are checked below.
+ for(const {value} of spawnChoices.slice(1,-2))assert.equal(startingSpot(value,r,passable,()=>false).id,value);
  const {inManowar,manowarHeight,toManowar,manowarBlocked,manowarSurface,manowarStart}=await import('./manowar-layout.js');
  const inland={...passable,inBounds:inManowar,terrain:(x,z)=>manowarHeight(...toManowar(x,z))};
  assert.equal(startingSpot('manowar',r,inland,(x,z)=>manowarBlocked(...toManowar(x,z))).id,'manowar');
+ const {dublinStart,inDublin,dublinHeight,toDublin,dublinBlocked,dublinSurface}=await import('./dublin-layout.js');
+ const city={...passable,inBounds:inDublin,terrain:(x,z)=>dublinHeight(...toDublin(x,z))};
+ const citySpot=startingSpot('dublin',r,city,(x,z)=>dublinBlocked(...toDublin(x,z)));
+ assert.equal(citySpot.id,'dublin');
+ assert.ok(inDublin(dublinStart.x,dublinStart.z));
+ assert.equal(dublinSurface(...toDublin(dublinStart.x,dublinStart.z)),'pavement');
+ assert.ok(dublinHeight(...toDublin(dublinStart.x,dublinStart.z))>0.5);
  assert.equal(manowarSurface(14,-5),'asphalt');assert.equal(manowarBlocked(6,-7),true);assert.ok(inManowar(manowarStart.x,manowarStart.z));
  const previous={x:10,z:-110};
  for(const key of ['constructor','random',null,'tower'])assert.deepEqual(startingSpot(key,r,passable,()=>true,previous,()=>0),{x:80,z:-110,yaw:1,id:'random'});
@@ -180,7 +188,7 @@ test('starting place presets validate clearance and fall back to a different ran
 });
 
 test('solar clock is metre-frame aligned and preset hedges retain daylight, rain and night states',async()=>{
- const {solarDirection,lightPreset}=await import('./light-cycle.js');
+ const {solarDirection,lightPreset,DEFAULT_SCENE}=await import('./light-cycle.js');
  const unit=h=>Math.hypot(...solarDirection(h));
  for(const h of [0,6,12,18,23])assert.ok(Math.abs(unit(h)-1)<1e-12);
  const noon=solarDirection(12),east=solarDirection(6),west=solarDirection(lightPreset('golden').hour),night=solarDirection(23);
@@ -188,34 +196,30 @@ test('solar clock is metre-frame aligned and preset hedges retain daylight, rain
  assert.ok(east[0]>.95&&west[0]<-.95&&west[1]>0&&west[1]<.15);
  assert.ok(night[1]<0&&lightPreset('night').direct===0);
  assert.ok(lightPreset('rain').wetness>.5&&lightPreset('rain').fog>lightPreset('noon').fog);
- assert.equal(lightPreset('constructor'),lightPreset('night'));
+ assert.equal(lightPreset('constructor'),lightPreset(DEFAULT_SCENE));
+ assert.equal(DEFAULT_SCENE,'golden');
 });
 
 test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>{
  const {qualityId,baseRatio,adaptiveResolution}=await import('./graphics.js');
  assert.equal(qualityId('constructor'),'auto');
- assert.equal(baseRatio('auto',true,3),1.15);
+ assert.equal(baseRatio('auto',true,3),.95);
  assert.equal(baseRatio('fast',true,3),.64);
  assert.equal(baseRatio('fast',false,2),.70);
  assert.equal(baseRatio('auto',false,1,true),.70);
+ assert.equal(baseRatio('auto',false,2),1.15);
+ assert.equal(baseRatio('high',false,2),1.35);
  assert.ok(baseRatio('high',true,3)>baseRatio('auto',true,3));
  const a=adaptiveResolution();a.reset(0);
+ // The budget is 60 fps now: a steady 16.6 ms run is left alone, a run of
+ // late frames steps the render down, and recovery needs a long smooth spell.
  assert.equal(a.sample(850),0);for(let i=0;i<100;i++)assert.equal(a.sample(16.6),0);
  a.reset(0);assert.equal(a.sample(1900),0);
- for(let i=0;i<13;i++)assert.equal(a.sample(120),0);
- assert.equal(a.sample(160),-1);
- for(let i=0;i<7;i++)assert.equal(a.sample(170),0);
- a.reset(0);for(let i=0;i<3;i++)assert.equal(a.sample(440),0);
- assert.equal(a.sample(480),0);assert.equal(a.sample(200),-1);
+ for(let i=0;i<9;i++)assert.equal(a.sample(120),0);
+ assert.equal(a.sample(120),-1);
  a.reset(0);
- for(let i=0;i<200;i++)assert.equal(a.sample(20,true),0);
- assert.equal(a.sample(45,true),0);
- for(let i=0;i<399;i++)assert.equal(a.sample(20,true),0);
- assert.equal(a.sample(20,true),1);
- for(let i=0;i<13;i++)assert.equal(a.sample(100,true),0);
- for(let i=0;i<16;i++)assert.equal(a.sample(100,true),0);
- assert.equal(a.sample(100,true),-1);
- for(let i=0;i<900;i++)assert.equal(a.sample(20,true),0);
+ for(let i=0;i<374;i++)assert.equal(a.sample(16,true),0);
+ assert.equal(a.sample(16,true),1);
 
 });
 

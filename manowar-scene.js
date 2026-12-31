@@ -4,6 +4,7 @@ import { quayGable } from './harbour-roofs.js';
 import { thatchEaveTufts } from './thatch-detail.js';
 import { manowarData as data,manowarOffset,manowarHeight as height,courtloughLinkHeight,manowarBlocked,manowarSurface,roadWidth,northHouseId,northHouseApproach } from './manowar-layout.js';
 import { parcelStyle, seeded } from './ground-detail.js';
+import { tilingNormal } from './manowar-look.js';
 const rand=seed=>()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 const stone=[0x777b6e,0x8b8980,0x999681],grass=[0x4e5d39,0x5c6842,0x606d42,0x68724a];
 function canvasTex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;return t;}
@@ -123,7 +124,8 @@ function litGround(mat,lit,grain=false){
  mat.customProgramCacheKey=()=>grain?'court-grain':'court-light';
 }
 function fieldMesh(group,quality,lit,wetness){
- const tex=makeGroundMap(quality),m=new T.MeshStandardMaterial({map:tex,roughness:1}),edge=new T.MeshStandardMaterial({color:0x6e7950,roughness:1});litGround(m,lit,true);
+ const tex=makeGroundMap(quality),grain=tilingNormal(256,9137,2.4),m=new T.MeshStandardMaterial({map:tex,roughness:1,normalMap:grain,normalScale:new T.Vector2(.85,.85)}),edge=new T.MeshStandardMaterial({color:0x6e7950,roughness:1});
+ grain.repeat.set(110,110);litGround(m,lit,true);
  const [x0,z0,x1,z1]=data.bounds;
  function patch(a,b,c,d,nx,nz,mat){const g=new T.PlaneGeometry(c-a,d-b,nx,nz);g.rotateX(-Math.PI/2);g.translate((a+c)*.5,0,(b+d)*.5);const p=g.attributes.position,uv=g.attributes.uv;
   for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,renderedHeight(x,z));uv.setXY(i,(x-x0)/(x1-x0),1-(z-z0)/(z1-z0));}
@@ -131,7 +133,10 @@ function fieldMesh(group,quality,lit,wetness){
  }
  for(let z=z0;z<z1;z+=64)for(let x=x0;x<x1;x+=64){const hi=Math.abs(x+32)<103&&Math.abs(z+32)<121,n=hi?quality?32:16:8;patch(x,z,Math.min(x+64,x1),Math.min(z+64,z1),n,n,m);}
  // Align the apron vertices with the last 8 m survey grid line so no sky cracks show in Fly.
- const outer=835,wx=(x1-x0)/8,wz=(z1-z0)/8;
+ // The apron carries the ground past the survey edge so no sea plane or sky
+ // shows through at the horizon. It has to reach beyond the widest bound, which
+ // now runs 1080 m north to the shooting grounds.
+ const outer=Math.max(835,-x0,x1,-z0,z1)+1250,wx=(x1-x0)/8,wz=(z1-z0)/8;
  for(const [a,b,c,d,nx,nz] of [[-outer,z0,x0,z1,17,wz],[x1,z0,outer,z1,17,wz],[x0,-outer,x1,z0,wx,16],[x0,z1,x1,outer,wx,16],[-outer,-outer,x0,z0,17,16],[x1,-outer,outer,z0,17,16],[-outer,z1,x0,outer,17,16],[x1,z1,outer,outer,17,16]])patch(a,b,c,d,nx,nz,edge);
  const dryEdge=edge.color.clone();let lastWetness=-1;
  return ()=>{
@@ -172,8 +177,9 @@ function thatchTexture(){return canvasTex(512,256,(c,w,h)=>{
 function panel(group,w,h,texture,x,y,z,yaw=0){const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshStandardMaterial({map:texture,side:T.DoubleSide,roughness:.82}));m.position.set(x,y,z);m.rotation.y=yaw;group.add(m);}
 export function makeManowar(scene,quality,lit,wetness={value:0}){
  const root=new T.Group();root.name='Man O\'War, Courtlough';root.position.set(manowarOffset.x,0,manowarOffset.z);scene.add(root);const updateTerrain=fieldMesh(root,quality,lit,wetness);pubPaving(root,lit);
- const house=new T.Group();house.position.set(10.41,height(10.41,-.15)-.15,-.1);house.rotation.y=Math.PI/2+.013;house.scale.x=-1;root.add(house);
- const mat=(color,map)=>new T.MeshStandardMaterial({color,map,roughness:.94});
+ const house=new T.Group();house.name="Man O'War pub";house.position.set(10.41,height(10.41,-.15)-.15,-.1);house.rotation.y=Math.PI/2+.013;house.scale.x=-1;root.add(house);
+ const wallGrain=tilingNormal(256,4471,1.9);wallGrain.repeat.set(4,4);
+ const mat=(color,map)=>new T.MeshStandardMaterial({color,map,roughness:.94,normalMap:wallGrain,normalScale:new T.Vector2(.5,.5)});
  const wash=canvasTex(256,256,(c,w,h)=>{const r=rand(31104),p=c.createImageData(w,h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,g=234+(r()-.5)*15+Math.sin(x*.059+Math.sin(y*.062))*4+Math.sin(y*.127+x*.009)*5;p.data.set([g,g-1,g-4,255],i);}c.putImageData(p,0,0);});
  const shingle=mat(0x45434d),thatchBrow=mat(0x685341),roofPane=mat(0x354450);
  const mortar=mat(0xe9e3d4,wash),plaster=mat(0xece7d7,wash),black=mat(0x302f26),red=mat(0x822b21),sill=mat(0xa74838),wood=mat(0x675039),green=mat(0x2a503e),slate=mat(0x464e55),glass=new T.MeshStandardMaterial({color:0x3c3e37,emissive:0xd59740,emissiveIntensity:0,roughness:.31}),thatch=mat(0xd2bf9f,thatchTexture());

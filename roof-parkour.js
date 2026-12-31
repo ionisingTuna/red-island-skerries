@@ -21,13 +21,18 @@ export function roofWalkable(roof,x,z,world){
  const y=roof.heightAt(x,z);
  return Number.isFinite(y)&&footprint.every(([a,b])=>{
   const u=x+a,v=z+b;
-  return roof.clear(u,v)&&!world.unsafe?.(u,v)&&!world.blocksExceptRoof(u,v,roof.id)&&Math.abs(roof.heightAt(u,v)-y)<.126;
+  // A mapped roof is treated as flat. A roof scanned from real pitched
+  // geometry says so, and is allowed a slope of about 37 degrees across the
+  // player's footprint, which is what a gable slope actually is.
+  const slope=roof.pitched?.30:.126;
+  return roof.clear(u,v)&&!world.unsafe?.(u,v)&&!world.blocksExceptRoof(u,v,roof.id)&&Math.abs(roof.heightAt(u,v)-y)<slope;
  });
 }
 
-export function pickRoofLedge(x,z,yaw,grid,world,sprint=false){
- const from=grid.terrain(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
- if(!gamePassable(grid,x,z,world.blocks)||world.unsafe?.(x,z))return null;
+export function pickRoofLedge(x,z,yaw,grid,world,sprint=false,feetY=null){
+ const from=feetY??grid.terrain(x,z),onRoof=feetY!==null&&Math.abs(feetY-grid.terrain(x,z))>.05,vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!onRoof&&(!gamePassable(grid,x,z,world.blocks)||world.unsafe?.(x,z)))return null;
+ if(onRoof&&world.unsafe?.(x,z))return null;
  let best=null;
  for(const roof of world.roofsNear?.(x,z)??[]){
   if(roof.inside(x,z))continue;
@@ -35,17 +40,22 @@ export function pickRoofLedge(x,z,yaw,grid,world,sprint=false){
    if(length<1.12)continue;
    const det=cross(vx,vz,dx,dz);if(Math.abs(det)<length*.78)continue;
    const ax=a[0]-x,az=a[1]-z,d=cross(ax,az,dx,dz)/det,u=cross(ax,az,vx,vz)/det;
-   if(d<.51||d>1.85||u*length<.43||(1-u)*length<.43||best&&d>=best.d)continue;
+   if(d<.28||d>1.85||u*length<.43||(1-u)*length<.43||best&&d>=best.d)continue;
    const hx=x+vx*d,hz=z+vz*d;
    let nx=-uz,nz=ux;
    if(!roof.inside(hx+nx*.15,hz+nz*.15)){nx=-nx;nz=-nz;}
    if(vx*nx+vz*nz<.78||!roof.inside(hx+nx*.14,hz+nz*.14))continue;
    const top=roof.heightAt(hx,hz),rise=top-from;
-   if(!Number.isFinite(top)||rise<1.64||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
+   // A sprinting jump reaches higher: the expert parkour character can grab a
+   // ledge at eye height on the way up, which is how the pub eaves come within reach.
+   if(!Number.isFinite(top)||rise<1.34||rise>(sprint?3.24:2.94)||Math.abs(roof.heightAt(hx+ux*.20,hz+uz*.20)-roof.heightAt(hx-ux*.20,hz-uz*.20))>.14)continue;
    const gripX=hx-nx*.40,gripZ=hz-nz*.40,landX=hx+nx*.90,landZ=hz+nz*.90,y=roof.heightAt(landX,landZ);
-   if(Math.abs(y-top)>.49||!roofWalkable(roof,landX,landZ,world))continue;
+   if(Math.abs(y-top)>(roof.pitched?.85:.49)||!roofWalkable(roof,landX,landZ,world))continue;
+   // From a roof top the approach crosses open air, so only the far side has to be
+   // ground the player could stand on.
    const safe=(p,q)=>[-.21,0,.21].every(s=>{
     const i=p+ux*s,j=q+uz*s;
+    if(onRoof)return !roof.inside(i,j)&&!world.unsafe?.(i,j)&&!world.blocksExceptRoof(i,j,roof.id);
     return !roof.inside(i,j)&&!world.unsafe?.(i,j)&&gamePassable(grid,i,j,(a,b)=>world.blocksExceptRoof(a,b,roof.id))&&Math.abs(grid.terrain(i,j)-from)<.46;
    });
    const checks=Array.from({length:7},(_,i)=>i/6);
@@ -68,6 +78,55 @@ export function roofClimbPose(p,t){
   grip,stage:t<.27?'jump':t<.36?'hang':t<.65?'pull':t<.86?'over':'land'};
 }
 
+// A sprint at a wall with a ledge above the grab ceiling is a wall run: the
+// player runs up the face, and the jump handler then tries the ledge again from
+// the higher feet position.
+export function pickWallRun(x,z,yaw,grid,world,sprint,feetY=null){
+ if(!sprint)return null;
+ const from=feetY??grid.terrain(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!Number.isFinite(from)||world.unsafe?.(x,z))return null;
+ let wall=null;
+ for(let d=.40;d<=1.10;d+=.05){
+  const px=x+vx*d,pz=z+vz*d;
+  if(world.unsafe?.(px,pz)||world.blocks(px,pz)){wall=[px,pz,d];break;}
+ }
+ if(!wall)return null;
+ const [wx,wz,wd]=wall,endX=x+vx*(wd-.45),endZ=z+vz*(wd-.45),top=from+1.95;
+ // The run only exists if it finishes on a ledge: the grab is planned at press
+ // time, from the height the run reaches, so the move never leaves the player
+ // hanging on a wall with nothing above it.
+ const grab=pickRoofLedge(endX,endZ,yaw,grid,world,true,top);
+ if(!grab||!(grab.roofTarget||grab.top>top))return null;
+ return {kind:'wall-run',x:endX,z:endZ,y:top,yaw,arc:0,duration:.52,wallX:wx,wallZ:wz,wallTop:grab.top,grab};
+}
+
+// Two flat roofs at a similar height with a gap between them is a leap, not a
+// climb: run off the edge and land on the neighbouring roof.
+export function pickRoofLeap(roof,x,z,yaw,grid,world,sprint=false){
+ if(!roof)return null;
+ const start=roof.heightAt(x,z),vx=Math.sin(yaw),vz=-Math.cos(yaw);
+ if(!Number.isFinite(start)||world.unsafe?.(x,z))return null;
+ const maxGap=sprint?3.6:2.4;
+ let edge=0;
+ for(let d=.1;d<=12;d+=.1){
+  const px=x+vx*d,pz=z+vz*d;
+  if(roof.inside(px,pz)){edge=d;continue;}
+  if(!edge)return null;
+  const gap=d-edge;
+  if(gap<.2)continue;
+  if(gap>maxGap)break;
+  for(const other of world.roofsNear?.(px,pz)??[]){
+   if(other===roof||!other.inside(px,pz))continue;
+   const top=other.heightAt(px,pz),rise=top-start;
+   if(!Number.isFinite(top)||rise>1.45||rise<-3.3)continue;
+   if(!roofWalkable(other,px,pz,world))continue;
+   if(world.unsafe?.(px,pz))continue;
+   return {kind:'jump',x:px,z:pz,y:top,yaw,arc:Math.max(sprint?1.62:1.32,rise+.42),duration:sprint?.81:.70,sprintHop:Boolean(sprint),roofTarget:other};
+  }
+ }
+ return null;
+}
+
 // The edge is firm under normal walking. Jump inward for a hop, or jump
 // outward to a verified dry landing; falling through a blocked wall is never an exit.
 export function pickRoofDeparture(roof,x,z,yaw,pace,grid,world,sprint){
@@ -88,7 +147,10 @@ export function pickRoofDeparture(roof,x,z,yaw,pace,grid,world,sprint){
   if(d>3.2||d-edge>1.48)break;
   if(d-edge<.72||!worldSafeFootprint(safeDry,a,b))continue;
   const y=grid.terrain(a,b);
-  if(start-y<.28||start-y>3.34)continue;
+  // A roof can be higher than a hop down and still be a way off: six metres onto
+  // safe ground is a drop an expert parkour runner takes, and without it every
+  // roof above three metres would be refused as a dead end.
+  if(start-y<.28||start-y>6.0)continue;
   const footprintHeight=footprint.every(([u,v])=>Math.abs(grid.terrain(a+u,b+v)-y)<.27);
   if(!footprintHeight)continue;
   const [outX,outZ]=forward(edge+.48);

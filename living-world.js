@@ -14,14 +14,23 @@ function signTexture(title,body){
 }
 function postcardTexture(title){
  const c=document.createElement('canvas');c.width=384;c.height=256;const x=c.getContext('2d');
- x.fillStyle='#f6ead0';x.fillRect(0,0,384,256);
- const sky=x.createLinearGradient(0,26,0,150);sky.addColorStop(0,'#a9c9dd');sky.addColorStop(1,'#dfe9e4');
- x.fillStyle=sky;x.fillRect(26,26,332,124);
- x.fillStyle='#3d6f7a';x.fillRect(26,150,332,54);
- x.fillStyle='#5f8f7e';x.beginPath();x.moveTo(26,150);x.quadraticCurveTo(150,104,250,150);x.lineTo(26,150);x.fill();
- x.fillStyle='#c9b891';x.beginPath();x.moveTo(250,150);x.quadraticCurveTo(310,126,358,150);x.lineTo(358,150);x.fill();
- x.fillStyle='#ffffff';x.globalAlpha=.55;x.fillRect(26,196,332,6);x.globalAlpha=1;
- x.fillStyle='#17312e';x.font='bold 30px Georgia';x.textAlign='center';x.fillText(title,192,232,300);
+ // Full bleed scene with a caption strip. The old card was a small print
+ // floating in a wide cream border, which read as a blank pane from the
+ // street; the artwork now runs to every edge so the card looks like a
+ // postcard at ten metres.
+ const sky=x.createLinearGradient(0,0,0,150);
+ sky.addColorStop(0,'#8fb6cf');sky.addColorStop(.6,'#bfd6da');sky.addColorStop(1,'#e4ece6');
+ x.fillStyle=sky;x.fillRect(0,0,384,256);
+ const glow=x.createRadialGradient(296,52,4,296,52,124);
+ glow.addColorStop(0,'rgba(255,238,200,.95)');glow.addColorStop(1,'rgba(255,238,200,0)');
+ x.fillStyle=glow;x.fillRect(0,0,384,186);
+ x.fillStyle='#2f6270';x.fillRect(0,148,384,64);
+ x.fillStyle='#4f8272';x.beginPath();x.moveTo(0,152);x.quadraticCurveTo(92,94,198,150);x.lineTo(0,150);x.fill();
+ x.fillStyle='#c9b891';x.beginPath();x.moveTo(198,152);x.quadraticCurveTo(284,118,384,150);x.lineTo(384,152);x.fill();
+ x.fillStyle='#d9c9a4';x.fillRect(0,208,384,48);
+ x.globalAlpha=.55;x.fillStyle='#ffffff';x.fillRect(0,203,384,7);x.globalAlpha=1;
+ x.fillStyle='rgba(18,34,32,.84)';x.fillRect(0,222,384,34);
+ x.fillStyle='#f6ead0';x.font='bold 24px Georgia';x.textAlign='center';x.fillText(title,192,246,352);
  const tex=new T.CanvasTexture(c);tex.colorSpace=T.SRGBColorSpace;return tex;
 }
 // A board read from both sides. One double sided plane shows its artwork
@@ -63,30 +72,17 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   const rope=mesh(b,new T.CylinderGeometry(.025,.025,3.2,5),0xd8c9a3,1.8,.35,.8);rope.rotation.z=1.05;
   boats.push({group:b,rope,phase:i*1.7});
  }
- const crateGeo=new T.BoxGeometry(.72,.55,.72);
- const crates=new T.InstancedMesh(crateGeo,mat(0x8a6a44),36);
- const dummy=new T.Object3D();
- for(let i=0;i<36;i++){dummy.position.set(-122+(i%9)*3.1,grid.terrain(-122+(i%9)*3.1,-188+Math.floor(i/9)*2.2)+.3,-188+Math.floor(i/9)*2.2);dummy.rotation.y=i*.37;dummy.updateMatrix();crates.setMatrixAt(i,dummy.matrix);}
- harbour.add(crates);
- for(let i=0;i<8;i++){
-  const pot=mesh(harbour,new T.TorusGeometry(.48,.09,7,16),0x35565c,-118+i*4.2,grid.terrain(-118+i*4.2,-181)+.45,-181);
-  pot.rotation.x=Math.PI/2;
-  const net=mesh(harbour,new T.TorusGeometry(.62,.035,5,18),0xc9b98d,-116+i*4.2,grid.terrain(-116+i*4.2,-184)+.25,-184);
-  net.rotation.x=Math.PI/2.3;
- }
+ // The rows of brown crates and the hoops on the grass read as unexplained clutter,
+ // so the quay keeps its boats, ropes and fishers and loses those props.
  const fishers=[figure(harbour,0xd0a94e,-112,-190),figure(harbour,0x4e7d8a,-101,-188)];
  fishers.forEach((f,i)=>{f.group.position.y=grid.terrain(f.group.position.x,f.group.position.z);animated.push(t=>{f.armL.rotation.x=Math.sin(t*2.2+i)*.75;f.armR.rotation.x=-Math.sin(t*2.2+i)*.75;f.group.position.y=grid.terrain(f.group.position.x,f.group.position.z)+Math.abs(Math.sin(t*2.2+i))*.05;});});
 
  // 5: pub interior peek at the Man O War frontage, ambience only.
+ // The pub's own windows already glow warm at night through windowGain, so the
+ // old row of fake interior panes and drinker silhouettes is gone. It was laid
+ // out across the road instead of along the wall, which put four pale cream
+ // rectangles floating over the carriageway.
  const pub=register(new T.Group(),-507,793);
- const silhouettes=[];
- for(let i=0;i<4;i++){
-  const win=mesh(pub,new T.PlaneGeometry(1.25,1.55),0xffc978,-512+i*3.1,grid.terrain(-507,793)+2.0,789.7);
-  win.material=new T.MeshBasicMaterial({color:0xffc978,transparent:true,opacity:.82});
-  const s=mesh(pub,new T.CapsuleGeometry(.22,.55,4,8),0x2a1d18,-512+i*3.1,grid.terrain(-507,793)+1.85,789.55);
-  s.material=new T.MeshBasicMaterial({color:0x2a1d18,transparent:true,opacity:.78});
-  silhouettes.push(s);
- }
  const pubLight=new T.PointLight(0xffbd72,0,34,1.8);pubLight.position.set(-507,grid.terrain(-507,793)+2.6,790);pub.add(pubLight);
 
  // 7: bike model, unlocked at a Strand Street rack in main.js.
@@ -152,8 +148,11 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
  const postcardMarkers=POSTCARDS.map(p=>{
   const g=register(new T.Group(),p.x,p.z);
   const groundY=grid.terrain(p.x,p.z);
+  // The flat ring on the grass went: it read as an unexplained hoop to walk
+  // around rather than a viewpoint. The postcard on its post marks the spot.
   const ring=mesh(g,new T.TorusGeometry(1.15,.07,8,32),0xddbf87,p.x,groundY+.16,p.z);
   ring.rotation.x=Math.PI/2;ring.material=new T.MeshBasicMaterial({color:0xddbf87});
+  ring.visible=false;
   // The card used to float a metre and a half over the marker with nothing
   // holding it up, which read as a pale pane hanging beside the buildings.
   // It now sits on a short post at the edge of its ring.
@@ -262,7 +261,6 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   }
   const night=sceneKind==='night'||dayPresetAt(time)==='night'&&state.dayCycle;
   pubLight.intensity=night?28:3;
-  silhouettes.forEach((s,i)=>{s.position.x=-512+i*3.1+Math.sin(time*.7+i*1.8)*.34*motion;s.visible=night;});
   if(night&&Math.hypot(pos.x+507,pos.z-793)<42)cue('[Pub music and low chatter]',time);
   boats.forEach(b=>{b.group.position.y=.48+Math.sin(time*1.15+b.phase)*.10*motion;b.group.rotation.z=Math.sin(time*.9+b.phase)*.035*motion;b.rope.rotation.x=Math.sin(time*1.4+b.phase)*.18*motion;});
   animated.forEach(fn=>fn(time));
@@ -296,7 +294,7 @@ export function createLivingWorld(scene,{capture=false,grid,toast,subtitle,setLi
   if(near&&!state.postcards.includes(near.id))collected=near;
   postcardMarkers.forEach(m=>{
    const done=state.postcards.includes(m.id);
-   m.ring.material.color.set(done?0x69a86b:state.colourblind?0x56b4e9:0xddbf87);
+   m.ring.material.color.set(done?0x69a86b:state.colourblind?0x56b4e9:0xddbf87);m.ring.visible=false;
    m.card.rotation.y=time*.55*motion;m.group.visible=!capture&&!shouldCull(Math.hypot(pos.x-m.x,pos.z-m.z),quality());
   });
   // Bike follows the rider and wheels turn with speed.
