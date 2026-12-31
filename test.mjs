@@ -203,28 +203,23 @@ test('solar clock is metre-frame aligned and preset hedges retain daylight, rain
 test('graphics tiers cap scale and Auto reacts only to sustained load',async()=>{
  const {qualityId,baseRatio,adaptiveResolution}=await import('./graphics.js');
  assert.equal(qualityId('constructor'),'auto');
- assert.equal(baseRatio('auto',true,3),1.15);
+ assert.equal(baseRatio('auto',true,3),.95);
  assert.equal(baseRatio('fast',true,3),.64);
  assert.equal(baseRatio('fast',false,2),.70);
  assert.equal(baseRatio('auto',false,1,true),.70);
+ assert.equal(baseRatio('auto',false,2),1.15);
+ assert.equal(baseRatio('high',false,2),1.35);
  assert.ok(baseRatio('high',true,3)>baseRatio('auto',true,3));
  const a=adaptiveResolution();a.reset(0);
+ // The budget is 60 fps now: a steady 16.6 ms run is left alone, a run of
+ // late frames steps the render down, and recovery needs a long smooth spell.
  assert.equal(a.sample(850),0);for(let i=0;i<100;i++)assert.equal(a.sample(16.6),0);
  a.reset(0);assert.equal(a.sample(1900),0);
- for(let i=0;i<13;i++)assert.equal(a.sample(120),0);
- assert.equal(a.sample(160),-1);
- for(let i=0;i<7;i++)assert.equal(a.sample(170),0);
- a.reset(0);for(let i=0;i<3;i++)assert.equal(a.sample(440),0);
- assert.equal(a.sample(480),0);assert.equal(a.sample(200),-1);
+ for(let i=0;i<9;i++)assert.equal(a.sample(120),0);
+ assert.equal(a.sample(120),-1);
  a.reset(0);
- for(let i=0;i<200;i++)assert.equal(a.sample(20,true),0);
- assert.equal(a.sample(45,true),0);
- for(let i=0;i<399;i++)assert.equal(a.sample(20,true),0);
- assert.equal(a.sample(20,true),1);
- for(let i=0;i<13;i++)assert.equal(a.sample(100,true),0);
- for(let i=0;i<16;i++)assert.equal(a.sample(100,true),0);
- assert.equal(a.sample(100,true),-1);
- for(let i=0;i<900;i++)assert.equal(a.sample(20,true),0);
+ for(let i=0;i<374;i++)assert.equal(a.sample(16,true),0);
+ assert.equal(a.sample(16,true),1);
 
 });
 

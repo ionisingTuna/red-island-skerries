@@ -43,8 +43,8 @@ function mesh(group, geo, mat, x=0,y=0,z=0, shadows=true){const m=new T.Mesh(geo
 export function lighting(scene,quality){
  const fill=new T.HemisphereLight(0xd7e2ed,0x999486,1.95);
  const sun=new T.DirectionalLight(0xffe7cb,2.27);sun.castShadow=true;
- const near=quality?47:32;Object.assign(sun.shadow.camera,{left:-near,right:near,top:near,bottom:-near,near:10,far:280});
- const size=quality?2048:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.78;sun.shadow.radius=quality?3.2:2.2;
+ const near=quality?42:32;Object.assign(sun.shadow.camera,{left:-near,right:near,top:near,bottom:-near,near:10,far:280});
+ const size=quality?1536:1024;sun.shadow.mapSize.set(size,size);sun.shadow.normalBias=.12;sun.shadow.bias=-.00016;sun.shadow.intensity=.78;sun.shadow.radius=quality?3.2:2.2;
  scene.add(fill,sun,sun.target);return {sun,fill};
 }
 function groundMask(data,quality) {
@@ -493,7 +493,10 @@ function buildings(group,grid,data,maps,quality,windowGain,nightFeatures,wetness
    const chimney=addBox(group,.58,1.14,.54,wood,x-.8,eaves+.54,z+.5);chimney.castShadow=true;roofProps.push([x-.8,z+.5,.67]);
    mesh(group,potGeo,potMat,x-.8,eaves+1.24,z+.5);
   }
-  if(h<=3.0)building.roof=makeRoofSurface(id,vertices,gable?(x,z)=>eaves+gable.height(x,z):()=>eaves+.06,roofProps);
+  // Register a walkable top for every building the player can plausibly reach,
+  // not just the low ones, so a roof is a place parkour can take them: a wall run
+  // up a two storey face finishes with a ledge grab instead of empty air.
+  if(h<=9.5)building.roof=makeRoofSurface(id,vertices,gable?(x,z)=>eaves+gable.height(x,z):()=>eaves+.06,roofProps);
  }
  const addSkate=(kind,points,owner)=>{const t=skateTrack(kind,points,owner);if(t)skateTracks.push(t);};
  const fenceLocations=new Set(),{junctions,rails}=roadJunctions(data,grid);
@@ -921,6 +924,16 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
   }
   return found;
  };
+ // Roofs found by scanning the scene's own geometry are registered here, so
+ // parkour works on buildings the map data never described.
+ const addRoofSurface=(roof,bounds)=>{
+  if(!roof||!bounds)return null;
+  const b={buildingId:roof.id,roof,minX:bounds.minX,maxX:bounds.maxX,minZ:bounds.minZ,maxZ:bounds.maxZ,test:(x,z)=>roof.inside(x,z)};
+  for(let ix=Math.floor(b.minX/size);ix<=Math.floor(b.maxX/size);ix++)for(let iz=Math.floor(b.minZ/size);iz<=Math.floor(b.maxZ/size);iz++){
+   const k=ix+','+iz;if(!buckets.has(k))buckets.set(k,[]);buckets.get(k).push(b);
+  }
+  return b;
+ };
  const skateBlocked=(x,z,owner)=>locals(x,z).some(b=>b.skateOwner!==owner&&occupied(b,x,z));
  const vaultable=(x,z)=>{const hit=locals(x,z).filter(b=>occupied(b,x,z));return hit.length&&hit.every(b=>b.vault)?Math.max(...hit.map(b=>b.vault)):0;};
  const vaultContact=(x,z,dx,dz)=>{
@@ -951,5 +964,5 @@ export function makeWorld(scene,grid,data,maps,quality,sites,wetness,windowGain,
  smallDetails(structures,grid,data,build);bathingPlaces(structures,sites,grid,maps);fixtureMeshes(structures,nightFeatures,build.metal,build.accent,group);batchScenery(structures,group);
  const plants=nature(group,grid,maps,walkway,blocks,data,quality,build.blockers);
  bucketBlockers();
- return {benches:{solid:build.benchSolids||0,sample:build.benchSample||null},root:group,blocks,solidColumn,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
+ return {benches:{solid:build.benchSolids||0,sample:build.benchSample||null},root:group,blocks,solidColumn,addRoofSurface,skateBlocked,skateTracks:build.skateTracks,plants,vaultable,vaultContact,fenceContact,railContact,narrowHeight,mantleContact,blocksExceptRoof,roofsNear,hardSurface:walkway};
 }
