@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {POSTCARDS,bailResult,bikePace,comboScore,dayPresetAt,livingState,mergeLivingState,miniGameResult,nearestPostcard,routinePoint,shouldCull,spatialCue,walkMinutes,weatherAt} from './living-world-state.js';
+import {POSTCARDS,bailResult,bikePace,comboScore,dayPresetAt,livingState,mergeLivingState,miniGameResult,nearestPostcard,routinePoint,shouldCull,spatialCue,walkMinutes,weatherAt} from './living-world-state.ts';
 
 test('living state preserves unknown fields and sanitises known fields',()=>{
  const s=livingState({future:{keep:1},season:'nope',postcards:['harbour','bad','harbour'],pin:{x:1,z:2},scores:{skim:9}});
