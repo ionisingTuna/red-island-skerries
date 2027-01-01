@@ -1,4 +1,23 @@
-import data from './dublin-data.json' with {type: 'json'};
+import rawData from './dublin-data.json' with { type: 'json' };
+
+/**
+ * One OpenStreetMap feature: id, ring or line of local points, then the tag
+ * values in source order (highway class, surface, name, ...).
+ * @typedef {[id: number, points: number[][], ...tags: string[]]} DublinEntry
+ */
+
+/**
+ * The baked Dublin / Skerries mapping data.
+ * @typedef {{
+ *   bounds: number[],
+ *   paths: DublinEntry[],
+ *   areas: DublinEntry[],
+ *   buildings: DublinEntry[]
+ * }} DublinData
+ */
+
+/** @type {DublinData} */
+const data = /** @type {any} */ (rawData);
 import { clamp, mix, pointInPolygon, segmentDistance } from './geography.js';
 
 // Dublin city centre, around O'Connell Bridge. A separate map region from the
