@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSkateChainTracker } from './skate-chain.js';
+import { createSkateChainTracker } from './skate-chain.ts';
 
 test('skate chain multiplies consecutive tricks and banks after combo window', () => {
   const tracker = createSkateChainTracker({ comboWindowSec: 1.5 });
