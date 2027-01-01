@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {OLLIE_HEIGHT,beginKickflip,planSkateTrick,skateTrack,skateTrickPose} from './skate-tricks.js';
+import {OLLIE_HEIGHT,beginKickflip,planSkateTrick,skateTrack,skateTrickPose} from './skate-tricks.ts';
 const owner={},rail=skateTrack('rail',[[0,2,0],[8,2,0]],owner);
 const grid={sample:()=>6,terrain:()=>1};
 const world={skateTracks:[rail],blocks:(_x,z)=>Math.abs(z)<.55,skateBlocked:(_x,_z,o)=>o!==owner};
