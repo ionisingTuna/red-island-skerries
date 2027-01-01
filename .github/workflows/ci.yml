@@ -30,6 +30,8 @@ jobs:
           package-manager-cache: false
       - name: Install dependencies from the lockfile
         run: npm ci --no-audit --no-fund
+      - name: Type-check the TypeScript modules
+        run: npm run typecheck
       - name: Run unit tests
         run: node --test test.mjs *.test.mjs
       - name: Build the game
