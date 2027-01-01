@@ -1,4 +1,26 @@
-import data from './manowar-data.json' with {type:'json'};
+import rawData from './manowar-data.json' with {type:'json'};
+
+/**
+ * One mapped feature: a source id, its ring or line of local points, and an
+ * optional classification (road class, land use, building kind).
+ * @typedef {[id: number, points: number[][], kind?: string]} MappedEntry
+ */
+
+/**
+ * The baked Courtlough / Man O'War mapping data.
+ * @typedef {{
+ *   bounds: number[],
+ *   origin: number[],
+ *   heights: number[],
+ *   areas: MappedEntry[],
+ *   paths: MappedEntry[],
+ *   buildings: MappedEntry[],
+ *   barriers: MappedEntry[]
+ * }} ManowarData
+ */
+
+/** @type {ManowarData} */
+const data = /** @type {any} */ (rawData);
 import { ORIGIN, clamp, mix, smooth, pointInPolygon, segmentDistance } from './geography.js';
 import { linkNearest, linkLength, linkHeight } from './link-layout.js';
 const [x0,z0,x1,z1,step]=data.bounds,w=(x1-x0)/step+1,h=(z1-z0)/step+1;

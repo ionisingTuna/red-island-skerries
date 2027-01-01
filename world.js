@@ -4,7 +4,7 @@ import {makeCoastalWayfinding} from './coastal-wayfinding.js';
 import {coastGuardId,coastGuardFrontage} from './coastguard-frontage.js';
 import {lifeboatStationId,lifeboatStationSite,buildLifeboatStation} from './lifeboat-station.js';
 import {strandStationId,strandStationSite} from './strand-station.js';
-import {rainFinish} from './visual-weather.js';
+import {rainFinish} from './visual-weather.ts';
 import {fastRock,detailedRock} from './coastal-rock-meshes.js';
 import {fastShrub,detailedShrub} from './coastal-shrub-meshes.js';
 import {springersEdgeRuns,springersFaceRows,springersFaceTint} from './springers-landing-detail.js';
@@ -12,7 +12,7 @@ import {captainsConcreteTint,captainsPourRows,captainsRenderedDeckHeight,captain
 import {headlandWallMaterial,wallSheetUV} from './headland-wall-finish.js';
 import {buildStrand} from './strand-scene.js';
 import {strandDistance,strandRoads,strandFootway} from './strand-layout.js';
-import {skateTrack} from './skate-tricks.js';
+import {skateTrack} from './skate-tricks.ts';
 import * as T from 'three';
 import islandHeight from './islands-dem.json';
 import cover from './red-island-cover.json';

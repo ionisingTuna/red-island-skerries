@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {cloudMode,cloudStrength,rainFinish} from './visual-weather.js';
+import {cloudMode,cloudStrength,rainFinish} from './visual-weather.ts';
 import {lightPresets} from './light-cycle.js';
 test('daylight cloud shadow defaults and cost tiers',()=>{
  assert.equal(cloudMode(null,true),'light');assert.equal(cloudMode(null,false),'full');assert.equal(cloudMode('off',true),'off');

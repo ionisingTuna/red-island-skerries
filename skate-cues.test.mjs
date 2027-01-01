@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { skateTrack } from './skate-tricks.js';
+import { skateTrack } from './skate-tricks.ts';
 import {
   createSkateCueStabilizer,
   evaluateSkateCue,
   isKickflipWindowOpen,
-} from './skate-cues.js';
+} from './skate-cues.ts';
 
 const flatGrid = {
   terrain: () => 2,

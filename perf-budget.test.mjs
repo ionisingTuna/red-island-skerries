@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PERF_BUDGETS, evaluatePerfBudget } from './perf-budget.js';
+import { DEFAULT_PERF_BUDGETS, evaluatePerfBudget } from './perf-budget.ts';
 
 test('evaluatePerfBudget passes current Red Island baseline metrics', () => {
   // Grounded against Cloudflare build output reported in 20-idea brief:

@@ -4,7 +4,7 @@ import * as T from 'three';
 import {renderedGround} from './geography.js';
 import {monumentStoneFinish} from './strand-monument-stone.js';
 import {crossingHalfLength,crossingKerbLift,crossingRibbonCuts,markingClearOfCrossing} from './strand-crossing-detail.js';
-import {skateTrack} from './skate-tricks.js';
+import {skateTrack} from './skate-tricks.ts';
 import {monumentBlocked,storefrontFace,strandCrossings,strandLandmarks,strandRoads,strandStreetLife} from './strand-layout.js';
 
 const material=(color,map=null)=>new T.MeshStandardMaterial({color,map,roughness:.82});

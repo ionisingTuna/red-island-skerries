@@ -44,6 +44,15 @@ npm run test:browser
 npm run offline -- Red-Island-Skerries.html
 ```
 
+### Typed modules
+
+The spatial and rules modules that carry the game's decisions are TypeScript, and CI checks them:
+
+- `camera-framing.ts`, `living-world-state.ts`, `perf-budget.ts`, `visual-weather.ts`
+- `skate-chain.ts`, `skate-cues.ts`, `skate-tricks.ts`
+
+`npm run typecheck` runs `tsc` in strict mode over every `.ts` file; the config is `tsconfig.json`, ambient browser globals are in `types/globals.d.ts`, and `geography.d.ts` gives the shared spatial helpers a checked surface while `geography.js` stays JavaScript. The Three.js scene modules are still plain JavaScript and can move over one at a time: a `.ts` file imports a `.js` module directly, Node runs the `.ts` modules in the unit tests, and Vite compiles them for the browser, so nothing needs a separate build step.
+
 `SOFT_GL=1` enables Chromium software rendering for development; `OFFLINE_HTML` points to a generated HTML file for the end-to-end offline check. `SHOT_DIR` enables screenshots during browser tests. Run `node strand-browser-test.mjs` after building for a focused town check. `FULL_STRAND=1` adds the continuous Night route with a moving FPS sample. Run `node manowar-browser-test.mjs` after building for the Courtlough route, local waypoint, turn-by-turn region switch and moving FPS sample. Run `node north-house-browser-test.mjs` for the north roadside house and its walking route from the pub.
 
 ## Fast checks and release preparation
@@ -66,6 +75,8 @@ Run `CHROME_PATH=/path/to/chromium node performance-test.mjs /absolute/older/dis
 For an average FPS check with movement, run `CHROME_PATH=/path/to/chromium node route-test.mjs /absolute/older/dist /absolute/newer/dist`. It drives three separately started four-second path legs with real touch inputs and a camera tilt (or use `ROUTE_DESKTOP=1` for mouse and keyboard, or `ROUTE_SKATE=1` for the same legs on a board). Average FPS is rendered frames divided by total elapsed seconds, not an average of the compass's rounded numbers. These are software-rendered tests at 0.7 pixel ratio, not physical-device results.
 
 ## Changelog
+
+- The camera framing, living world state, performance budget, rain finish and skate chain, cue and trick modules are now TypeScript, type-checked in strict mode by `npm run typecheck` and by CI. Behaviour is unchanged.
 
 Night is the default. Start at Harbour for streetlights, warm windows and lit pier markers, or visit the Martello Tower to see its lit entrance. Choose Noon, Golden hour or Rain in Controls → Light and weather. The night lighting is illustrative, not a record of the real fixtures.
 

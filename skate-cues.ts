@@ -1,12 +1,44 @@
-import { planSkateTrick } from './skate-tricks.js';
+import { planSkateTrick } from './skate-tricks.ts';
+import type { SkateTrack, SkateWorld, TrackKind, TrickPlan } from './skate-tricks.ts';
+import type { PassableGrid, Point3 } from './geography.js';
 
 export const KICKFLIP_WINDOW_RATIO = 0.55;
 export const MIN_TRICK_SPEED = 1.25;
 
+/** The contextual skate prompts the HUD can show. */
+export type SkateCueKind = 'kickflip-ready' | 'kickflip-active' | 'grind-active' | 'line-ready';
+
+export interface SkateCue {
+  kind: SkateCueKind;
+  label: string;
+  urgency: 'ready' | 'active';
+  trackKind?: TrackKind;
+}
+
+export interface SkateCueInput {
+  skating?: boolean;
+  swimming?: boolean;
+  flying?: boolean;
+  pendingDisembark?: boolean;
+  trick?: TrickPlan | null;
+  trickTime?: number;
+  speed?: number;
+  from?: Point3 | null;
+  yaw?: number;
+  grid?: PassableGrid | null;
+  world?: SkateWorld | null;
+  touch?: boolean;
+}
+
+export interface SkateCueStabilizer {
+  reset(): void;
+  update(candidate: SkateCue | null, now?: number): SkateCue | null;
+}
+
 /**
- * Pure predicate matching beginKickflip() timing in skate-tricks.js.
+ * Pure predicate matching beginKickflip() timing in skate-tricks.ts.
  */
-export function isKickflipWindowOpen(trick, trickTime) {
+export function isKickflipWindowOpen(trick: TrickPlan | null | undefined, trickTime: number): boolean {
   if (!trick || trick.track || trick.kind !== 'ollie') return false;
   if (trick.speed < MIN_TRICK_SPEED) return false;
   return trickTime >= 0 && trickTime <= trick.pop * KICKFLIP_WINDOW_RATIO;
@@ -29,7 +61,7 @@ export function evaluateSkateCue({
   grid = null,
   world = null,
   touch = false,
-} = {}) {
+}: SkateCueInput = {}): SkateCue | null {
   if (!skating || swimming || flying || pendingDisembark) return null;
 
   if (trick) {
@@ -50,9 +82,9 @@ export function evaluateSkateCue({
   }
 
   if (speed >= MIN_TRICK_SPEED && from && grid && world) {
-    const plan = planSkateTrick(from, yaw, speed, grid, world);
+    const plan: TrickPlan | null = planSkateTrick(from, yaw, speed, grid, world);
     if (plan?.track) {
-      const target = plan.track.kind;
+      const target: TrackKind = plan.track.kind;
       return {
         kind: 'line-ready',
         trackKind: target,
@@ -68,8 +100,8 @@ export function evaluateSkateCue({
 /**
  * Simple hysteresis filter to prevent brief cue flicker near rail/ledge boundaries.
  */
-export function createSkateCueStabilizer({ minHoldSec = 0.22 } = {}) {
-  let shown = null;
+export function createSkateCueStabilizer({ minHoldSec = 0.22 }: { minHoldSec?: number } = {}): SkateCueStabilizer {
+  let shown: SkateCue | null = null;
   let shownAt = -Infinity;
 
   return {

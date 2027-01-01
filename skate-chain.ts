@@ -3,12 +3,41 @@ import { clamp } from './geography.js';
 export const COMBO_WINDOW_SEC = 1.65;
 export const MAX_CHAIN_MULTIPLIER = 6;
 
-const BASE_POINTS = Object.freeze({
+/** Tricks the chain tracker scores. */
+export type ChainTrick = 'ollie' | 'kickflip' | 'boardslide' | 'manual';
+
+const BASE_POINTS: Readonly<Record<string, number>> = Object.freeze({
   ollie: 100,
   kickflip: 250,
   boardslide: 300,
   manual: 120,
 });
+
+export interface SkateChainState {
+  active: boolean;
+  count: number;
+  multiplier: number;
+  rawScore: number;
+  totalScore: number;
+  bestChain: number;
+  lastLabel: string | null;
+  manualActive: boolean;
+  manualBalance: number;
+}
+
+export interface SkateChainStep {
+  banked: SkateChainState | null;
+  state: SkateChainState;
+}
+
+export interface SkateChainTracker {
+  recordTrick(kind: string, now?: number, options?: { durationBonus?: number }): SkateChainState;
+  setManual(enabled: boolean, now?: number): SkateChainState;
+  step(dt: number, now?: number, options?: { steer?: number; speed?: number }): SkateChainStep;
+  bank(now?: number): SkateChainState | null;
+  bail(): SkateChainState;
+  snapshot(): SkateChainState;
+}
 
 /**
  * Pure skateboard trick-line & manual combo tracker.
@@ -17,8 +46,8 @@ const BASE_POINTS = Object.freeze({
 export function createSkateChainTracker({
   comboWindowSec = COMBO_WINDOW_SEC,
   maxMultiplier = MAX_CHAIN_MULTIPLIER,
-} = {}) {
-  let activeTricks = [];
+}: { comboWindowSec?: number; maxMultiplier?: number } = {}): SkateChainTracker {
+  let activeTricks: string[] = [];
   let chainScore = 0;
   let bestChain = 0;
   let lastTrickAt = -Infinity;
@@ -26,11 +55,11 @@ export function createSkateChainTracker({
   let manualTime = 0;
   let manualBalance = 0; // -1..+1
 
-  function multiplier() {
+  function multiplier(): number {
     return clamp(activeTricks.length, 1, maxMultiplier);
   }
 
-  function snapshot() {
+  function snapshot(): SkateChainState {
     const mult = activeTricks.length ? multiplier() : 0;
     return {
       active: activeTricks.length > 0 || manualActive,
@@ -45,7 +74,7 @@ export function createSkateChainTracker({
     };
   }
 
-  function bank(now = 0) {
+  function bank(now = 0): SkateChainState | null {
     if (!activeTricks.length && !manualActive) return null;
     const result = snapshot();
     if (result.totalScore > bestChain) bestChain = result.totalScore;
@@ -58,7 +87,7 @@ export function createSkateChainTracker({
     return result;
   }
 
-  function bail() {
+  function bail(): SkateChainState {
     activeTricks = [];
     chainScore = 0;
     manualActive = false;
@@ -67,7 +96,7 @@ export function createSkateChainTracker({
     return snapshot();
   }
 
-  function recordTrick(kind, now = 0, { durationBonus = 0 } = {}) {
+  function recordTrick(kind: string, now = 0, { durationBonus = 0 }: { durationBonus?: number } = {}): SkateChainState {
     if (activeTricks.length && now - lastTrickAt > comboWindowSec && !manualActive) {
       bank(now);
     }
@@ -78,7 +107,7 @@ export function createSkateChainTracker({
     return snapshot();
   }
 
-  function setManual(enabled, now = 0) {
+  function setManual(enabled: boolean, now = 0): SkateChainState {
     if (enabled && !manualActive) {
       manualActive = true;
       manualTime = 0;
@@ -95,7 +124,7 @@ export function createSkateChainTracker({
     return snapshot();
   }
 
-  function step(dt, now = 0, { steer = 0, speed = 0 } = {}) {
+  function step(dt: number, now = 0, { steer = 0, speed = 0 }: { steer?: number; speed?: number } = {}): SkateChainStep {
     const safeDt = clamp(Number.isFinite(dt) ? dt : 0, 0, 0.25);
     if (manualActive) {
       if (speed < 0.8) {

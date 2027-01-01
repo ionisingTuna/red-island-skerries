@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCameraFramingState } from './camera-framing.js';
+import { createCameraFramingState } from './camera-framing.ts';
 
 test('camera framing swaps shoulders smoothly and snaps under reduced motion', () => {
   const cam = createCameraFramingState({ initialSide: 1, shoulderOffset: 0.5 });

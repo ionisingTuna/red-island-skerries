@@ -1,9 +1,10 @@
 {
   "name": "red-island-skerries",
-  "version": "0.64.2",
+  "version": "0.65.0",
   "description": "Third-person coastal walk across Red Island, Skerries, Ireland.",
   "scripts": {
     "test": "node --test test.mjs release.test.mjs building-facade.test.mjs roof-detail.test.mjs zombies.test.mjs skate-tricks.test.mjs link.test.mjs manowar-surroundings.test.mjs ground-detail.test.mjs harbour-props.test.mjs rendering.test.mjs strand-layout.test.mjs seamless-layout.test.mjs living-world.test.mjs input-bindings.test.mjs visual-weather.test.mjs selected-features.test.mjs sprint-jump.test.mjs parkour-jump.test.mjs parkour-probe.test.mjs roof-parkour.test.mjs safe-obstacle.test.mjs parkour-challenges.test.mjs cinematic-shot.test.mjs sea-pole.test.mjs percy-bench.test.mjs graphics.test.mjs",
+    "typecheck": "tsc -p tsconfig.json",
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
@@ -20,6 +21,7 @@
   },
   "devDependencies": {
     "playwright": "^1.66.1",
+    "typescript": "^5.9.3",
     "vite": "^8.4.5"
   },
   "type": "module"
