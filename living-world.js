@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {LOCAL_DETAILS,MINI_GAMES,NPC_ROUTINES,POSTCARDS,dayPresetAt,miniGameResult,nearestPostcard,routinePoint,shouldCull,spatialCue,walkMinutes,weatherAt} from './living-world-state.js';
+import {LOCAL_DETAILS,MINI_GAMES,NPC_ROUTINES,POSTCARDS,dayPresetAt,miniGameResult,nearestPostcard,routinePoint,shouldCull,spatialCue,walkMinutes,weatherAt} from './living-world-state.ts';
 
 const mat=(color,opts={})=>new T.MeshStandardMaterial({color,roughness:.88,...opts});
 function mesh(parent,geo,color,x=0,y=0,z=0,sx=1,sy=1,sz=1){
